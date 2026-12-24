@@ -24,10 +24,18 @@ CUTS = {
         # constructor 0x90c860) answers its size with the constant 1920x1080 at vtable +0x180, 0x90c990; the window textures take it (0x9b01f8 →
         # SetSize2D at 0x9b0258 / 0x9b02f4) and Screen.SetResolution is held to it; the graphics device has the same constant answer at 0x99bcc0
         # (with it 1920x1080, a 2560x1440 picture reached only the window's top-left 1920x1080). The host call answers DM_DISPLAY_SIZE instead
-        # for both (plan item 281)
+        # for both
         (0x90c990, '08f08052280000b9', '211000d4c0035fd6', 'screen manager display size: mov w8, #0x780; str w8, [x1] → svc #0x81; ret (host call: the size reported)'),
         (0x99bcc0, '08f08052280000b9', '211000d4c0035fd6', 'graphics device display size: mov w8, #0x780; str w8, [x1] → svc #0x81; ret (host call: the size reported)'),
-    ],    # sdk (plan item 289, after nx2android 8056043, MIT, the words checked here): the address region manager's node area cut.
+        # Unity's job workers (0x4f9ae0 → 0x4f83d0: look for a job, up to eleven times with 25 µs of sleep in between, then wait). A worker's count of
+        # wake-ups, +0x48 beside its semaphore, goes up with every job given to it, some twenty a frame, and down by one a wait: once behind, the first
+        # worker never slept again (its count at 40,000 after half a minute) and woke the CPU 6,000 times a second. It takes all of them at once now.
+        # None is lost: it looks through the queues again after it, and Unity itself sets the count back to 65,535 when it passes 131,071 (0x4f9cfc).
+        # (seedds/nxnative fec8e1f, MIT, saw the same workers poll in Hollow Knight: Silksong and makes their sleeps longer)
+        (0x4f8694, '68fd5f8809050051697d0a88aaffff351f010071cd060054', '68fd5f8809050071e9a3891a697d0a888affff35cb060054',
+         'job worker, count of wake-ups: n - 1, wait if n <= 0 → n > 0 ? 0 : n - 1, wait if n <= 0 (subs, csel in place of sub, cmp)'),
+    ],
+    # sdk (after nx2android 8056043, MIT, the words checked here): the address region manager's node area cut.
     # Unity 6 takes all its memory through AllocateAddressRegion, and the first trial reached +4904 MB of the 5376 MB alias region on the iPhone Air
     # (472 MB left). The constructor is at sdk+0x14fbe0 (+0x14fbf0 the limit, +0x14fc5c the area registered as occupied); VammManager::AllocateAddressRegion
     # (sdk+0x14fd00) aligns regions to 64 KB or 2 MB only
@@ -37,7 +45,7 @@ CUTS = {
     ],
 }
 # The main loop (main+0x41367c, the player's endless loop) calls its steps through a pointer; main+0x71bcc0 is the one that does a frame's work: on
-# the main thread, once a frame (gate counted against the frames presented, plan item 302). graphics.c's step_gate sets the resolution there for
+# the main thread, once a frame (gate counted against the frames presented). graphics.c's step_gate sets the resolution there for
 # the screen the window moved to (the setting "Native" on the iPhone Duo); the entry's sub sp, sp, #0xa0 runs after the gate
 OBS = {
     'd81467ff90dcee10ab82759d16731cc1': [(0x71bcc0, 1, 'd10283ff', 'main loop step that does a frame\'s work: the resolution for the screen the window moved to (graphics.c step_gate)')],

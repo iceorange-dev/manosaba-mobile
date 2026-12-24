@@ -19,7 +19,7 @@ Mostly written anew here; what follows one source closely names it at the place.
 
 | Project | Licence | What came from it |
 |---|---|---|
-| [nxnative](https://github.com/seedds/nxnative) by seedds | MIT | The dump's extraction, the audio renderer in the host, shader precision and wide reads, the SDK's address table |
+| [nxnative](https://github.com/seedds/nxnative) by seedds | MIT | The dump's extraction, the audio renderer in the host, shader precision and wide reads, the SDK's address table, job workers that never sleep |
 | [MacNativeGames](https://github.com/ly05010419/MacNativeGames) by ly05010419 | MIT | Depth clears, texture regions and sizes, uniform snapshots, the host stack, the command channel, the movie decoder's behaviour |
 | [nx2android](https://github.com/shirai91/nx2android) by shirai91 | MIT, says its README | The rewriter for Android, the APK without the Android SDK, three translator findings |
 | [LASRecomp](https://github.com/peiikai/LASRecomp) by Peiikai | MIT | Textures the CPU fills, the order of waits, instruction vectors |
@@ -46,5 +46,5 @@ Tools: [LibHac](https://www.nuget.org/packages/LibHac/0.19.0) by Alex Barney, [S
 - MIT, ISC, zlib and Unlicense: write it anew, with a test, and name project, commit and licence at the place. Apache-2.0: implement from what it
   does. GPL, MPL and no licence: facts only, never code.
 - Read their code, never run it.
-- The last review of all was on 2026-11-08. The next one starts from there, with the list in
+- The last review was on 2026-12-25, by the subjects of the commits. The next one starts from there, with the list in
   [d2r-port-radar](https://github.com/catoncat/d2r-port-radar).

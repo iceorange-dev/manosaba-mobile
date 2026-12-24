@@ -44,8 +44,6 @@ typedef struct thread {
     wait_state wait;
     bool woken;
     int64_t result;                    // of the wait
-    struct { uint64_t began, ended, svc; } nap;   // the current run of short sleeps
-    uint64_t svc_count;
     dm_hthread_t host;
     uint64_t slots, host_stack_top;    // its slot block (slots.h); the top of the stack its host calls run on (hstack.S)
     uint64_t *svc_regs, svc_pc;
@@ -436,16 +434,6 @@ void dm_guest_thread_join(void *type) {
 }
 
 // ---------- Sleep ----------
-// A thread that polls with short sleeps (no other kernel call and at most 20 µs of its own code between two of them) sleeps longer once it has done so
-// for 2 ms: an eighth of that time, at most 100 µs. It saves a phone a third of its wakeups
-enum { NAP = 1000000, NAP_GAP = 20000, NAP_PATIENCE = 2000000, NAP_LONGEST = 100000 };
-static uint64_t nap_length(thread *t, uint64_t now, uint64_t asked) {
-    if (t->svc_count != t->nap.svc + 1 || now - t->nap.ended > NAP_GAP) t->nap.began = now;
-    uint64_t polling = now - t->nap.began;
-    if (polling < NAP_PATIENCE || asked >= NAP_LONGEST) return asked;
-    uint64_t longer = polling / 8 < NAP_LONGEST ? polling / 8 : NAP_LONGEST;
-    return longer > asked ? longer : asked;
-}
 // In steps of three quarters of what is left: one sleep ends late by a share of its length (timer slack), and the game paces itself with this
 static void sleep_until(uint64_t end) {
     uint64_t now = now_ns();
@@ -455,13 +443,9 @@ static void sleep_until(uint64_t end) {
         now = now_ns();
     } while (now + 20000 < end);
 }
-static void sleep_thread(thread *t, int64_t ns) {
-    if (ns <= 0) { sched_yield(); return; }   // 0, -1, -2: kinds of yield
-    uint64_t now = now_ns();
-    if (ns >= NAP) { sleep_until(now + (uint64_t)ns); return; }
-    sleep_until(now + nap_length(t, now, (uint64_t)ns));
-    t->nap.svc = t->svc_count;
-    t->nap.ended = now_ns();
+static void sleep_thread(int64_t ns) {
+    if (ns <= 0) sched_yield();   // 0, -1, -2: kinds of yield
+    else sleep_until(now_ns() + (uint64_t)ns);
 }
 
 // ---------- Pausing a thread and reading its registers: the IL2CPP garbage collector stops the world with it ----------
@@ -490,7 +474,6 @@ void thr_svc_enter(uint64_t *regs, uint64_t pc) {
     if (!t) return;
     t->svc_regs = regs;
     t->svc_pc = pc;
-    t->svc_count++;
     atomic_store(&t->in_svc, true);
 }
 void thr_svc_exit(void) {
@@ -630,7 +613,7 @@ bool svc_thread(int number, uint64_t *regs) {   // false: not a call of threads 
     switch (number) {
     case SVC_CREATE_THREAD: r = create_thread(regs); break;
     case SVC_EXIT_THREAD: exit_thread(self());
-    case SVC_SLEEP_THREAD: sleep_thread(self(), (int64_t)regs[0]); return true;
+    case SVC_SLEEP_THREAD: sleep_thread((int64_t)regs[0]); return true;
     case SVC_GET_CURRENT_PROCESSOR: r = self()->core; break;
     case SVC_SET_THREAD_ACTIVITY: r = set_activity((uint32_t)regs[0], (uint32_t)regs[1]); break;
     case SVC_GET_THREAD_CONTEXT: r = get_context((thread_context *)regs[0], (uint32_t)regs[1]); break;

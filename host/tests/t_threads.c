@@ -281,18 +281,11 @@ static void pause_in(void (*run)(void *)) {
     finish(&g);
 }
 
-static void cores_and_naps(void) {
+static void cores_and_sleep(void) {
     thread t = {.cores = 1};
     CHECK(set_core_mask(&t, 1, 1) == KR_INVALID_COMBINATION && set_core_mask(&t, 3, 8) == KR_INVALID_CORE && set_core_mask(&t, 0, 0) == KR_INVALID_COMBINATION);
     CHECK(set_core_mask(&t, 2, 6) == 0 && t.ideal_core == 2 && t.core == 2 && set_core_mask(&t, -1, 3) == 0 && t.core == 1 && t.ideal_core == -1);
     CHECK(set_core_mask(&t, -2, 7) == 0 && t.cores == 1 && t.core == 0);
-    t.nap.svc = 9;
-    t.svc_count = 10;
-    t.nap.ended = 5000000;
-    CHECK(nap_length(&t, 5010000, 1000) == 100000 && nap_length(&t, 5010000, 500000) == 500000);   // five ms of short sleeps
-    t.nap.began = 2500000;
-    CHECK(nap_length(&t, 5000000, 1000) == 100000 && nap_length(&t, 4500000, 1000) == 1000);
-    CHECK(nap_length(&t, 5030000, 1000) == 1000 && t.nap.began == 5030000);                        // code of its own in between: a new run
     uint64_t before = now_ns();
     SVC(SVC_SLEEP_THREAD, 3000000);
     CHECK(now_ns() - before >= 2980000);
@@ -313,7 +306,7 @@ int main(void) {
     pause_in(in_host_call);
     pause_in(in_guest_code);
     CHECK(g_sum == 136);
-    cores_and_naps();
+    cores_and_sleep();
     printf("t_threads: %d checks, %d failed\n", g_checks, g_failed);
     return g_failed != 0;
 }
