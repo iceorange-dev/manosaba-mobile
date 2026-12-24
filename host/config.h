@@ -1,5 +1,5 @@
-// The host's settings: read once from the environment (the command line's, what an app sets, its env.txt) into one typed value. Nothing else in the
-// host reads the environment: a value nobody sets is a constant, not a switch.
+// The host's settings: read once from the environment (the command line's, what an app's shell sets, its env.txt) into one typed value. Nothing else
+// in the host reads the environment. A front end sets what it wants before the first dm_cfg().
 #pragma once
 #include <stdbool.h>
 
@@ -7,7 +7,8 @@ typedef enum { DM_SOUND_SILENT, DM_SOUND_MUTED, DM_SOUND_ON } dm_sound;   // a s
 typedef enum { DM_FPS_30 = 30, DM_FPS_60 = 60 } dm_fps;
 
 typedef struct {
-    // Folders and files; the first five default to the profile's workspace under DM_ROOT
+    // Folders and files; the first six default to the profile's workspace under DM_ROOT
+    const char *product;                       // DM_PRODUCT, or dmhost's argument: the rewritten modules (tools/build_product.sh)
     const char *romfs, *sysfont;               // DM_ROMFS, DM_SYSFONT
     const char *shader_map, *shaders;          // DM_NVN_SHMAP; DM_MSL_DIR (Metal libraries) or DM_VK_SHADERS (Vulkan bundle)
     const char *save, *temp, *cache;           // DM_SAVE, DM_TEMP, DM_CACHE
@@ -24,4 +25,5 @@ typedef struct {
     unsigned watch_s;                          // DM_WATCH: end the run after this many seconds; 0: never
 } dm_config;
 
-const dm_config *dm_cfg(void);   // read at the first call
+const dm_config *dm_cfg(void);
+void dm_config_publish(void);   // the workspace defaults as environment variables, for the readers in host/hle and gfx that still use getenv

@@ -1,259 +1,66 @@
-# gfx — graphics layer (NVN → Metal)
+# gfx — the game's graphics (NVN on Metal and Vulkan)
 
-Switch games draw with NVN, the console's native graphics API. This layer reimplements NVN on Apple's Metal: every NVN call the game makes lands
-here, is recorded as a command, and is replayed as Metal commands at submit time. Shaders are never translated at run time (iOS has no JIT for
-them anyway): they are translated offline, once, into Metal libraries.
+Switch games draw with NVN, the console's graphics API. This layer is NVN for the game: each call is recorded as a command and replayed on Metal
+(Apple) or Vulkan (Android) at submit. Shaders are translated ahead of time, once, never on the device.
 
-## How it works
+## From a call to a picture
 
-### Taking over NVN
+| Step | Where | What |
+|---|---|---|
+| The interface | `nvn/hle_nvn.c` with `nvn/hle/*.inc` | The game imports one name, `nvnBootstrapLoader`, and asks it for every other function. Objects live in the memory the game gives each (`nvn/nvn_obj.h`: sizes measured on the game, not taken from `nvn.h`) |
+| Recording | `nvn/hle/commands.inc` | Command buffer calls write `command`s, one tagged union, into the command memory the game gave |
+| Replay | `nvn/core/` | `exec.c` walks a submission's lists; `state.c` keeps what draws use (`S`) and the render targets with the clears waiting for them (`R`); `uniforms.c` keeps uniform data as each draw should see it |
+| The backend | `nvn/nvn_backend.h` | What a backend implements: objects, submissions, the replay's commands, presents |
+| Metal | `nvn/metal/` | One file for each job: `submit.m` command buffers, their memory and fences; `memory.m` the memory pools; `texture.m`, `upload.m`; `shader.m`, `pipeline.m`; `pass.m` render passes and draws; `present.m` |
+| Vulkan | `nvn/vk/` | The same for Android; `nvn/null/` draws nothing (tests under adb) |
+| Texture storage | `nvn/nvn_tex.c`, `tex/` | Sizes and offsets of block-linear textures, their formats in Metal, moving texels, BC decoding |
 
-- A game imports one NVN symbol, `nvnBootstrapLoader`, and fetches every other NVN function through it by name. The host takes over that import
-  (`nvn/hle_nvn.c`); none of the console's graphics driver runs.
-- A function the game asks for by name is a row of the host's import table (`host/hle.h`); a name without one gets a stub that reports its first call.
-- Object layouts: the host keeps its objects inside the memory the game allocates for NVN objects (`nvn/nvn_obj.h`, with a static assertion per
-  object against the size the game reserves). The community `nvn.h` headers describe older SDKs; sizes were checked against how the game actually
-  uses each object (for example Unity copies NVN objects by value).
+The game's code can call 250 of the 534 functions it asks for: the others' pointers are read by nothing but the loader that stores them. Those 250 are
+implemented except 16 that no run has called (indirect draws, sample masks, ...); a call of one says so in red.
 
-### Record and replay
+## Decisions
 
-- **Interface layer `nvn/hle_nvn.c`** with its parts in `nvn/hle/`: object implementations, and recording of command buffer calls into the command
-  memory the game provides.
-- **Replay layer `nvn/nvn_mtl.m`** with its parts in `nvn/mtl/`: replays the records as Metal commands at submit time.
-  - The decisions that need no Metal are moving to `nvn/core/` (plan item 264): plain C modules, each its own translation unit with a header,
-    for a second backend (Vulkan) to share. What a module needs of the backend its header declares ("The backend provides"). The replay
-    loop is there too (`nvn/core/exec.c`); each command it does not keep itself it hands to the backend through `nvn/nvn_backend.h`.
-  - The Android host runs the same interface layer and core on Android's backends: under adb the null one (`nvn/null/null.c`, plan item 301c), a
-    GPU that draws nothing and finishes each submission when it is committed, its event writes and counter reports landing then (its file lists
-    every function a backend provides); in the app the Vulkan one (`nvn/vk/`, plan item 301e: pools placed at their own addresses, submissions
-    fenced by a timeline semaphore, textures, copies, clears, draws with the game's shaders from a Vulkan bundle of the same translation
-    (`tools/dmsh_vk.py`, plan item 301e2), presents).
-  - Memory pools become zero-copy `MTLBuffer`s on the game's memory; GPU address = CPU address, so only unified-memory devices are supported.
-  - GPU completion effects (sync objects, events, counters) become visible only after the Metal command buffer has completed.
-  - Pipeline and depth-stencil states are cached by state hash.
-  - Textures in Tegra block-linear layout are deswizzled before upload (see [tex/README.md](tex/README.md)).
-  - Presentation: the game's swapchain texture is drawn to a `CAMetalLayer`, paced by `nvn/nvn_pace.h`.
+- **One address space.** A memory pool is the game's own memory, seen by the GPU at the same address (zero-copy buffers), so only devices with unified
+  memory are supported.
+- **One queue, in order.** A sync object is the number of a submission; waiting for one from the GPU's side is nothing to do.
+- **The classic Metal API**, for iOS 18 and macOS 15 and later: Metal orders passes and copies itself. Measured on the Mac against the Metal 4 backend
+  and its render pass rewrites (merged, deferred and elided passes): the same pictures and the same GPU time, 1.3 ms a frame in the story.
+- **A texture is its storage.** Texture objects over the same memory, format and shape are one Metal texture. One the GPU has not drawn holds what the CPU
+  put there; the game streams new pictures in without telling, so 256 samples of the storage are compared once a submission.
+- **Depth targets every pass clears** live in tile memory only: 300 to 570 MB less in a trial.
+- **Everything is set for every draw.** Metal drops what repeats; tracking it here would cost more code than time.
+- **Pipelines** used by a run are written to a list beside the save folder and compiled in the background at the next launch.
+- **Presents** are shown in order, each for its present interval, at a display link's pace (`nvn/nvn_pace.h`); a hidden window's frames are dropped.
 
-[nvn_metal_mapping.md](nvn_metal_mapping.md) lists where each NVN object and command lands in Metal.
+What is not modelled says so once in red (`RED_ONCE`): indexed quads, triangle fans, logic operations, copies that convert or scale.
 
 ## Shaders
 
-A game's shaders are Maxwell (Tegra X1) machine code. Each one is identified by a **key**: the first 16 hex digits of the sha256 of its 0x880-byte
-control section followed by its code area (the length at control +0x704). At run time the game passes both to `nvnProgramSetShaders`, and the
-replay layer computes the same key (`shader_key` in `nvn/hle/programs.inc`; the same definition as nxnative's). The control section alone is not
-enough: it holds sizes and resource counts but no hash of the code, and in another game 807 of 3667 shaders share their control section
-with another shader (313 sections), so a key without the code ran one shader's code for all of them.
+A shader's **key** is the first 16 hex digits of the sha256 of its 0x880-byte control section and its code (`shader_key` in `nvn/hle/objects.inc`; the
+control section alone is not enough: different code can have the same one).
 
 ```
-capture  (<key>.ctl + <key>.data per shader)
-  ├─ tools/shmap_from_capture.py   → shader stage map   (<key> TAB vs|ps|cs; DM_NVN_SHMAP)
-  └─ tools/dmsh_build.py
-       dmsh_xlate (Ryujinx shader translator, C#)   → SPIR-V
-       spirv-cross                                  → MSL
-       xcrun metal / metallib                       → <cache root>/b-<V>/<key>_b.metallib + <key>_b.json
-  tools/c1_guard.py <cache>/b-<V>                   → c1 list (read next to the stage map)
-  tools/dmsh_vk.py   (dmsh_build.py's jobs, SPIR-V kept for Vulkan)   → <game>.dmvk, the Android app's bundle (DM_VK_SHADERS)
+engines/unity/shader_extract.py     the game's files → <key>.ctl + <key>.data
+gfx/tools/shmap_from_capture.py     → the shader map (<key> TAB vs|ps|cs), for the tools
+gfx/tools/dmsh_build.py             Maxwell → SPIR-V (dmsh_xlate, Ryujinx's translator) → MSL (spirv-cross) → <DM_MSL_DIR>/b-<V>/<key>_b.metallib + .json
+gfx/tools/dmsh_vk.py                the same SPIR-V → <game>.dmvk, the Android app's bundle
 ```
 
-- **Capture**: either the host writes every shader the game creates (`DM_SHDUMP=<dir>`; run it with an empty stage map the first time), or an
-  engine extractor reads them from the game files without running it (`engines/unity/shader_extract.py`). Static extraction is complete;
-  run-time capture only has the shaders the run reached.
-- **Outputs** in `b-<V>/`: `<key>_b.metallib`, `<key>_b.json` (reflection used at replay: each binding's kind, slot and argument index),
-  `<key>_b.metal` (MSL), and for some fragment shaders `<key>_bf.metallib`, a framebuffer-fetch ("readable tile") variant used to merge passes
-  (`tools/dmsh_fetch.py`). `IOSOUT=<dir>` also builds iphoneos libraries into `<dir>/b-<V>/` (`tools/ios_metal.py`).
-- **Chain version V**: 12 hex digits hashing the chain's sources, options and tool fingerprints (`tools/dmsh_chain.py`, `tools/dmsh_chain.lock`).
-  The host takes V from `nvn/dmsh_chain.h`, loads only from `b-<V>/` and checks V in every JSON. After changing a chain file or a tool:
-  rebuild `tools/dmsh_xlate` if its sources changed, `dmsh_chain.py --update-lock` (tools) / `--header`, then `dmsh_build.py`, `c1_guard.py`,
-  and rebuild the host.
-- **c1 list**: shaders whose index into their built-in constant section c1 could not be proven bounded; each gets its own 64 KiB c1 buffer.
-- **Vulkan bundle** (plan item 301e2): `tools/dmsh_vk.py <capture dir> <out>` (DM_GAME, DM_ROOT) translates the same jobs to SPIR-V, moves
-  each stage's bindings so a program's two stages share one descriptor set (pixel +64), adds the reflection the Vulkan backend binds by
-  (`nvn/vk/vk_shader.c`) and checks every module with the NDK's spirv-val; one file, carried in the APK (android/Makefile `SHADERS`). It
-  takes dmsh_build.py's functions as they are and is not part of the chain version (the Metal chain does not change with it).
-  Without a list matching V, every shader is treated that way (and a red line says so).
+The JSON names the entry point and what each index of the shader's argument buffer is. **V**, 12 hex digits, is a hash of the chain's sources, options and
+tools (`tools/dmsh_chain.py`, `tools/dmsh_chain.lock`); the host has it in `nvn/dmsh_chain.h` and loads nothing else. After a change of the chain: build
+`tools/dmsh_xlate`, `dmsh_chain.py --update-lock` or `--header`, `dmsh_build.py`, and the host.
 
-Binding conventions used by the translation:
+What the translation relies on:
 
-- uniform buffer slot r is constant section `c[3 + r]`;
-- the handle of texture r is at `c[2][tex + 8r]`, of separate sampler r at `c[2][samp + 8r]`, of image r at `c[2][img + 8r]`, with the bases of
-  the game's `nvn_c2` (manosaba: 0x168 / 0x568 / 0x120);
-- the depth convention is the game's `depth_mode`: with `near_is_minus_w` every vertex shader remaps z to Metal's 0..w;
-- the address of storage buffer r is at `c[0][base + 16r]`, base: vertex 0x110, compute 0x310, fragment 0x510;
-- compute thread group size: control section +0x748 / +0x74c / +0x750;
-- window origin top left (same as Metal): nothing is flipped.
-
-## Files
-
-| Location | Contents |
-|---|---|
-| `nvn/hle_nvn.c` | Interface layer: NVN takeover, then the parts below, included in this order (one translation unit) |
-| `nvn/hle/slots.inc` | The slot table, thunks and unimplemented stubs; boolean parameters |
-| `nvn/hle/device.inc` | The device |
-| `nvn/hle/pools.inc` | Memory pools, buffers, descriptor pools |
-| `nvn/hle/textures.inc` | Textures |
-| `nvn/hle/samplers.inc` | Samplers |
-| `nvn/hle/programs.inc` | Programs (`shader_key`, `DM_SHDUMP` capture) |
-| `nvn/hle/sync.inc` | Sync objects and events |
-| `nvn/hle/queue.inc` | The queue |
-| `nvn/hle/cmdbuf.inc` | Command buffers: recording into the game's command memory, CPU-visible side effects at submit |
-| `nvn/hle/render_cmds.inc` | Render commands, recorded in the payload format of `nvn_obj.h` |
-| `nvn/hle/state_objs.inc` | State objects, packed in place |
-| `nvn/hle/lifecycle.inc` | Suspend and resume (`dm_gfx_suspend`), and `nvnQueueSubmitCommands`: the replay of a submission |
-| `nvn/hle/nops.inc` | Commands with nothing to do here (counted), depth bounds, the no-op list (`g_nops`) |
-| `nvn/hle/window.inc` | Windows: building them, their crop and present interval, acquiring their images |
-| `nvn/hle/timing.inc` | Timing instrumentation: `DM_NVN_TSV`, the fps / GPU line, thermal attribution, the summaries every 300 frames |
-| `nvn/hle/pacing.inc` | Frame pacing and `nvnQueuePresentTexture`: dropped frames, the real-time thread's declaration, the present rate |
-| `nvn/nvn_mtl.m`, `nvn/nvn_mtl.h` | Replay layer: the Metal device, queues, residency and deferred releases, then the `.inc` parts below up to `stats.inc`, included in this order (one translation unit, plan item 261); the `.m` files among them are translation units of their own (plan item 264) |
-| `nvn/mtl/mtl.h` | The Metal backend's private header: its includes, the Metal 4 / Metal 3 macros, and what its translation units share (plan item 264) |
-| `nvn/mtl/pools.inc` | Memory pools: the pool table, GPU addresses of guest memory and the buffers behind them |
-| `nvn/mtl/occlusion.inc` | Occlusion queries (samples passed) |
-| `nvn/mtl/usnap.inc` | Uniform snapshots' backend side: the pools, arena, worker threads and fences they use; dropping copies a GPU write reaches; what a range reads as at this point of the replay |
-| `nvn/mtl/encoders.inc` | The encoder layer: Metal 4 / Metal 3 encoder wrappers, blits, inline updates, events, counters, timestamps |
-| `nvn/mtl/enc.h` | What the backend's translation units share of it (included by `mtl/mtl.h`): the submission's command buffer and copy encoder (`g_cb`, `g_blit`, `blit`), command buffers outside the replay (`q_cb`), the render pass's end (`rp_end`), the copy calls |
-| `nvn/mtl/reg.h` | The registries for the backend's translation units (included by `mtl/mtl.h`): what texture and sampler IDs name (`treg_t`, `g_treg`, `g_sreg`, `h_tid`, `h_sid`, under `g_rmu`), the shader and program records (`NvShader`, `NvProg`), the pipeline-dirty flags, the LOD bias variant's calls |
-| `nvn/mtl/frame_timing.m` | The frame number, GPU time tags of command buffers, DM_NVN_GPUWATCH: a translation unit of its own |
-| `nvn/mtl/keepalive.m` | GPU keep-alive (MacNativeGames' TOTK_GPU_KEEPALIVE): a translation unit of its own |
-| `nvn/mtl/commit.inc` | The GPU memory budget, submission commits, fences, waits and drains |
-| `nvn/mtl/textures.inc` | Textures as Metal textures, and GPU textures sharing one storage |
-| `nvn/mtl/upload.inc` | Texture uploads: batches, staging blocks, BC on GPUs without it, texture descriptors |
-| `nvn/mtl/writeback.inc` | CPU-filled textures, and GPU results written back when the CPU invalidates a pool |
-| `nvn/mtl/rtheap.inc` | Render targets of virtual pools in a heap, the memory census, the finalize queue; depth and stencil targets made without memory until one is loaded or used outside a pass (`dsml_*`, `tex_mtl_x`) |
-| `nvn/mtl/live.inc` | Texture releases |
-| `nvn/mtl/passes.inc` | Render pass bookkeeping: zero-source skip, the pass dump (PD), attachment use |
-| `nvn/mtl/tbdr_xv.inc` | Load elision, same-target continuation, layered passes (their state and declarations) |
-| `nvn/mtl/chunks.inc` | Mid-submission commits (MacNativeGames' TOTK_CHUNK_DRAWS) |
-| `nvn/mtl/passgpu.m` | GPU time of each render pass and dispatch (DM_NVN_PASSGPU, plan item 49): a translation unit of its own |
-| `nvn/mtl/renderpass.inc` | Render passes: encoder labels, block-compressed targets, attachments, pass begin / end, clears |
-| `nvn/mtl/shaders.inc` | The shader mapping table, programs, pipeline lists |
-| `nvn/mtl/descriptors.inc` | Texture and sampler descriptor pools, argument arenas |
-| `nvn/mtl/pipeline.inc` | Draw state, vertex formats, blending, pipeline states, the pipeline prediction |
-| `nvn/mtl/lod_bias.m` | Sampler LOD bias in the shader on a GPU that ignores the sampler's (plan item 318): sample and sample_compare calls rewritten, the variant built from the shader's MSL (an iOS app carries those of `games/<id>/lodbias_msl.txt`); a translation unit of its own |
-| `nvn/mtl/border_warm.inc` | Sampler border colours in the shader (plan item 161), the pipeline warm-up, depth-stencil states |
-| `nvn/mtl/args.inc` | Argument buffers: dummy resources, bindings, the driver segment fill |
-| `nvn/mtl/uniform_rename.inc` | Inline uniform updates' backend side: the argument blocks they make stale, writing them to memory |
-| `nvn/mtl/encode_args.inc` | Draws that sample what their own pass draws (plan item 42), argument encoding |
-| `nvn/mtl/lookahead.inc` | Pass lookahead: the hoisted clears run (hoist_try), store actions, first-draw coverage (its vertices read from memory unless a GPU write to them is pending, `attr_read`), the load probe's readback, feedback copies |
-| `nvn/mtl/store_index.inc` | The store lookahead index's backend side: what the index needs of the backend, its build at the start of a submit, the ledger's check against it |
-| `nvn/mtl/tile_merge.inc` | Readable tile render pass merge: the later pass's draws proven and specialized, the in-run check; the deferred merged pass's Q opened and its kept draws drawn |
-| `nvn/mtl/u8_layers.inc` | 8-bit indices the GPU wrote, and layered passes |
-| `nvn/mtl/draw.inc` | Draws (in three stages: admitted, its render pass, its encoding) and dispatches |
-| `nvn/mtl/copies.inc` | Copies between buffers and textures, texel reads and writes, texture clears |
-| `nvn/mtl/exec.inc` | A submission's context for the failure line; the power-saving mode; the execution interface's commands (`nvn_be_*`, `nvn/nvn_backend.h`) |
-| `nvn/mtl/stats.inc` | Counts and wait points read from outside (`mtl_res_snapshot`, `mtl_stats`, `mtl_wait_state_dump`); what a present asks of this unit (`present_tex`, `use_present`, `bootprof_present`). The last part of `nvn_mtl.m` |
-| `nvn/mtl/present.m` | The presentation layer, a translation unit of its own: the presents' own Metal objects and the queue's counters (`present_init`), then its three parts below. A unit test of them includes `nvn_mtl.m` and then this file |
-| `nvn/mtl/shot.inc` | Present screenshots (part of `present.m`) |
-| `nvn/mtl/texdump.m` | Texture dumps and snapshots (DM_NVN_TEXDUMP, DM_NVN_TEXSNAP), presented times, the display's rate; a translation unit of its own |
-| `nvn/mtl/present_pipe.m` | The present pipeline and its encoding: a translation unit of its own |
-| `nvn/mtl/present.inc` | MetalFX upscaling of the presented picture, live shots, the luma check, present_now (part of `present.m`) |
-| `nvn/mtl/present_thread.inc` | The present queue and its thread, the display link (part of `present.m`) |
-| `nvn/core/core.h`, `nvn/core/core.c` | The core's conventions; log lines and red lines once a tag (`MLOG`, `RED_ONCE`), shared with the backend; the pass dump (`PD`, `DM_NVN_PASSDUMP`) with the frame number and the pass and draw counts; a clock for statistics |
-| `nvn/core/tbdr.c`, `nvn/core/tbdr.h` | The TBDR rewrites' switches (`DM_NVN_TBDR`, `DM_NVN_TBDR_OFF`, the ruler, `DM_NVN_UNWRITTEN_DC`) and the cross-submission attachment validity ledger (`xv_*`) |
-| `nvn/core/rt.c`, `nvn/core/rt.h` | Render target helpers: a mip level's extent, an attachment's subresource, whether a scissor covers a target; whether two target sets are the same (`rt_same`) or two attachments one subresource (`rt_sub_eq`), a colour slot left out because another attaches the same subresource (`rt_dup_slot`); a target whose storage another live texture object holds too (`tex_shared`, `rt_any_shared`: the rewrites, which follow a texture by its serial, leave it alone) |
-| `nvn/core/pass.c`, `nvn/core/pass.h` | Pass planning: where the replay is and a cursor in replay order, the ops run before their place, the clear-only pass hoist's groups (`hoist_plan`), what a pass needs of depth and stencil (`pass_ds_need`), whether each attachment is stored at a pass end (`sd_decide`), the bandwidth ledger |
-| `nvn/core/defer.c`, `nvn/core/defer.h` | The deferred merged pass's decisions: whether a pass's draws wait for a later pass that attaches its colour targets (`defer_try`), the groups, Q's targets and load actions (`defer_q_enter`) |
-| `nvn/core/fuse.c`, `nvn/core/fuse.h` | The readable-tile pass merge's plan (`fuse_try`): whether the next pass merges into this one, the union of attachments, its clears and skipped ops |
-| `nvn/core/exec.c`, `nvn/core/exec.h` | The replay loop (`nvn_exec`): the command walk in replay order, the commands that only set state, FenceSync, SetRenderTargets (continued, a deferred group's Q, new targets) and the clears (load actions or drawn); every other command handed to the backend |
-| `nvn/core/cond.c`, `nvn/core/cond.h` | Conditional rendering: SetRenderEnable(Conditional) and the samples-passed results it reads (`occ_note`, `occ_pending`) |
-| `nvn/null/null.c`, `nvn/null/readings.c` | The null backend (adb shell's Android host, plan item 301c): every function a backend provides; submissions complete at commit, nothing is drawn. The readings file (no performance readings) serves the Vulkan backend too |
-| `nvn/vk/` | The Vulkan backend (the Android app's, plan item 301e): `vk.h` lists its parts (device, pools, submissions, textures and formats, copies / clears, shaders, bindings, draws and dispatches, present) |
-| `nvn/nvn_backend.h` | The execution interface: what the replay hands a backend, command by command, and the render pass state it asks of it (`nvn_be_*`); each core module declares what else it asks of the backend |
-| `nvn/core/prog.c`, `nvn/core/prog.h` | The program bound per stage (prog_bind: per-stage keys combined into a composite program) |
-| `nvn/core/live.c`, `nvn/core/live.h` | The texture living at a storage address (a finalized registration follows it), and the texture objects' host copies that recorded commands use |
-| `nvn/core/pend.c`, `nvn/core/pend.h` | Buffer writes encoded but not executed on the GPU yet (copies, inline updates), and what a range reads as at a point of the replay |
-| `nvn/core/frame.c`, `nvn/core/frame.h` | Measurements by frame: boot instrumentation (DM_BOOTPROF), the GPU time as the union of command buffer spans, DM_NVN_UB |
-| `nvn/core/upd.c`, `nvn/core/upd.h` | Inline uniform updates without ending the render pass: the update log, private copies of the ranges they reach, each of as many bytes as its reader reads (the reflection's `crn`) |
-| `nvn/core/usnap.c`, `nvn/core/usnap.h` | Uniform snapshots: each submission's copies of the uniform ranges it binds; deferred binding handles read once a submission |
-| `nvn/core/state.c`, `nvn/core/state.h` | The replay's state: the draw state `S`, the render targets' state `R`, the commands that only set state (`st_op` answers what changed) |
-| `nvn/core/store_index.c`, `nvn/core/store_index.h` | The store lookahead index: one scan per submission, the first valid event after a pass end decides each attachment's write-back |
-| `nvn/nvn_obj.h` | Host object layouts and the command record format, shared by both layers |
-| `nvn/nvn_tex.c`, `nvn/nvn_tex.h` | Block-linear texture storage size, alignment and per-level offsets (ported from deko3d) |
-| `nvn/nvn_dirty.c`, `nvn/nvn_dirty.h` | Write-protection dirty page tracking of game memory (which textures must be re-uploaded) |
-| `nvn/nvn_refl.m`, `nvn/nvn_refl.h` | Shader reflection JSON → fixed-size C arrays walked at draw time |
-| `nvn/nvn_hmap.h`, `nvn_cover.h`, `nvn_pace.h`, `nvn_pso_skey.h` | Hash table, full-coverage proof for draws, presentation pacer, pipeline manifest key, call counters |
-| `nvn/nvn_copy_pitch.h`, `nvn_pool_find.h`, `nvn_tex_fit.h` | Buffer ↔ texture copy strides, address → memory pool lookup, compatible views for a shader's declared texture type |
-| `nvn/include/nvn.h` | NVN declarations (third party; license in the file header) |
-| `nvn/dmsh_chain.h` | Translation chain version |
-| `tex/` | Texture format mapping, deswizzling, BC decompression ([tex/README.md](tex/README.md)) |
-| `hle_vi.c`, `hle_nv.c` | Display service and graphics driver initialization glue |
-| `tools/` | Offline shader tools (usage in each file's header) |
-| `tests/` | Unit tests |
-
-The graphics layer has no library of its own: `host/Makefile` compiles `gfx/*.c`, `gfx/nvn/` and `gfx/tex/` into the host, and the iOS app uses
-the same list (`ios/tools/gen_build.py`).
+- uniform buffer slot r is constant section `c[3 + r]`; the shader's own constants are `c[1]`, zeros to 64 KiB;
+- the handles of texture, sampler and image r are at `c[2][0x168 + 8r]`, `c[2][0x568 + 8r]`, `c[2][0x120 + 8r]` (game.json `nvn_c2`), the address of storage
+  buffer r at `c[0][base + 16r]`, base 0x110 for vertex, 0x510 for pixel, 0x310 for compute shaders;
+- the depth convention is the game's (game.json `depth_mode`), the window's origin is top left as in Metal; a compute shader's group size is at control
+  +0x748.
 
 ## Tests
 
-```sh
-tools/test.py gfx tex       # needs a Metal device; many tests run under MTL_DEBUG_LAYER=1
-```
+`tools/test.py gfx tex`. `tests/t_render.m` plays the game's part from NVN calls to pixels on the Mac's GPU; the others check pure functions (pacing,
+layouts, formats) and the shader tools' output. The settings (`DM_FPS`, `DM_NVN_SHOT`, ...) are `host/config.h`'s.
 
-The tests compile the production sources in directly and read no game data. `t_nvn` drives the interface layer the way a game does, from
-`nvnBootstrapLoader` to presentation; the `.m` tests compile the replay layer and check its pass optimizations (`t_reorder_chain`, `t_defer_chain`,
-`t_fuse_check`, `t_zskip`, `t_xv`, `t_dsml`, `t_view_levels`, …), presentation cropping, mip extents, sRGB views and GPU deswizzling. The `t_core_*.c`
-tests check `nvn/core/` without a GPU: each links all its modules, the backend's hooks as weak defaults it overrides where it needs to
-(`tests/core_fakes.c`) and the shared checks (`tests/core_test.h`); `t_null_be.c` checks the null backend on its own.
-
-## Run-time switches
-
-All are environment variables. The Mac host fills `DM_NVN_SHMAP` and `DM_MSL_DIR` from the game profile; the iOS app sets them itself.
-
-| Switch | Effect |
-|---|---|
-| `DM_NVN_SHMAP=<file>` | Shader stage map (required). `c1_full.tsv` and an optional `pso_manifest.tsv` are read from the same directory |
-| `DM_MSL_DIR=<dir>` | Shader library root; libraries are loaded from `<dir>/b-<V>/` |
-| `DM_SHDUMP=<dir>` | Capture every shader the game creates (`<key>.ctl` / `<key>.data`) |
-| `DM_PSO_RECORD=<file>` | Append the pipelines used in this run (format of `pso_manifest.tsv`, the optional background warm-up list) |
-| `DM_PSO_MANIFEST=<file>` or `off` | Use another warm-up list, or none. By default the warm-up reads `pso_manifest.tsv` next to the shader map and the player's own list, whichever exist |
-| `DM_PSO_USER=<file>` | The player's own list: pipelines and shaders built on the submit thread are appended to it and warmed at the next launch (default `pso_user.tsv` beside the save directory) |
-| `DM_NVN_LOG=1` | Log NVN object creation |
-| `DM_NVN_FRAMES=N` | Print the per-frame call table for the first N frames (default 3) |
-| `DM_NVN_TSV=<file>` | Per-frame call table and timings as TSV (`DM_NVN_TSV_CALLS=0`: timings only) |
-| `DM_SLOWFRAME=1` | Log a timing breakdown only for frames that were late |
-| `DM_NVN_SHOT=<frame>[,<frame>…]:<path>` | Save the presented picture at those frames (`%d` = frame number) |
-| `DM_NVN_SHOT_OUT=<W>x<H>` | Screenshots capture the picture after scaling to that size |
-| `DM_NVN_TEXDUMP=<frame>:<path>` | Save every color render target of that frame |
-| `DM_NVN_TEXSNAP=<index>,<a>-<b>,@<W>x<H>` | With `DM_NVN_TEXDUMP`: also save the color attachments of those render passes of that frame right after each pass (in-frame index, index range, or every pass with an attachment of that size; at most 96). The copy runs on the replay's own blit encoder, so it sees what the pass left; the pass dump prints `S <pass> snapshot index <i>`. With `DM_NVN_TBDR=0` no attachment store is elided |
-| `DM_NVN_TEXNZ=1` | Pass dump: for each texture binding, the share of non-zero words in its guest storage, and for BC textures in the Metal texture's level 0 (does the content reach Metal?) |
-| `DM_NVN_TEXCLASS=1` | Log each GPU-only texture at creation: texture flags, pool flags, how much of its storage the CPU filled |
-| `DM_NVN_UBLOG=1` | Log the raw arguments of every `UpdateUniformBuffer` and `BindUniformBuffer` call |
-| `DM_NVN_REUPLOG=<n>` | Log the first n re-uploads of memory-backed textures (which textures does the CPU keep rewriting?) |
-| `DM_NVN_PASSDUMP=<frame>` or `<a>-<b>` | Log each render pass (attachments, loads / stores, samples) for those frames to stderr; `DM_NVN_PASSDUMP_ALL=1` adds every draw. A draw that samples its own pass and is copied for instead of read from the tile says why (the `f` lines; plan item 325) |
-| `DM_NVN_LOADPROBE=1` / `2` / `3` | With the pass optimizations on: an attachment whose load the first draw's coverage proof elides is cleared to a sentinel colour instead (two fixed values; `3` or a float format: NaN) and read back after its pass in the same command buffer; a sentinel pixel left is a red line with its first positions |
-| `DM_NVN_KEY_WATCH=<key>[,<key>…]` | Log the first draw or dispatch with each listed shader (its 16-digit key, `_b` ignored): frame, pass, draw, target size. Finds the frames a shader is used in (plan item 322) |
-| `DM_NVN_PROF=1` | Time every implemented NVN function |
-| `DM_NVN_PASSGPU=<file>` | GPU time of each render pass and dispatch as TSV (timestamps: an `MTL4CounterHeap` on Metal 4, stage-boundary samples on Metal 3); every 300 frames a line with the GPU time a frame and the kinds of pass that took the most |
-| `DM_NVN_PASSGPU_EVERY=<n>`, `DM_NVN_PASSGPU_FROM=<frame>`, `DM_NVN_PASSGPU_FRAMES=<n>` | With `DM_NVN_PASSGPU`: time every nth submission only, and none before that frame or from n frames after it (plan item 256: the iPhone's first minute runs on burst power) |
-| `DM_RT_PEAK=1` | The real-time computation declared for the per-frame threads covers 1.1 x each 120-frame window's longest frame too (plan item 248; measured worse on the iPhone, off) |
-| `DM_NVN_TEXCENSUS=1` | One line per new texture shape of the kinds whose layout or sampling rules came from outside checks: cube arrays, LINEAR_RENDER_TARGET without LINEAR, MINIMAL_LAYOUT, packaged 3D, linear block-compressed, formats with their own swizzle (sampled or as render targets) |
-| `DM_NVN_WB_IDLE=1` | An experiment (plan item 94): a texture the GPU wrote in a CPU-visible pool and left alone for 30 submissions is written back to its storage, and one whose storage the CPU writes afterwards is uploaded from it again. Off: it changes more than the terrain it is for (94a) |
-| `DM_NVN_WB_IDLE_SUBS=<n>` | With `DM_NVN_WB_IDLE=1`: write back after n idle submissions instead of 30 (1: after every GPU write; a diagnostic) |
-| `DM_SAMP_LB_EMU=1` or `0` | Sampler LOD biases carried by the shaders (a variant per bound bias, built from the shader's MSL) whatever the sampler probe found, or never. By default they are where the probe found the GPU ignores the sampler's bias (plan item 318) |
-| `DM_NVN_ANISO=<2..16>` | Anisotropic filtering raised to that on mipmapped linear samplers without a depth compare or a reduction; off by default, which keeps the shots comparable with the console's |
-| `DM_NVN_COUNTS=1` | Counters in the power summary: draws sampling their own attachment, timestamp reports, ClearTexture, passes without a draw, passes drawing only a top-left part, counter reads and svcs a second |
-| `DM_NVN_TS_LATE_US=<µs>` | Report counter timestamps that much later (the game sees a slower GPU) |
-| `DM_NVN_FBX=all` or `0` | Copy the attachment for every draw that samples it (default: only after a texture barrier), or never |
-| `DM_GFXUSE=<file>[:<frame>]` | Record the guest memory ranges the GPU reads over 30 frames |
-| `DM_NVN_TBDR=0` | Turn off all pass optimizations (attach, load and store everything), for equivalence comparisons |
-| `DM_NVN_TBDR_OFF=<part>[,<part>...]` | With the pass optimizations on, keep the parts named off: `zskip`, `xv`, `cover`, `store`, `sdx`, `defer`, `fuse`, `hoist`, `ds`, `cont`, `rtheap`, or `all` (plan item 62j). Mid-submission commits stay on while `defer`, `fuse` and `hoist` are off (plan item 228) |
-| `DM_NVN_CHUNK_DRAWS=<n>`, `DM_NVN_CHUNK_FIRST=<n>` | Mid-submission commits: the work encoded so far goes to the GPU as a command buffer of its own after the first `DM_NVN_CHUNK_FIRST` draws (default 60), then every `DM_NVN_CHUNK_DRAWS` draws (default 75); either at 0 turns them off |
-| `DM_NVN_NOCULL=1` | Draw with face culling off (does a missing draw come back?) |
-| `DM_NVN_OCC_FORCE=<n>` | Every samples-passed (occlusion) result reported as n (does a missing object come back with n large?; a diagnostic) |
-| `DM_NVN_RTCLEAR=<serial>` | Passes on that colour texture start cleared to magenta (does the attachment reach the texture?) |
-| `DM_NVN_UNWRITTEN_DC=0` | Store attachments even when the pass did not write them |
-| `DM_NVN_XV=0` | The cross-submission validity ledger off: a colour target that a few frames cleared before reading it is no longer left unstored (when on, a later frame that reads it after all is named in red and that kind of target stored again). manosaba's default (`games/manosaba/defaults.c`: it saved the game nothing); `1` turns it on there |
-| `DM_NVN_DS_MEMORYLESS=1` | Depth and stencil targets as memoryless textures: tile memory during a pass, none outside it, never stored. One that a pass attaches without clearing, or that anything but a pass asks for (a texture binding, a copy, a read), is made again with memory, with a red line (its contents are undefined that once); after eight of them the rest of the run makes none. manosaba's default (`games/manosaba/defaults.c`: it clears every such target at each pass's start and binds none); `0` turns it off |
-| `DM_NVN_RT_CENSUS=1` | At each memory line: the render targets of recorded commands by pool (count, Metal bytes, guest ranges), and what became of the depth and stencil ones (never attached; attached and always cleared first; loaded by a pass; bound as a texture) |
-| `DM_NVN_FUSE_CHECK=1` | Same-frame check of pass merging |
-| `DM_TEST_NO_BC=1` | Take the "GPU without BC textures" decompression path on any machine |
-| `DM_TEST_WORK_MS=<ms>` | Each frame's first submission waits until that long after the previous present (a game whose work takes that long; pacing tests) |
-| `DM_FPS=30` | Present at 30 fps (default 60): the display link ticks at 30 Hz while a frame is a whole number of its ticks and at the present rate while one is not (a game's interval 3 at 60 Hz, 20 fps: three 60 Hz ticks; plan item 324) |
-| `DM_PRESENT_HZ=0` | No frame limit (profiling only: some game logic counts frames) |
-| `DM_PRESENT_LATENCY=<n>` or `auto` | The display link's frame latency (`preferredFrameLatency`; default 1); `auto` takes 2 while the link ticks at 30 Hz (the power-saving mode) and 1 otherwise: steadier 30 fps for 33 ms more latency (lfkdsk's measurement; `nvn_pace.h` `nvn_frame_latency`) |
-
-## Known limitations
-
-Paths that are not implemented log a red line once when reached (`RED_ONCE`, `nvn/core/core.h`): clears in the middle of a render pass and color
-clears with a partial mask or scissor; indexed quads and 8-bit indices; some texture-to-texture copies and texture clears.
-
-The functions in `g_nops` (`nvn/hle/nops.inc`), such as `MultiDraw*IndirectCount`, `DispatchComputeIndirect`, `SetDepthBounds` and
-`DownsampleTextureView`, do nothing and log nothing.
+`nvn/include/nvn.h` is a third party's (its licence is in the file); `nvn_tex.c` is ported from deko3d.

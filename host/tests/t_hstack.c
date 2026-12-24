@@ -1,6 +1,5 @@
 // link: t_hstack_guest.S host/hle/hle_thread.c host/runtime/thread.c host/runtime/entry.S host/runtime/hstack.S host/runtime/hstack.c host/hle/hle_table.c host/runtime/plat_apple.c
 // run: 
-// run: DM_HSTACK=0
 // Host calls and svcs on a per-thread host stack (hstack.S, hstack.c, entry.S dm_gate / dm_thread_enter, hle_thread.c GetThreadContext3), after
 // MacNativeGames' hle_stack (MIT). A guest thread made with svc 0x08 runs on a 16 KiB guest stack with an inaccessible page below it and calls the
 // host the ways guest code does (t_hstack_guest.S):

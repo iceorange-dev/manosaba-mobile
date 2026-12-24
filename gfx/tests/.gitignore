@@ -1,8 +1,0 @@
-# test binaries
-t_*
-!t_*.c
-!t_*.m
-*.dSYM/
-!t_*.py
-!t_fpcontract.metal
-!t_wide_loads.metal

@@ -1,260 +1,151 @@
-// iCloud save sync, Apple side (iOS app and the Mac app): finds the iCloud container, has the cloud packs downloaded, then runs the file-level core
-// (cloudsync.c) over the game profile's save_sync units.
-// Boot: dm_cloud_boot runs on the boot thread before the save is mounted, waits up to 5 s, and swaps newer cloud copies into the local save.
-// Running: every successful save commit (hle_fs.c Commit) takes a clonefile snapshot of the committed directory (copy on write, nearly free) under the
-// save lock; the upload follows UPLOAD_DELAY seconds later on a serial queue, so a burst of commits costs one upload. Going to the background or
-// quitting uploads what is pending at once. Uploads never change the local save (allow_down = 0).
-// Only the real save is synced: iOS Documents/save; Mac: the app's own save (app_mac.m sets DM_CLOUD_REAL=1 unless DM_APP_SUPPORT points elsewhere).
-// Cloud directory: Documents/saves in the app's iCloud container. No iCloud account / iCloud off for the app: no container, sync skipped, one log line.
-// User switch: NSUserDefaults "dm.icloud" (missing = on).
-// Test switches:
-//   DM_TEST_ICLOUD_OFF=1      no sync at all
-//   DM_TEST_ICLOUD_DIR=<dir>  a local directory as the cloud (no iCloud); test saves sync too. A relative path is under Documents (Mac: under the
-//                             save's parent directory)
-//   DM_TEST_ICLOUD_SUB=<name> the container's Documents/<name> as the cloud, for test saves, kept apart from the real one
-//   DM_TEST_ICLOUD_FIRST=<gathered>,<listed>,<present>,<online>  fake the first-sync listing check (first_listing_ok)
-// iOS app running on a Mac: the real iCloud is off unless DM_REAL_ICLOUD=1 and DM_REAL_ICLOUD_CONFIRM=write-real-cloud are both set — that Mac is
-// one more device of the developer's account, and test runs must not reach the real cloud.
-#import <Foundation/Foundation.h>
+// iCloud save sync on iOS: finds the app's iCloud container, has its packs downloaded, and runs cloudsync.c over them.
+// At launch, before the save is mounted, for at most 5 s: newer copies from the cloud go into the save. While the game runs only uploads: each commit
+// of the save leaves a snapshot (a clone, nearly free), and the newest goes up within 30 s, or at once in the background.
 #include <TargetConditionals.h>
 #if TARGET_OS_IPHONE
-#import <UIKit/UIKit.h>
-#endif
 #import <Network/Network.h>
-#include <sys/clonefile.h>
+#import <UIKit/UIKit.h>
 #include <stdatomic.h>
+#include <sys/clonefile.h>
 #include "cloud.h"
+#include "config.h"
+#include "dm.h"
 #include "game.h"
-#include "hle.h"
 
-extern void (*g_dm_save_commit_hook)(const char *commit_dir);
-enum { UPLOAD_DELAY = 30 };
+extern void (*g_dm_save_commit_hook)(const char *commit_dir);   // hle_fs.c
+static const double UPLOAD_DELAY_S = 30, LAUNCH_LIMIT_S = 5;
+static NSString *g_cloud, *g_backup, *g_state, *g_snapshots;
+static dispatch_queue_t g_queue;             // everything after the launch runs here
+static NSString *g_pending;                  // the newest snapshot not uploaded yet
+static _Atomic bool g_background;
 
-static NSString *g_cloud, *g_save, *g_bak, *g_state;   // cloud directory / local save / backup / state file
-static dispatch_queue_t g_q;
-static uint64_t now_ms(void) { return (uint64_t)([NSDate date].timeIntervalSince1970 * 1000); }
-
-// Is a cloud pack on this device? A file iCloud has not downloaded is a placeholder: ".<name>.icloud" on older systems, the real name with a
-// download status other than "current" on newer ones
-static int pack_ready(const char *pack) {
-    NSString *nm = @(pack);
-    if ([NSFileManager.defaultManager fileExistsAtPath:[g_cloud stringByAppendingPathComponent:[NSString stringWithFormat:@".%@.icloud", nm]]]) return 0;
-    NSURL *u = [NSURL fileURLWithPath:[g_cloud stringByAppendingPathComponent:nm]]; NSString *st = nil;
-    if (![u getResourceValue:&st forKey:NSURLUbiquitousItemDownloadingStatusKey error:nil] || !st) return 1;   // not managed by iCloud (or no such pack)
-    return [st isEqualToString:NSURLUbiquitousItemDownloadingStatusCurrent];
+static NSFileManager *files(void) { return NSFileManager.defaultManager; }
+static NSURL *pack_url(NSString *name) { return [NSURL fileURLWithPath:[g_cloud stringByAppendingPathComponent:name]]; }
+static NSArray<NSString *> *packs(void) {
+    return [[files() contentsOfDirectoryAtPath:g_cloud error:nil]
+        filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"SELF ENDSWITH '.pack'"]] ?: @[];
 }
-static int pending_downloads(int start) {   // packs not downloaded yet; start = 1 also asks the system to download them
-    int n = 0; NSFileManager *fm = NSFileManager.defaultManager;
-    for (NSString *f in [fm contentsOfDirectoryAtPath:g_cloud error:nil] ?: @[]) {
-        NSString *nm = f; if ([f hasPrefix:@"."] && [f hasSuffix:@".icloud"]) nm = [f substringWithRange:NSMakeRange(1, f.length - 8)];
-        if (![nm hasSuffix:@".pack"] || pack_ready(nm.UTF8String)) continue;
-        n++; if (start) [fm startDownloadingUbiquitousItemAtURL:[NSURL fileURLWithPath:[g_cloud stringByAppendingPathComponent:nm]] error:nil];
-    }
-    return n;
+static bool downloaded(const char *pack) {
+    NSString *status = nil;
+    [pack_url(@(pack)) getResourceValue:&status forKey:NSURLUbiquitousItemDownloadingStatusKey error:nil];
+    return !status || [status isEqualToString:NSURLUbiquitousItemDownloadingStatusCurrent];   // (none: a pack made here just now, or no such pack)
 }
-// iCloud's own conflicts (two devices wrote the same pack; the system picked one as current, the others are unresolved conflict versions): the copy
-// with the newest pack timestamp (when the game last wrote it) becomes current, all others go to the backup. Only when every copy is backed up are
-// the conflicts resolved and the other versions removed; otherwise all stay for the next launch
-static void take_conflicts(void) {
-    NSFileManager *fm = NSFileManager.defaultManager;
-    for (NSString *f in [fm contentsOfDirectoryAtPath:g_cloud error:nil] ?: @[]) {
-        if ([f hasPrefix:@"."] || ![f hasSuffix:@".pack"]) continue;
-        NSURL *u = [NSURL fileURLWithPath:[g_cloud stringByAppendingPathComponent:f]];
-        NSArray<NSFileVersion *> *vs = [NSFileVersion unresolvedConflictVersionsOfItemAtURL:u];
-        if (!vs.count) continue;
-        uint64_t best = dm_cloud_pack_stamp(u.fileSystemRepresentation); NSFileVersion *win = nil; int bad = 0;
-        for (NSFileVersion *v in vs) { uint64_t t = dm_cloud_pack_stamp(v.URL.fileSystemRepresentation); if (t > best) { best = t; win = v; } }
-        if (win) {
-            NSError *e = nil; bad |= dm_cloud_bak_pack(g_bak.fileSystemRepresentation, u.fileSystemRepresentation, "older current iCloud version") != 0;
-            if (!bad && ![win replaceItemAtURL:u options:0 error:&e]) { bad = 1; LOG("[red] iCloud sync: %s: putting the newer conflict version in place failed: %s", f.UTF8String, e.localizedDescription.UTF8String ?: "?"); }
+static bool all_downloaded(void) {
+    for (NSString *p in packs()) if (!downloaded(p.UTF8String)) return false;
+    return true;
+}
+
+// Two devices wrote the same pack: iCloud keeps one as current and the others as conflict versions. The one the game wrote last becomes current, the
+// others go to the backup; if one cannot, all stay for the next launch
+static void settle_conflicts(void) {
+    for (NSString *name in packs()) {
+        NSURL *url = pack_url(name); NSArray<NSFileVersion *> *versions = [NSFileVersion unresolvedConflictVersionsOfItemAtURL:url];
+        if (!versions.count) continue;
+        NSFileVersion *newest = nil; uint64_t best = dm_cloud_pack_stamp(url.fileSystemRepresentation); bool ok = true;
+        for (NSFileVersion *v in versions) {
+            uint64_t t = dm_cloud_pack_stamp(v.URL.fileSystemRepresentation); if (t > best) { best = t; newest = v; }
         }
-        for (NSFileVersion *v in vs) if (v != win) bad |= dm_cloud_bak_pack(g_bak.fileSystemRepresentation, v.URL.fileSystemRepresentation, "iCloud conflict version") != 0;
-        if (bad) { LOG("[red] iCloud sync: %s: %lu conflict versions not backed up, kept for the next launch", f.UTF8String, (unsigned long)vs.count); continue; }
-        for (NSFileVersion *v in vs) v.resolved = YES;
-        NSError *e = nil;
-        if (![NSFileVersion removeOtherVersionsOfItemAtURL:u error:&e]) LOG("iCloud sync: %s: conflicts resolved, removing the other versions failed (%s), harmless", f.UTF8String, e.localizedDescription.UTF8String ?: "?");
-        LOG("iCloud sync: %s: %lu iCloud conflict versions handled (newest is current, the rest in the backup)", f.UTF8String, (unsigned long)vs.count);
+        for (NSFileVersion *v in versions) if (v != newest) ok = ok
+            && dm_cloud_backup_pack(g_backup.fileSystemRepresentation, v.URL.fileSystemRepresentation, name.UTF8String);
+        if (newest) ok = ok && dm_cloud_backup_pack(g_backup.fileSystemRepresentation, url.fileSystemRepresentation, name.UTF8String)
+            && [newest replaceItemAtURL:url options:0 error:nil];
+        LOG("%siCloud sync: %s: %lu conflict versions %s", ok ? "" : "[red] ", name.UTF8String, (unsigned long)versions.count, ok ? "settled"
+            : "could not be settled, kept");
+        if (!ok) continue;
+        for (NSFileVersion *v in versions) v.resolved = YES;
+        [NSFileVersion removeOtherVersionsOfItemAtURL:url error:nil];
     }
 }
-// Under file coordination, so a file the iCloud daemon is writing is never read half written
-static int run_sync(NSString *save, int down) {
-    __block int r = -1; NSError *err = nil;
-    [[[NSFileCoordinator alloc] initWithFilePresenter:nil] coordinateWritingItemAtURL:[NSURL fileURLWithPath:g_cloud] options:NSFileCoordinatorWritingForMerging error:&err byAccessor:^(NSURL *u) {
-        (void)u; if (down) take_conflicts();
-        r = dm_cloud_sync(save.fileSystemRepresentation, g_cloud.fileSystemRepresentation, g_bak.fileSystemRepresentation, g_state.fileSystemRepresentation,
-                          dm_game.save_sync, dm_game.save_sync_n, down, now_ms(), pack_ready); }];
-    if (err) LOG("[red] iCloud sync: file coordination failed: %s", err.localizedDescription.UTF8String);
-    return r;
+static void run_sync(NSString *save, bool at_launch) {   // coordinated, so that no file the iCloud daemon is writing is read
+    NSError *error = nil;
+    [[NSFileCoordinator new] coordinateWritingItemAtURL:[NSURL fileURLWithPath:g_cloud]
+        options:NSFileCoordinatorWritingForMerging error:&error byAccessor:^(NSURL *url) {
+        if (at_launch) settle_conflicts();
+        dm_cloud_sync(save.fileSystemRepresentation, url.fileSystemRepresentation, g_backup.fileSystemRepresentation, g_state.fileSystemRepresentation,
+                      dm_game.save_sync, dm_game.save_sync_n, at_launch, (uint64_t)(NSDate.date.timeIntervalSince1970 * 1000), downloaded);
+    }];
+    if (error) LOG("[red] iCloud sync: %s", error.localizedDescription.UTF8String);
 }
-static int sync_on(void) { id v = [NSUserDefaults.standardUserDefaults objectForKey:@"dm.icloud"]; return !v || [v boolValue]; }
+static bool turned_on(void) { return [NSUserDefaults.standardUserDefaults boolForKey:@"dm.icloud"]; }   // (on unless turned off: ios/Sources/main.m)
 
-// Commits: the newest snapshot waits in g_pend (touched only on g_q) until the delayed upload, a flush, or a newer commit replaces it. A force quit
-// loses only the pending snapshot: the next launch sees the local change and uploads it then
-static NSString *g_pend;
-static uint64_t g_pend_gen;
-static _Atomic int g_bg;   // in the background: commits upload at once
-static void upload_snap(NSString *snap, const char *why) {   // on g_q
-    if (sync_on()) { int n = run_sync(snap, 0); LOG("iCloud sync: %s: %d uploads", why, n); }
-    [NSFileManager.defaultManager removeItemAtPath:snap error:nil];
+// ---------- While the game runs ----------
+static void upload_pending(void) {
+    NSString *snapshot = g_pending; g_pending = nil;
+    if (!snapshot) return;
+    if (turned_on()) run_sync(snapshot, false);
+    [files() removeItemAtPath:snapshot error:nil];
 }
-static void take_pending(const char *why) {   // on g_q
-    NSString *p = g_pend; g_pend = nil;
-    if (p) upload_snap(p, why);
+static void on_commit(const char *committed) {   // under the save's lock
+    static unsigned n; NSString *snapshot = [g_snapshots stringByAppendingPathComponent:[NSString stringWithFormat:@"%u", ++n]];
+    if (clonefile(committed, snapshot.fileSystemRepresentation, 0)) {
+        LOG("[red] iCloud sync: no snapshot of this save (%s): it goes up with the next one", strerror(errno)); return;
+    }
+    dispatch_async(g_queue, ^{ if (g_pending) [files() removeItemAtPath:g_pending error:nil]; g_pending = snapshot; });
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, atomic_load(&g_background) ? 0 : (int64_t)(UPLOAD_DELAY_S * NSEC_PER_SEC)), g_queue,
+        ^{ upload_pending(); });
 }
-static void on_commit(const char *commit_dir) {
-    static unsigned seq; NSString *snap = [NSString stringWithFormat:@"%@.cloudsnap%u", g_save, ++seq];
-    [NSFileManager.defaultManager removeItemAtPath:snap error:nil];
-    if (clonefile(commit_dir, snap.fileSystemRepresentation, 0)) { LOG("[red] iCloud sync: save snapshot failed, errno=%d; this commit is not uploaded", errno); return; }
-    int now = atomic_load(&g_bg);
-    dispatch_async(g_q, ^{
-        if (g_pend) [NSFileManager.defaultManager removeItemAtPath:g_pend error:nil];
-        g_pend = snap; uint64_t gen = ++g_pend_gen;
-        if (now) { take_pending("commit in the background"); return; }
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)UPLOAD_DELAY * NSEC_PER_SEC), g_q, ^{ if (gen == g_pend_gen) take_pending("commit"); });
-    });
+void dm_cloud_background(void) {
+    atomic_store(&g_background, true);
+    if (!g_queue) return;
+    UIApplication *app = UIApplication.sharedApplication; __block UIBackgroundTaskIdentifier task = UIBackgroundTaskInvalid;
+    void (^end)(void) = ^{ if (task != UIBackgroundTaskInvalid) [app endBackgroundTask:task]; task = UIBackgroundTaskInvalid; };
+    task = [app beginBackgroundTaskWithName:@"save upload" expirationHandler:end];
+    dispatch_async(g_queue, ^{ upload_pending(); dispatch_async(dispatch_get_main_queue(), end); });
 }
-void dm_cloud_flush(int background) {
-    if (!g_q) return;   // sync is off
-    if (background) atomic_store(&g_bg, 1);
-#if TARGET_OS_IPHONE
-    __block UIBackgroundTaskIdentifier tk = UIBackgroundTaskInvalid;
-    if (background) tk = [UIApplication.sharedApplication beginBackgroundTaskWithName:@"dm.cloud" expirationHandler:^{
-        LOG("[red] iCloud sync: background time ran out (what is left uploads at the next launch)"); [UIApplication.sharedApplication endBackgroundTask:tk]; tk = UIBackgroundTaskInvalid; }];
-#endif
-    dispatch_async(g_q, ^{
-        take_pending(background ? "going to the background" : "flush");
-#if TARGET_OS_IPHONE
-        if (tk != UIBackgroundTaskInvalid) dispatch_async(dispatch_get_main_queue(), ^{ if (tk != UIBackgroundTaskInvalid) { [UIApplication.sharedApplication endBackgroundTask:tk]; tk = UIBackgroundTaskInvalid; } });
-#endif
-    });
+void dm_cloud_foreground(void) { atomic_store(&g_background, false); }
+
+// ---------- At launch ----------
+static bool wait_until(dispatch_semaphore_t done, CFAbsoluteTime end) {
+    return !dispatch_semaphore_wait(done, dispatch_time(DISPATCH_TIME_NOW, (int64_t)(fmax(end - CFAbsoluteTimeGetCurrent(), 0) * NSEC_PER_SEC)));
 }
-int dm_cloud_flush_wait(double sec) {
-    if (!g_q) return 1;
+static bool network_up(CFAbsoluteTime end) {
+    __block bool up = false; dispatch_semaphore_t done = dispatch_semaphore_create(0); nw_path_monitor_t m = nw_path_monitor_create();
+    nw_path_monitor_set_queue(m, dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0));
+    nw_path_monitor_set_update_handler(m, ^(nw_path_t path) {
+        up = nw_path_get_status(path) == nw_path_status_satisfied; dispatch_semaphore_signal(done); });
+    nw_path_monitor_start(m); wait_until(done, end); nw_path_monitor_cancel(m);
+    return up;
+}
+// A device that never synced: until the system has listed the cloud's files, the folder looks empty, and this device's save would go up over the
+// cloud's. So it syncs once every listed pack is here; with none listed, only with the network up (the first device of all)
+static bool first_sync_safe(CFAbsoluteTime end) {
+    __block NSUInteger listed = 0, here = 0; __block NSMetadataQuery *query; __block id observer;
     dispatch_semaphore_t done = dispatch_semaphore_create(0);
-    dispatch_async(g_q, ^{ take_pending("quitting"); dispatch_semaphore_signal(done); });
-    if (dispatch_semaphore_wait(done, dispatch_time(DISPATCH_TIME_NOW, (int64_t)(sec * NSEC_PER_SEC)))) {
-        LOG("[red] iCloud sync: upload not finished %.0f s after quitting (what is left uploads at the next launch)", sec); return 0; }
-    return 1;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        query = [NSMetadataQuery new]; query.searchScopes = @[NSMetadataQueryUbiquitousDocumentsScope];
+        query.predicate = [NSPredicate predicateWithFormat:@"%K LIKE '*.pack'", NSMetadataItemFSNameKey];
+        observer = [NSNotificationCenter.defaultCenter addObserverForName:NSMetadataQueryDidFinishGatheringNotification object:query queue:nil
+                                                               usingBlock:^(NSNotification *n) {
+            (void)n; listed = query.resultCount;
+            for (NSMetadataItem *pack in query.results) here += [files() fileExistsAtPath:((NSURL *)[pack valueForAttribute:NSMetadataItemURLKey]).path];
+            dispatch_semaphore_signal(done);
+        }];
+        [query startQuery];
+    });
+    bool gathered = wait_until(done, end), safe = gathered && here == listed && (listed || network_up(CFAbsoluteTimeGetCurrent() + 1));
+    dispatch_async(dispatch_get_main_queue(), ^{ [query stopQuery]; [NSNotificationCenter.defaultCenter removeObserver:observer]; });
+    LOG("iCloud sync: the first on this device: %lu of the %lu packs listed are here%s", (unsigned long)here, (unsigned long)listed, safe ? ""
+        : ": put off to the next launch");
+    return safe;
 }
-void dm_cloud_foreground(void) { atomic_store(&g_bg, 0); }
-
-// The iCloud container, off the main thread (the first call may wait while the system creates it); nil with a log line when unavailable
-static NSURL *container(double limit) {
-    __block NSURL *ct = nil; dispatch_semaphore_t got = dispatch_semaphore_create(0);
-    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{ ct = [NSFileManager.defaultManager URLForUbiquityContainerIdentifier:nil]; dispatch_semaphore_signal(got); });
-    if (dispatch_semaphore_wait(got, dispatch_time(DISPATCH_TIME_NOW, (int64_t)(limit * NSEC_PER_SEC)))) { LOG("iCloud unavailable: no container after %.0f s, local save only", limit); return nil; }
-    if (!ct) LOG("iCloud unavailable: not signed in, or iCloud is off for this app; local save only");
-    return ct;
-}
-static NSString *test_path(const char *e) {   // test switch paths: relative ones are under Documents (Mac: under the save's parent directory)
-    if (!e) return nil;
-    if (e[0] == '/') return @(e);
-#if TARGET_OS_OSX
-    return [@(getenv("DM_SAVE") ?: ".").stringByDeletingLastPathComponent stringByAppendingPathComponent:@(e)];
-#else
-    return [NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES).firstObject stringByAppendingPathComponent:@(e)];
-#endif
-}
-// A device that never synced looks at the cloud listing first: offline on its first launch, the system has not listed the cloud entries yet, the
-// cloud directory looks empty, and a plain sync would upload every local unit over the cloud's. So with an empty state file, ask the system for
-// its cloud listing (NSMetadataQuery, counted once gathering finished): packs listed → sync only when all of them are on this device (downloaded or
-// placeholders); nothing listed → sync only when the network is up (the very first device). Otherwise skip until the next launch.
-static int never_synced(NSString *statef) {
-    NSString *t = [NSString stringWithContentsOfFile:statef encoding:NSUTF8StringEncoding error:nil];
-    return !t || [t rangeOfString:@"\t"].location == NSNotFound;
-}
-// The cloud listing (NSMetadataQuery, which needs a thread with a run loop): *n packs listed, *pr of them on this device; returns whether the query
-// finished gathering within left seconds. The iOS shell calls dm_cloud_boot on a boot thread and the query goes to the main queue; the Mac app calls
-// it on the main thread before its run loop (main.c), where a block sent to the main queue never ran while this waited: every launch waited the whole
-// limit and skipped the first sync ("not gathered"). On the main thread the query starts in place and a local run loop drives it (upstream 1ceaa6b,
-// jhaizhou-ops/d2r-mobile PR #88, MIT). Unit test tests/t_cloudlist.m
-static _Atomic int g_listing_started;   // queries started (the test reads it when listing_query returns)
-static int listing_query(double left, int *n_out, int *pr_out) {
-    __block int g = 0, n = 0, pr = 0; dispatch_semaphore_t sem = dispatch_semaphore_create(0); __block NSMetadataQuery *q = nil; __block id obs = nil;
-    void (^startq)(void) = ^{
-        atomic_fetch_add(&g_listing_started, 1);
-        q = [NSMetadataQuery new]; q.searchScopes = @[NSMetadataQueryUbiquitousDocumentsScope];
-        q.predicate = [NSPredicate predicateWithFormat:@"%K LIKE '*.pack'", NSMetadataItemFSNameKey];
-        obs = [NSNotificationCenter.defaultCenter addObserverForName:NSMetadataQueryDidFinishGatheringNotification object:q queue:nil usingBlock:^(NSNotification *note) { (void)note;
-            [q disableUpdates]; n = (int)q.resultCount; NSFileManager *fm = NSFileManager.defaultManager;
-            for (NSUInteger i = 0; i < q.resultCount; i++) {
-                NSURL *u = [[q resultAtIndex:i] valueForAttribute:NSMetadataItemURLKey]; if (!u) continue;
-                NSString *ph = [u.path.stringByDeletingLastPathComponent stringByAppendingPathComponent:[NSString stringWithFormat:@".%@.icloud", u.lastPathComponent]];
-                if ([fm fileExistsAtPath:u.path] || [fm fileExistsAtPath:ph]) pr++;
-            }
-            g = 1; [q stopQuery]; [NSNotificationCenter.defaultCenter removeObserver:obs]; dispatch_semaphore_signal(sem); }];
-        if (![q startQuery]) { [NSNotificationCenter.defaultCenter removeObserver:obs]; obs = nil; g = -1; dispatch_semaphore_signal(sem); } };
-    if (NSThread.isMainThread) {
-        startq();
-        NSDate *until = [NSDate dateWithTimeIntervalSinceNow:left];
-        while (!g && until.timeIntervalSinceNow > 0)
-            [NSRunLoop.currentRunLoop runMode:NSDefaultRunLoopMode beforeDate:[NSDate dateWithTimeIntervalSinceNow:MIN(0.05, until.timeIntervalSinceNow)]];
-        if (!g) { [q stopQuery]; if (obs) [NSNotificationCenter.defaultCenter removeObserver:obs]; }
-    } else
-    {
-        dispatch_async(dispatch_get_main_queue(), startq);
-        if (dispatch_semaphore_wait(sem, dispatch_time(DISPATCH_TIME_NOW, (int64_t)(left * NSEC_PER_SEC))))
-            dispatch_async(dispatch_get_main_queue(), ^{ if (q) { [q stopQuery]; if (obs) [NSNotificationCenter.defaultCenter removeObserver:obs]; } });
-    }
-    *n_out = n; *pr_out = pr;
-    return g == 1;
-}
-static int first_listing_ok(double deadline) {
-    int got = 0, listed = 0, present = 0, net = 0; const char *e = getenv("DM_TEST_ICLOUD_FIRST");
-    if (e) sscanf(e, "%d,%d,%d,%d", &got, &listed, &present, &net);
-    else {
-        double left = deadline - CFAbsoluteTimeGetCurrent(); if (left < 0.5) left = 0.5;
-        got = listing_query(left, &listed, &present);
-        __block int ns = 0; dispatch_semaphore_t ps = dispatch_semaphore_create(0); nw_path_monitor_t m = nw_path_monitor_create();
-        nw_path_monitor_set_queue(m, dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0));
-        nw_path_monitor_set_update_handler(m, ^(nw_path_t path) { if (!ns) { ns = nw_path_get_status(path) == nw_path_status_satisfied ? 1 : 2; dispatch_semaphore_signal(ps); } });
-        nw_path_monitor_start(m); dispatch_semaphore_wait(ps, dispatch_time(DISPATCH_TIME_NOW, (int64_t)(NSEC_PER_SEC))); nw_path_monitor_cancel(m); net = ns == 1;
-    }
-    int ok = got && (listed ? present >= listed : net);
-    LOG("iCloud sync: never synced on this device; cloud listing %s, %d packs listed, %d on this device, network %s → %s", got ? "gathered" : "not gathered",
-        listed, present, net ? "up" : "down", ok ? "sync" : "skip until the next launch");
-    return ok;
-}
-void dm_cloud_boot(void) {
-    const char *sv = getenv("DM_SAVE"), *sub = getenv("DM_TEST_ICLOUD_SUB"), *ldir = getenv("DM_TEST_ICLOUD_DIR");
-    if (!sv) return;
-    if (!dm_game.save_sync_n) { LOG("iCloud sync: the game profile lists no save_sync units, off"); return; }
-    NSString *save = @(sv);
-#if TARGET_OS_OSX
-    int real = getenv("DM_CLOUD_REAL") != NULL;
-#else
-    NSString *doc = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES).firstObject;
-    int real = [save.stringByStandardizingPath isEqualToString:[doc stringByAppendingPathComponent:@"save"].stringByStandardizingPath];
-#endif
-    if (getenv("DM_TEST_ICLOUD_OFF")) { LOG("iCloud sync: DM_TEST_ICLOUD_OFF, off for this run"); return; }
-    if (!real && !sub && !ldir) { LOG("iCloud sync: test save directory, off for this run"); return; }
-    if (NSProcessInfo.processInfo.isiOSAppOnMac && !ldir) {
-        const char *r1 = getenv("DM_REAL_ICLOUD"), *r2 = getenv("DM_REAL_ICLOUD_CONFIRM");
-        if (!(r1 && !strcmp(r1, "1") && r2 && !strcmp(r2, "write-real-cloud"))) { LOG("iCloud sync: iOS app on a Mac, off by default"); return; }
-        LOG("[red] iCloud sync: iOS app on a Mac with DM_REAL_ICLOUD: this run uses the real cloud");
-    }
-    if (!sync_on()) { LOG("iCloud sync: turned off by the user (dm.icloud)"); return; }
-    double t0 = CFAbsoluteTimeGetCurrent(), limit = 5.0;
-    if (ldir) g_cloud = test_path(ldir);
-    else {
-        NSURL *ct = container(limit); if (!ct) return;
-        NSString *docs = [ct.path stringByAppendingPathComponent:@"Documents"];
-        g_cloud = [docs stringByAppendingPathComponent:sub ? @(sub) : @"saves"];
-        if (!sub && never_synced([save stringByAppendingString:@".cloudstate"]) && !first_listing_ok(t0 + limit)) return;
-    }
-    [NSFileManager.defaultManager createDirectoryAtPath:g_cloud withIntermediateDirectories:YES attributes:nil error:nil];
-    g_save = save; g_bak = [save stringByAppendingString:@".cloudbak"]; g_state = [save stringByAppendingString:@".cloudstate"];
-    // A local test cloud keeps its own state and backup: sharing the real save's would let test runs rewrite the real sync state
-    if (ldir) { g_bak = [g_cloud stringByAppendingString:@".cloudbak"]; g_state = [g_cloud stringByAppendingString:@".cloudstate"]; }
-    g_q = dispatch_queue_create("dm.cloud", DISPATCH_QUEUE_SERIAL);
-    NSString *parent = save.stringByDeletingLastPathComponent, *snappre = [save.lastPathComponent stringByAppendingString:@".cloudsnap"];
-    for (NSString *f in [NSFileManager.defaultManager contentsOfDirectoryAtPath:parent error:nil] ?: @[])   // snapshots left by a killed run
-        if ([f hasPrefix:snappre]) [NSFileManager.defaultManager removeItemAtPath:[parent stringByAppendingPathComponent:f] error:nil];
-    double t1 = CFAbsoluteTimeGetCurrent(); int pend = pending_downloads(1);
-    while (pend && CFAbsoluteTimeGetCurrent() - t0 < limit) { usleep(100000); pend = pending_downloads(0); }
-    double t2 = CFAbsoluteTimeGetCurrent(); int n = run_sync(save, 1);
-    LOG("iCloud sync: boot %.0f ms (container %.0f ms, downloads %.0f ms, sync %.0f ms), %d actions%s, cloud %s", (CFAbsoluteTimeGetCurrent() - t0) * 1000,
-        (t1 - t0) * 1000, (t2 - t1) * 1000, (CFAbsoluteTimeGetCurrent() - t2) * 1000, n,
-        pend ? [NSString stringWithFormat:@", %d packs still downloading (skipped)", pend].UTF8String : "", ldir ? "local test directory" : sub ? sub : "saves");
+void dm_cloud_boot(void) {   // not on the main thread: the listing runs there
+    // An iOS app on a Mac is a developer's test, with the developer's own cloud
+    if (!turned_on() || NSProcessInfo.processInfo.isiOSAppOnMac) return;
+    const CFAbsoluteTime end = CFAbsoluteTimeGetCurrent() + LAUNCH_LIMIT_S; NSString *save = @(dm_cfg()->save);
+    __block NSURL *container = nil; dispatch_semaphore_t done = dispatch_semaphore_create(0);
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0),
+        ^{ container = [files() URLForUbiquityContainerIdentifier:nil]; dispatch_semaphore_signal(done); });
+    if (!wait_until(done, end) || !container) { LOG("iCloud sync: no iCloud for this app: the save stays on this device"); return; }
+    g_cloud = [container.path stringByAppendingPathComponent:@"Documents/saves"];
+    g_backup = [save stringByAppendingString:@".cloudbak"]; g_state = [save stringByAppendingString:@".cloudstate"];
+    if (![files() attributesOfItemAtPath:g_state error:nil].fileSize && !first_sync_safe(end)) return;
+    g_snapshots = [NSTemporaryDirectory() stringByAppendingPathComponent:@"cloudsnap"];
+    [files() removeItemAtPath:g_snapshots error:nil];   // (a killed run's)
+    for (NSString *dir in @[g_cloud, g_snapshots]) [files() createDirectoryAtPath:dir withIntermediateDirectories:YES attributes:nil error:nil];
+    for (NSString *p in packs()) if (!downloaded(p.UTF8String)) [files() startDownloadingUbiquitousItemAtURL:pack_url(p) error:nil];
+    while (!all_downloaded() && CFAbsoluteTimeGetCurrent() < end) usleep(100000);
+    run_sync(save, true);
+    g_queue = dispatch_queue_create("dm.cloud", DISPATCH_QUEUE_SERIAL);
     g_dm_save_commit_hook = on_commit;
 }
+#endif

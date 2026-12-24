@@ -1,192 +1,86 @@
-// gfx/nvn/hle/textures.inc, part of hle_nvn.c (included there in order, one translation unit): Textures
-// ---------- Textures ----------
-#define TB(b) ((tex_builder_t *)(b))
+// Part of hle_nvn.c: textures and their views
 NVN(nvnTextureBuilderSetDefaults, void, NVNtextureBuilder *b) {
-    NVNdevice *dev = TB(b)->dev; memset(b, 0, sizeof(tex_builder_t)); TB(b)->dev = dev;
-    TB(b)->d.target = NVN_TEXTURE_TARGET_2D; TB(b)->d.width = TB(b)->d.height = TB(b)->d.depth = TB(b)->d.levels = 1;
+    *(tex_builder_t *)b = (tex_builder_t){.dev = ((tex_builder_t *)b)->dev, .d = {.target = NVN_TEXTURE_TARGET_2D, .width = 1, .height = 1, .depth = 1, .levels = 1}};
 }
-NVN(nvnTextureBuilderSetDevice, void, NVNtextureBuilder *b, NVNdevice *d) { TB(b)->dev = d; }
-NVN(nvnTextureBuilderSetFlags, void, NVNtextureBuilder *b, int f) { TB(b)->d.flags = f; }
-NVN(nvnTextureBuilderSetTarget, void, NVNtextureBuilder *b, NVNtextureTarget t) { TB(b)->d.target = t; }
-NVN(nvnTextureBuilderSetWidth, void, NVNtextureBuilder *b, int v) { TB(b)->d.width = v; }
-NVN(nvnTextureBuilderSetHeight, void, NVNtextureBuilder *b, int v) { TB(b)->d.height = v; }
-NVN(nvnTextureBuilderSetDepth, void, NVNtextureBuilder *b, int v) { TB(b)->d.depth = v; }
-NVN(nvnTextureBuilderSetSize1D, void, NVNtextureBuilder *b, int w) { TB(b)->d.width = w; TB(b)->d.height = TB(b)->d.depth = 1; }
-NVN(nvnTextureBuilderSetSize2D, void, NVNtextureBuilder *b, int w, int h) { TB(b)->d.width = w; TB(b)->d.height = h; TB(b)->d.depth = 1; }
-NVN(nvnTextureBuilderSetSize3D, void, NVNtextureBuilder *b, int w, int h, int d) { TB(b)->d.width = w; TB(b)->d.height = h; TB(b)->d.depth = d; }
+SETTER(nvnTextureBuilderSetDevice, NVNtextureBuilder, tex_builder_t, dev, NVNdevice *)
+SETTER(nvnTextureBuilderSetFlags, NVNtextureBuilder, tex_builder_t, d.flags, int)
+SETTER(nvnTextureBuilderSetTarget, NVNtextureBuilder, tex_builder_t, d.target, NVNtextureTarget)
+SETTER(nvnTextureBuilderSetDepth, NVNtextureBuilder, tex_builder_t, d.depth, int)
+SETTER(nvnTextureBuilderSetLevels, NVNtextureBuilder, tex_builder_t, d.levels, int)
+SETTER(nvnTextureBuilderSetFormat, NVNtextureBuilder, tex_builder_t, d.format, NVNformat)
+SETTER(nvnTextureBuilderSetSamples, NVNtextureBuilder, tex_builder_t, d.samples, int)
+SETTER(nvnTextureBuilderSetStride, NVNtextureBuilder, tex_builder_t, d.stride, ptrdiff_t)
+NVN(nvnTextureBuilderSetSize3D, void, NVNtextureBuilder *b, int w, int h, int d) { nvn_texdesc *o = &((tex_builder_t *)b)->d; o->width = (uint32_t)w; o->height = (uint32_t)h; o->depth = (uint32_t)d; }
+NVN(nvnTextureBuilderSetSize2D, void, NVNtextureBuilder *b, int w, int h) { h_nvnTextureBuilderSetSize3D(b, w, h, 1); }
+NVN(nvnTextureBuilderSetSize1D, void, NVNtextureBuilder *b, int w) { h_nvnTextureBuilderSetSize3D(b, w, 1, 1); }
 NVN(nvnTextureBuilderSetSwizzle, void, NVNtextureBuilder *b, NVNtextureSwizzle r, NVNtextureSwizzle g, NVNtextureSwizzle bl, NVNtextureSwizzle a) {
-    nvn_texdesc *d = &TB(b)->d; d->swz[0] = (uint8_t)r; d->swz[1] = (uint8_t)g; d->swz[2] = (uint8_t)bl; d->swz[3] = (uint8_t)a;
-    d->swz_set = !(r == NVN_TEXTURE_SWIZZLE_R && g == NVN_TEXTURE_SWIZZLE_G && bl == NVN_TEXTURE_SWIZZLE_B && a == NVN_TEXTURE_SWIZZLE_A);
+    nvn_texdesc *d = &((tex_builder_t *)b)->d; const uint8_t s[4] = {(uint8_t)r, (uint8_t)g, (uint8_t)bl, (uint8_t)a}; memcpy(d->swz, s, 4); d->swz_set = 1;
 }
-NVN(nvnTextureBuilderSetDepthStencilMode, void, NVNtextureBuilder *b, NVNtextureDepthStencilMode m) { TB(b)->d.ds_mode = (uint8_t)m; }
-NVN(nvnTextureBuilderGetStorageClass, NVNstorageClass, const NVNtextureBuilder *b) { (void)b; return 0; }   // the host has no storage classes (nxnative)
-NVN(nvnTextureBuilderSetLevels, void, NVNtextureBuilder *b, int v) { TB(b)->d.levels = v; }
-NVN(nvnTextureBuilderSetFormat, void, NVNtextureBuilder *b, NVNformat f) { TB(b)->d.format = f; }
-NVN(nvnTextureBuilderSetSamples, void, NVNtextureBuilder *b, int s) { TB(b)->d.samples = s; }
-NVN(nvnTextureBuilderSetStride, void, NVNtextureBuilder *b, ptrdiff_t s) { TB(b)->d.stride = (uint32_t)s; }
-NVN(nvnTextureBuilderSetStorage, void, NVNtextureBuilder *b, NVNmemoryPool *p, ptrdiff_t off) { TB(b)->pool = (pool_t *)p; TB(b)->off = off; }
-// The SDK reference says the console ignores this pointer: packaged data is expected to be in the texture's pool storage already (only the Windows
-// reference implementation converts and copies it). Tears of the Kingdom calls it
-NVN(nvnTextureBuilderSetPackagedTextureData, void, NVNtextureBuilder *b, const void *data) { (void)b; (void)data; }
-NVN(nvnTextureBuilderSetPackagedTextureLayout, void, NVNtextureBuilder *b, const NVNpackagedTextureLayout *l) {
-    TB(b)->has_layout = l != NULL; if (l) memcpy(TB(b)->layout, l->layout, 8);
-    // Only byte 0 is understood (block height / depth, nvn_tex.c); byte 1 was 0 in all 2,134 layouts logged here (bayonetta3-mobile reads it). Red once
-    if (l && l->layout[1]) { static int red; if (!red++) LOG("[red] SetPackagedTextureLayout: byte 1 is %#x, not modelled (layout %02x %02x %02x %02x ...; first case)", l->layout[1], l->layout[0], l->layout[1], l->layout[2], l->layout[3]); }
-    TB(b)->d.pkg_layout = l ? 0x100 | l->layout[0] : 0;
+NVN(nvnTextureBuilderSetDepthStencilMode, void, NVNtextureBuilder *b, NVNtextureDepthStencilMode m) { (void)b; if (m) RED_ONCE("a depth-stencil texture sampled as stencil is not modelled"); }
+NVN(nvnTextureBuilderSetStorage, void, NVNtextureBuilder *b, NVNmemoryPool *p, ptrdiff_t off) { ((tex_builder_t *)b)->pool = (pool_t *)p; ((tex_builder_t *)b)->off = off; }
+NVN(nvnTextureBuilderSetPackagedTextureLayout, void, NVNtextureBuilder *b, const NVNpackagedTextureLayout *l) {   // byte 0: log2 of the block's height and depth (nvn_tex.c); the others were 0 in every one seen
+    tex_builder_t *o = (tex_builder_t *)b; o->has_layout = l != NULL; o->d.pkg_layout = l ? 0x100 | l->layout[0] : 0; if (l && l->layout[1]) RED_ONCE("a packaged texture layout with byte 1 = %#x", l->layout[1]);
 }
-NVN(nvnTextureBuilderGetFlags, NVNtextureFlags, const NVNtextureBuilder *b) { return (NVNtextureFlags)((const tex_builder_t *)b)->d.flags; }
-#define CTB(b) (&((const tex_builder_t *)(b))->d)
-static void get_swz(const nvn_texdesc *d, NVNtextureSwizzle *r, NVNtextureSwizzle *g, NVNtextureSwizzle *b, NVNtextureSwizzle *a) {
-    *r = d->swz_set ? (NVNtextureSwizzle)d->swz[0] : NVN_TEXTURE_SWIZZLE_R; *g = d->swz_set ? (NVNtextureSwizzle)d->swz[1] : NVN_TEXTURE_SWIZZLE_G;
-    *b = d->swz_set ? (NVNtextureSwizzle)d->swz[2] : NVN_TEXTURE_SWIZZLE_B; *a = d->swz_set ? (NVNtextureSwizzle)d->swz[3] : NVN_TEXTURE_SWIZZLE_A;
+static nvn_texlayout builder_layout(const NVNtextureBuilder *b) {
+    nvn_texlayout l; nvn_tex_layout(&((const tex_builder_t *)b)->d, &l); if (!l.bpb) LOG("[red] a texture of format %#x, which is not known", ((const tex_builder_t *)b)->d.format); return l;
 }
-NVN(nvnTextureBuilderGetTarget, NVNtextureTarget, const NVNtextureBuilder *b) { return (NVNtextureTarget)CTB(b)->target; }
-NVN(nvnTextureBuilderGetWidth, int, const NVNtextureBuilder *b) { return (int)CTB(b)->width; }
-NVN(nvnTextureBuilderGetHeight, int, const NVNtextureBuilder *b) { return (int)CTB(b)->height; }
-NVN(nvnTextureBuilderGetDepth, int, const NVNtextureBuilder *b) { return (int)CTB(b)->depth; }
-NVN(nvnTextureBuilderGetLevels, int, const NVNtextureBuilder *b) { return (int)CTB(b)->levels; }
-NVN(nvnTextureBuilderGetFormat, NVNformat, const NVNtextureBuilder *b) { return (NVNformat)CTB(b)->format; }
-NVN(nvnTextureBuilderGetSamples, int, const NVNtextureBuilder *b) { return CTB(b)->samples; }
-NVN(nvnTextureBuilderGetSwizzle, void, const NVNtextureBuilder *b, NVNtextureSwizzle *r, NVNtextureSwizzle *g, NVNtextureSwizzle *bl, NVNtextureSwizzle *a) { get_swz(CTB(b), r, g, bl, a); }
-NVN(nvnTextureBuilderGetDepthStencilMode, NVNtextureDepthStencilMode, const NVNtextureBuilder *b) { return (NVNtextureDepthStencilMode)CTB(b)->ds_mode; }
-NVN(nvnTextureBuilderGetStride, ptrdiff_t, const NVNtextureBuilder *b) { return (ptrdiff_t)CTB(b)->stride; }
-NVN(nvnTextureBuilderGetMemoryOffset, ptrdiff_t, const NVNtextureBuilder *b) { return ((const tex_builder_t *)b)->off; }
-// ZCull (compressed storage of the depth-culling hardware): no Metal equivalent; the host never reads or writes this buffer (Save / RestoreZCullData are empty implementations), the size only affects the game's own memory accounting.
-// It must not be 0: Unity builds the pool from "sum of texture sizes + ZCull size" and carves it with its own allocator (main+0x99d6c0), which allocates size 0 as 1 byte (csinc),
-// so it takes 1 byte after the depth texture, pushes the following swapchain textures out by the 0x200 alignment gap, and the third one gets no space (offset -1). Report 0x1000: positive and a multiple of the ZCull allocation alignment (0x1000), leaving no gap.
-// The real device's exact value is unverified (it depends on the texture size); the host does not use this memory, so the smallest granularity that keeps the accounting consistent is taken.
-#define ZCULL_SIZE 0x1000
+NVN(nvnTextureBuilderGetStorageSize, size_t, const NVNtextureBuilder *b) { return builder_layout(b).size; }
+NVN(nvnTextureBuilderGetStorageAlignment, size_t, const NVNtextureBuilder *b) { return builder_layout(b).align; }
+// The console's depth-culling storage, which the host does not use. Not 0: Unity's allocator makes that 1 byte, and the textures after it no longer fit (main+0x99d6c0)
+enum { ZCULL_SIZE = 0x1000 };
 NVN(nvnTextureBuilderGetZCullStorageSize, size_t, const NVNtextureBuilder *b) { (void)b; return ZCULL_SIZE; }
-#define CTB_(b) (&((const tex_builder_t *)(b))->d)
-NVN(nvnTextureBuilderGetStorageSize, size_t, const NVNtextureBuilder *b) {
-    nvn_texlayout L; nvn_tex_layout(&((const tex_builder_t *)b)->d, &L);
-    if (!L.bpb) LOG("[red] TextureBuilderGetStorageSize: unknown format %#x", ((const tex_builder_t *)b)->d.format);
-    return L.size;
-}
-NVN(nvnTextureBuilderGetStorageAlignment, size_t, const NVNtextureBuilder *b) {
-    nvn_texlayout L; nvn_tex_layout(&((const tex_builder_t *)b)->d, &L);
-    return L.align;
-}
-#define TX(t) ((tex_t *)(t))
-#define CTX(t) ((const tex_t *)(t))
-// Recorded commands point at a host copy of the texture object: the game may reuse the object's memory before the list runs. One copy for each
-// initialized texture (about 130 bytes), kept
+NVN(nvnTextureGetZCullStorageSize, size_t, const NVNtexture *t) { (void)t; return ZCULL_SIZE; }
+
+// Recorded commands point at a host copy of the texture object: the game may reuse the object's memory before the list runs. One for each texture (about 130 bytes), kept
 static const tex_t *tex_snap(const NVNtexture *nt) {
-    const tex_t *t = CTX(nt); if (!t || !t->serial) return NULL;
-    static nvn_hmap snaps; static pthread_mutex_t mu = PTHREAD_MUTEX_INITIALIZER;
-    pthread_mutex_lock(&mu);
-    if (!snaps.klen) nvn_hm_init(&snaps, sizeof t->serial);
+    static nvn_hmap snaps; static pthread_mutex_t mu = PTHREAD_MUTEX_INITIALIZER; const tex_t *t = (const tex_t *)nt; if (!t || !t->serial) return NULL;
+    pthread_mutex_lock(&mu); if (!snaps.klen) nvn_hm_init(&snaps, sizeof t->serial);
     tex_t *copy = nvn_hm_get(&snaps, &t->serial);
-    if (!copy) { copy = malloc(sizeof *copy); if (!copy) die("texture copy"); *copy = *t; nvn_hm_put(&snaps, &t->serial, copy); }
-    pthread_mutex_unlock(&mu);
-    return copy;
+    if (!copy) { copy = malloc(sizeof *copy); if (!copy) die("a texture's copy"); *copy = *t; nvn_hm_put(&snaps, &t->serial, copy); }
+    pthread_mutex_unlock(&mu); return copy;
 }
 NVN(nvnTextureInitialize, NVNboolean, NVNtexture *t, const NVNtextureBuilder *b) {
-    const tex_builder_t *s = (const tex_builder_t *)b; tex_t *o = TX(t);
-    { static int red; if (s->d.ds_mode && !red++) LOG("[red] TextureInitialize: depth-stencil texture sampled as stencil (ds_mode=%d): Metal stencil view not implemented, still sampling depth", s->d.ds_mode); }
-    memset(o, 0, sizeof *o);
-    o->magic = MAGIC('T', 'E', 'X', 0); o->d = s->d; o->pool = s->pool; o->off = s->off;
-    o->has_layout = s->has_layout; memcpy(o->layout, s->layout, 8);
-    { nvn_texlayout L; nvn_tex_layout(&o->d, &L); o->size = (uint32_t)L.size; o->layer_size = (uint32_t)L.layer_size; if (L.size >> 32) LOG("[red] TextureInitialize: storage %#llx exceeds 4 GB", L.size); }
-    o->mem = s->pool && s->pool->mem ? s->pool->mem + s->off : NULL;
-    o->serial = nvn_new_serial();
-    mtl_tex_live(o);   // the texture now at this storage (a registration of a finalized one there follows it: nvn_mtl.m tex_by_id)
-    { const char *why = !o->d.format ? "format 0" : nvn_texdesc_metal_check(&o->d); if (why) tex_diag("TextureInitialize", -1, o, why, DM_GUEST_RA()); }
-    return 1;
+    const tex_builder_t *s = (const tex_builder_t *)b; tex_t *o = (tex_t *)t; nvn_texlayout l = builder_layout(b);
+    *o = (tex_t){.magic = MAGIC('T', 'E', 'X', 0), .d = s->d, .size = (uint32_t)l.size, .layer_size = (uint32_t)l.layer_size, .has_layout = s->has_layout, .pool = s->pool, .off = s->off,
+                 .mem = s->pool ? s->pool->mem + s->off : NULL, .serial = nvn_new_serial()};
+    mtl_tex_live(o); return 1;
 }
-NVN(nvnTextureFinalize, void, NVNtexture *t) { mtl_tex_release(TX(t)); TX(t)->magic = 0; }
-NVN(nvnTextureGetFlags, NVNtextureFlags, const NVNtexture *t) { return (NVNtextureFlags)CTX(t)->d.flags; }
-NVN(nvnTextureGetWidth, int, const NVNtexture *t) { return (int)CTX(t)->d.width; }
-NVN(nvnTextureGetHeight, int, const NVNtexture *t) { return (int)CTX(t)->d.height; }
-NVN(nvnTextureGetDepth, int, const NVNtexture *t) { return (int)CTX(t)->d.depth; }
-NVN(nvnTextureGetStorageSize, int, const NVNtexture *t) { return (int)CTX(t)->size; }
-NVN(nvnTextureGetTarget, NVNtextureTarget, const NVNtexture *t) { return (NVNtextureTarget)CTX(t)->d.target; }
-NVN(nvnTextureGetLevels, int, const NVNtexture *t) { return (int)CTX(t)->d.levels; }
-NVN(nvnTextureGetFormat, NVNformat, const NVNtexture *t) { return (NVNformat)CTX(t)->d.format; }
-NVN(nvnTextureGetSamples, int, const NVNtexture *t) { return CTX(t)->d.samples; }
-NVN(nvnTextureGetSwizzle, void, const NVNtexture *t, NVNtextureSwizzle *r, NVNtextureSwizzle *g, NVNtextureSwizzle *b, NVNtextureSwizzle *a) { get_swz(&CTX(t)->d, r, g, b, a); }
-NVN(nvnTextureGetDepthStencilMode, NVNtextureDepthStencilMode, const NVNtexture *t) { return (NVNtextureDepthStencilMode)CTX(t)->d.ds_mode; }
-NVN(nvnTextureGetStride, ptrdiff_t, const NVNtexture *t) { return (ptrdiff_t)CTX(t)->d.stride; }
-NVN(nvnTextureGetMemoryOffset, ptrdiff_t, const NVNtexture *t) { return CTX(t)->off; }
-// nvn.h declares a by-value NVNmemoryPool return (a DWARF reconstruction error); it actually returns a pointer: at call site main+0x9c07c4 (2.0.4b) x8 holds the function address before the call,
-// not an indirect result pointer, and the returned x0 is passed straight to nvnMemoryPoolMap as the pool pointer
-NVN(nvnTextureGetMemoryPool, const NVNmemoryPool *, const NVNtexture *t) { return (const NVNmemoryPool *)CTX(t)->pool; }
-NVN(nvnTextureGetDebugID, uint64_t, const NVNtexture *t) { return CTX(t)->serial; }
-NVN(nvnTextureGetZCullStorageSize, size_t, const NVNtexture *t) { (void)t; return ZCULL_SIZE; }
-NVN(nvnTextureCompare, NVNboolean, const NVNtexture *a, const NVNtexture *b) {
-    const tex_t *x = CTX(a), *y = CTX(b);
-    return !memcmp(&x->d, &y->d, sizeof x->d) && x->mem == y->mem;
+NVN(nvnTextureFinalize, void, NVNtexture *t) { mtl_tex_release((tex_t *)t); ((tex_t *)t)->magic = 0; }
+GETTER(nvnTextureGetFlags, NVNtextureFlags, NVNtexture, tex_t, d.flags)
+GETTER(nvnTextureGetWidth, int, NVNtexture, tex_t, d.width)
+GETTER(nvnTextureGetHeight, int, NVNtexture, tex_t, d.height)
+GETTER(nvnTextureGetDepth, int, NVNtexture, tex_t, d.depth)
+GETTER(nvnTextureGetLevels, int, NVNtexture, tex_t, d.levels)
+GETTER(nvnTextureGetTarget, NVNtextureTarget, NVNtexture, tex_t, d.target)
+GETTER(nvnTextureGetFormat, NVNformat, NVNtexture, tex_t, d.format)
+GETTER(nvnTextureGetSamples, int, NVNtexture, tex_t, d.samples)
+GETTER(nvnTextureGetStride, ptrdiff_t, NVNtexture, tex_t, d.stride)
+GETTER(nvnTextureGetStorageSize, int, NVNtexture, tex_t, size)
+GETTER(nvnTextureGetMemoryOffset, ptrdiff_t, NVNtexture, tex_t, off)
+GETTER(nvnTextureGetMemoryPool, const NVNmemoryPool *, NVNtexture, tex_t, pool)   // (by value in nvn.h, but the game takes a pointer: main+0x9c07c4)
+NVN(nvnTextureGetDepthStencilMode, NVNtextureDepthStencilMode, const NVNtexture *t) { (void)t; return NVN_TEXTURE_DEPTH_STENCIL_MODE_DEPTH; }
+NVN(nvnTextureGetSwizzle, void, const NVNtexture *t, NVNtextureSwizzle *r, NVNtextureSwizzle *g, NVNtextureSwizzle *b, NVNtextureSwizzle *a) {
+    static const uint8_t identity[4] = {NVN_TEXTURE_SWIZZLE_R, NVN_TEXTURE_SWIZZLE_G, NVN_TEXTURE_SWIZZLE_B, NVN_TEXTURE_SWIZZLE_A}; const nvn_texdesc *d = &((const tex_t *)t)->d; const uint8_t *s = d->swz_set ? d->swz : identity;
+    *r = (NVNtextureSwizzle)s[0]; *g = (NVNtextureSwizzle)s[1]; *b = (NVNtextureSwizzle)s[2]; *a = (NVNtextureSwizzle)s[3];
 }
-// No prototype in the header; call sites such as main 0x174899c compare the return value with 1 and set some status bit 0x100 if not equal. Meaning unverified; return 1 for now
-NVN(nvnTextureGetRawStorageClass, int, const NVNtexture *t) { (void)t; return 1; }
-#define VW(v) ((view_t *)(v))
-NVN(nvnTextureViewSetDefaults, void, NVNtextureView *v) { memset(v, 0, sizeof(view_t)); }
-NVN(nvnTextureViewSetLevels, void, NVNtextureView *v, int base, int n) { VW(v)->set_levels = 1; VW(v)->base_level = base; VW(v)->nlevels = n; }
-NVN(nvnTextureViewSetLayers, void, NVNtextureView *v, int min, int n) { VW(v)->set_layers = 1; VW(v)->min_layer = min; VW(v)->nlayers = n; }
-NVN(nvnTextureViewSetFormat, void, NVNtextureView *v, NVNformat f) { VW(v)->set_format = 1; VW(v)->format = f; }
-NVN(nvnTextureViewSetTarget, void, NVNtextureView *v, NVNtextureTarget t) { VW(v)->set_target = 1; VW(v)->target = t; }
-// View swizzle (TotK main 0x531d20): a view property set explicitly replaces the texture's, and only the ones left unset come from the texture
-// (NVN reference, nvn::TextureView), so even an identity swizzle set here overrides a swizzled texture. Applied where the texture pool entry's
-// view is built (nvn_mtl.m tex_by_id). Stencil mode is not modelled (TotK sets depth only)
-NVN(nvnTextureViewSetSwizzle, void, NVNtextureView *v, NVNtextureSwizzle r, NVNtextureSwizzle g, NVNtextureSwizzle bl, NVNtextureSwizzle a) {
-    if ((unsigned)r > 5 || (unsigned)g > 5 || (unsigned)bl > 5 || (unsigned)a > 5) { LOG("[red] TextureViewSetSwizzle %d %d %d %d: not a swizzle value, ignored", (int)r, (int)g, (int)bl, (int)a); return; }
-    VW(v)->set_swz = 1; VW(v)->swz_r = r; VW(v)->swz_g = g; VW(v)->swz_b = bl; VW(v)->swz_a = a;
-}
-NVN(nvnTextureViewSetDepthStencilMode, void, NVNtextureView *v, NVNtextureDepthStencilMode m) {
-    (void)v; if (m) { static int once; if (!once++) LOG("[red] TextureViewSetDepthStencilMode %d: views read depth", (int)m); }
-}
-NVN(nvnTextureViewGetLayers, NVNboolean, const NVNtextureView *v, int *min, int *n) {
-    const view_t *o = (const view_t *)v; *min = o->min_layer; *n = o->nlayers; return o->set_layers;
-}
-NVN(nvnTextureViewGetSwizzle, NVNboolean, const NVNtextureView *v, NVNtextureSwizzle *r, NVNtextureSwizzle *g, NVNtextureSwizzle *b, NVNtextureSwizzle *a) {   // (plan item 64a)
-    const view_t *o = (const view_t *)v; *r = (NVNtextureSwizzle)o->swz_r; *g = (NVNtextureSwizzle)o->swz_g; *b = (NVNtextureSwizzle)o->swz_b; *a = (NVNtextureSwizzle)o->swz_a; return o->set_swz;
-}
-// The view's depth / stencil mode is not stored (views read depth, SetDepthStencilMode above): never set
-NVN(nvnTextureViewGetDepthStencilMode, NVNboolean, const NVNtextureView *v, NVNtextureDepthStencilMode *m) { (void)v; *m = (NVNtextureDepthStencilMode)0; return 0; }
-NVN(nvnTextureGetTextureAddress, NVNtextureAddress, const NVNtexture *t) { return (NVNtextureAddress)(uintptr_t)CTX(t)->mem; }   // its storage in the pool, as GetViewOffset counts from it
-NVN(nvnTextureGetViewOffset, ptrdiff_t, const NVNtexture *t, const NVNtextureView *v) {
-    const tex_t *o = CTX(t); const view_t *w = (const view_t *)v;
-    if (!w) return 0;
-    uint64_t off = w->set_levels ? nvn_tex_level_offset(&o->d, (unsigned)w->base_level) : 0;
-    if (w->set_layers) off += (uint64_t)w->min_layer * o->layer_size;
-    return (ptrdiff_t)off;
-}
-NVN(nvnTextureBuilderGetViewOffset, ptrdiff_t, const NVNtextureBuilder *b, const NVNtextureView *v) {   // as the texture's, from the builder (plan item 64a)
-    const tex_builder_t *o = (const tex_builder_t *)b; const view_t *w = (const view_t *)v;
-    if (!w) return 0;
-    nvn_texlayout L; nvn_tex_layout(&o->d, &L);
-    uint64_t off = w->set_levels ? nvn_tex_level_offset(&o->d, (unsigned)w->base_level) : 0;
-    if (w->set_layers) off += (uint64_t)w->min_layer * L.layer_size;
-    return (ptrdiff_t)off;
-}
-// ---------- Texels read and written by the CPU (ReadTexels / WriteTexels; a stride of 0: tightly packed) ----------
-typedef struct { unsigned level, layer; size_t row, img; uint32_t x, y, width, height, slices; } texel_area;   // x, width in bytes, y, height in block rows
-static texel_area texel_area_of(const tex_t *t, const view_t *v, const NVNcopyRegion *r, ptrdiff_t row, ptrdiff_t img) {
-    int bw, bh; uint32_t bpb = (uint32_t)nvn_fmt_bpb(t->d.format, &bw, &bh);
-    texel_area a = {.level = v && v->set_levels ? v->base_level : 0, .layer = v && v->set_layers ? v->min_layer : 0, .slices = r->depth ? (uint32_t)r->depth : 1,
-                    .x = (uint32_t)(r->xoffset / bw) * bpb, .y = (uint32_t)(r->yoffset / bh),
-                    .width = (uint32_t)((r->width + bw - 1) / bw) * bpb, .height = (uint32_t)((r->height + bh - 1) / bh)};
-    a.row = row ? (size_t)row : a.width; a.img = img ? (size_t)img : a.row * a.height;
-    return a;
-}
-static void move_texels(const tex_t *t, const texel_area *a, const NVNcopyRegion *r, uint8_t *linear, bool read) {   // between the texture's storage and rows
-    bool volume = t->d.target == NVN_TEXTURE_TARGET_3D; uint32_t z = (uint32_t)r->zoffset, bad = 0;
-    if (volume) bad = (uint32_t)nvn_region_move(&t->d, a->level, 0, t->mem, linear, a->row, a->img, a->x, a->y, z, a->width, a->height, a->slices, read);
-    else for (uint32_t i = 0; i < a->slices; i++)
-        bad |= (uint32_t)nvn_region_move(&t->d, a->level, a->layer + z + i, t->mem, linear + i * a->img, a->row, a->img, a->x, a->y, 0, a->width, a->height, 1, read);
-    if (bad) LOG("[red] %s: a region outside the texture (format %#x, %ux%u)", read ? "ReadTexels" : "WriteTexels", t->d.format, t->d.width, t->d.height);
-}
-NVN(nvnTextureReadTexelsStrided, void, const NVNtexture *t, const NVNtextureView *v, const NVNcopyRegion *r, void *dst, ptrdiff_t row, ptrdiff_t img) {
-    texel_area a = texel_area_of(CTX(t), (const view_t *)v, r, row, img);
-    gfx_enter(); if (!mtl_read_texels(CTX(t), a.level, a.layer, r, dst, a.row, a.img)) move_texels(CTX(t), &a, r, dst, true); gfx_leave();
-}
-NVN(nvnTextureReadTexels, void, const NVNtexture *t, const NVNtextureView *v, const NVNcopyRegion *r, void *dst) { h_nvnTextureReadTexelsStrided(t, v, r, dst, 0, 0); }
-NVN(nvnTextureInvalidateTexels, void, const NVNtexture *t, const NVNtextureView *v, const NVNcopyRegion *r) { (void)t; (void)v; (void)r; }
-NVN(nvnTextureWriteTexelsStrided, void, const NVNtexture *t, const NVNtextureView *v, const NVNcopyRegion *r, const void *src, ptrdiff_t row, ptrdiff_t img) {
-    if (!CTX(t)->mem) { LOG("[red] WriteTexels: a texture without storage"); return; }
-    texel_area a = texel_area_of(CTX(t), (const view_t *)v, r, row, img);
-    gfx_enter(); move_texels(CTX(t), &a, r, (uint8_t *)(uintptr_t)src, false); mtl_tex_written(CTX(t)); gfx_leave();
-}
-NVN(nvnTextureWriteTexels, void, const NVNtexture *t, const NVNtextureView *v, const NVNcopyRegion *r, const void *src) { h_nvnTextureWriteTexelsStrided(t, v, r, src, 0, 0); }
-NVN(nvnTextureFlushTexels, void, const NVNtexture *t, const NVNtextureView *v, const NVNcopyRegion *r) { (void)v; (void)r; mtl_tex_written(CTX(t)); }
 
+// ---------- Views: what is not set comes from the texture ----------
+NVN(nvnTextureViewSetDefaults, void, NVNtextureView *v) { *(view_t *)v = (view_t){0}; }
+NVN(nvnTextureViewSetLevels, void, NVNtextureView *v, int base, int n) { view_t *o = (view_t *)v; o->set_levels = 1; o->base_level = (uint8_t)base; o->nlevels = (uint8_t)n; }
+NVN(nvnTextureViewSetLayers, void, NVNtextureView *v, int min, int n) { view_t *o = (view_t *)v; o->set_layers = 1; o->min_layer = (uint16_t)min; o->nlayers = (uint16_t)n; }
+NVN(nvnTextureViewSetFormat, void, NVNtextureView *v, NVNformat f) { view_t *o = (view_t *)v; o->set_format = 1; o->format = (uint16_t)f; }
+NVN(nvnTextureViewSetTarget, void, NVNtextureView *v, NVNtextureTarget t) { (void)v; (void)t; }   // (the shader's declaration says how it reads the texture)
+NVN(nvnTextureViewSetSwizzle, void, NVNtextureView *v, NVNtextureSwizzle r, NVNtextureSwizzle g, NVNtextureSwizzle b, NVNtextureSwizzle a) { view_t *o = (view_t *)v; o->set_swz = 1; o->swz_r = r; o->swz_g = g; o->swz_b = b; o->swz_a = a; }
+
+// ---------- Texels written by the CPU ----------
+NVN(nvnTextureWriteTexels, void, const NVNtexture *nt, const NVNtextureView *nv, const NVNcopyRegion *r, const void *src) {   // rows without gaps
+    const tex_t *t = (const tex_t *)nt; const view_t *v = (const view_t *)nv; unsigned level = v && v->set_levels ? v->base_level : 0, layer = v && v->set_layers ? v->min_layer : 0;
+    int bw, bh; size_t block = (size_t)nvn_fmt_bpb(t->d.format, &bw, &bh), row = (size_t)((r->width + bw - 1) / bw) * block, rows = (size_t)((r->height + bh - 1) / bh); int slices = MAX(r->depth, 1);
+    bool volume = t->d.target == NVN_TEXTURE_TARGET_3D; uint32_t x = (uint32_t)((size_t)(r->xoffset / bw) * block), y = (uint32_t)(r->yoffset / bh); int bad = 0;
+    gfx_enter();
+    for (int i = 0; i < slices; i++)
+        bad |= nvn_region_move(&t->d, level, volume ? 0 : layer + (unsigned)(r->zoffset + i), t->mem, (uint8_t *)(uintptr_t)src + (size_t)i * rows * row, row, rows * row, x, y, volume ? (uint32_t)(r->zoffset + i) : 0,
+                               (uint32_t)row, (uint32_t)rows, 1, false);
+    mtl_tex_written(t); gfx_leave();
+    if (bad) LOG("[red] WriteTexels: a region outside the texture (format %#x, %ux%u)", t->d.format, t->d.width, t->d.height);
+}

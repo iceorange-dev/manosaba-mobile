@@ -1,34 +1,22 @@
-// The setting "Native" (plan items 281 and 301g): the 16:9 picture a screen of w x h pixels holds, reported to the game as its display
-// (DM_DISPLAY_SIZE) and rendered at (DM_RENDER_HEIGHT). Its height is the screen's short side or 9/16 of its long side, whichever is less; its
-// width the one manosaba's Screen.SetResolution hook gives at that height from the game's 2560x1440 (games/manosaba/graphics.c); both even.
-// 0 when the height would be under 360 lines (then the game's own size stays). The iPhone's settings (ios/Sources/main.m) and the Android
-// app's (android/settings.c) both take it. Checked by host/tests/t_native_size.c
+// The setting "Native": the 16:9 picture a screen of w x h pixels holds, which the game takes as its display and renders at.
 #pragma once
 #include <string.h>
+// Its height: the screen's short side or 9/16 of the long one, whichever is less; its width as the game's Screen.SetResolution works it out from
+// 2560x1440; both even. 0 when under 360 lines
 static inline int dm_native_size(unsigned w, unsigned h, unsigned *W, unsigned *H) {
-    unsigned lng = w > h ? w : h, sht = w > h ? h : w, nh = lng * 9 / 16;
-    if (sht < nh) nh = sht;
-    nh &= ~1u; if (nh < 360) return 0;
-    *H = nh; *W = ((2560u * nh + 720u) / 1440u) & ~1u;
+    unsigned longer = w > h ? w : h, lines = w > h ? h : w;
+    if (longer * 9 / 16 < lines) lines = longer * 9 / 16;
+    lines &= ~1u; if (lines < 360) return 0;
+    *H = lines; *W = ((2560u * lines + 720u) / 1440u) & ~1u;
     return 1;
 }
-
-// Plan item 302 (the iPhone Duo: the game's window moves between two displays while it runs): dm_native_size of a screen of w x h pixels, at most
-// the display the game made its window textures at (dw x dh, the size reported to it at boot): a larger picture would reach only their
-// top-left part. 0 when it would be under 360 lines. games/manosaba/graphics.c renders at it when the window changes screens
+// The same, at most the display the game made its window textures for (dw x dh)
 static inline int dm_native_fit(unsigned w, unsigned h, unsigned dw, unsigned dh, unsigned *W, unsigned *H) {
-    unsigned nw, nh; if (!dm_native_size(w, h, &nw, &nh)) return 0;
-    if (nh > dh) nh = dh & ~1u;
-    if (((2560u * nh + 720u) / 1440u & ~1u) > dw) nh = (dw * 1440u / 2560u) & ~1u;
-    if (nh < 360) return 0;
-    *H = nh; *W = ((2560u * nh + 720u) / 1440u) & ~1u;
-    return 1;
+    if (!dm_native_size(w, h, W, H)) return 0;
+    return (*H <= dh && *W <= dw) || dm_native_size(dw, dh, W, H);
 }
-
-// A device's other screen, measured (plan item 302): the iPhone Duo (iPhone19,4) closed shows the game on its outer display, 1398x2034 pixels, and
-// the system lists only that one, while its inner display is 2007x2853 (iOS 27.1 24A94425, 2026-11-01). Its first launch closed takes the inner one
-// for the window textures this way, before the front end saw it (ios/Sources/main.m). 0 for a device not listed
+// The iPhone Duo's inner display: closed, the system lists only the outer one, and the window textures must hold both
 static inline int dm_native_other_screen(const char *machine, unsigned *w, unsigned *h) {
-    if (machine && !strcmp(machine, "iPhone19,4")) { *w = 2007; *h = 2853; return 1; }
-    return 0;
+    if (strcmp(machine, "iPhone19,4")) return 0;
+    *w = 2007; *h = 2853; return 1;
 }

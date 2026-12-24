@@ -6,10 +6,11 @@
 #include <stddef.h>
 #include <stdint.h>
 
+void mtl_init(void);                                               // first of all, once
+
 // ---------- Objects (any thread) ----------
 void mtl_pool_add(const void *mem, uint64_t size);                 // a memory pool: its memory, seen by the GPU at the CPU's addresses
 void mtl_pool_del(const void *mem);
-bool mtl_pool_has(uint64_t addr, uint64_t len);
 void mtl_tex_live(const tex_t *t);                                 // a texture object was initialized over t's storage
 void mtl_tex_release(const tex_t *t);                              // ... finalized; commands already recorded may still use it
 void mtl_tex_written(const tex_t *t);                              // the CPU wrote t's storage
@@ -23,7 +24,6 @@ uint64_t mtl_last_fence(void);                                     // any thread
 bool mtl_wait(uint64_t fence, uint64_t timeout_ns);                // any thread; false: timed out
 void mtl_finish(void);                                             // the submissions so far have completed
 void mtl_drain(void);                                              // ... and the presents
-bool mtl_read_texels(const tex_t *t, unsigned level, unsigned layer, const NVNcopyRegion *r, uint8_t *dst, size_t row, size_t img);   // of what the GPU drew
 
 // ---------- The replay's commands ----------
 bool nvn_be_pass_open(void);
@@ -36,9 +36,7 @@ void nvn_be_update_ub(const void *data, uint64_t dst, uint64_t n);
 void nvn_be_copy_b2t(const p_copy_b2t *c);
 void nvn_be_copy_t2b(const p_copy_b2t *c);
 void nvn_be_copy_t2t(const p_copy_t2t *c);
-uint64_t nvn_be_sub_fence(void);                                   // the fence this submission will have
-void nvn_be_signal_event(volatile uint32_t *val, uint32_t mode, uint32_t v);   // once the submission has completed
-void nvn_be_report_counter(uint64_t addr);                         // ... a counter record {0, timestamp}
+void nvn_be_report_counter(uint64_t addr);                         // a record {0, timestamp} there, once the submission has completed
 
 // ---------- Presents ----------
 uint64_t mtl_present(const tex_t *t, double period_s, const int crop[4]);   // queued; returns its ticket (0: discarded)
@@ -54,6 +52,5 @@ double mtl_gpu_ms(uint64_t f);                                     // GPU time o
 int mtl_fps_target(void);                                          // 30 | 60
 void mtl_fps_set(int fps);
 void mtl_upscale_set(int on);
-void mtl_present_discard(int on);                                  // the app is in the background: nothing is shown
 void dm_gfx_shot_at(long k, const char *path);                     // the k-th picture from now as a PNG
 uint64_t mtl_gpu_allocated_mb(void);

@@ -1,6 +1,5 @@
 // link: t_thread_exit_guest.S host/hle/hle_thread.c host/runtime/thread.c host/runtime/entry.S host/runtime/hstack.S host/runtime/hstack.c host/runtime/plat_apple.c
 // run: 
-// run: DM_HSTACK=0
 // ExitThread must leave the guest stack before the exit becomes visible to waiters (deterministic, no sleeps). From TommyLau/botw-mobile 4a9b641
 // (MIT), adapted to this host: the publication is observed through now_ns (its first call records the exit time) instead of a game tick hook.
 // The SDK's nn::os::WaitThread unmaps the alias stack as soon as the kernel wait on the thread handle returns, so the exit publication and the

@@ -7,7 +7,6 @@ typedef struct {
     uint32_t width, height, depth, levels, stride;
     int pkg_layout;                       // 0x100 | byte 0 of the packaged texture layout parameters (low nibble: log2 of the block height, high nibble: of the block depth); 0 = the automatic algorithm
     uint8_t swz_set, swz[4];              // Texture swizzle (NVNtextureSwizzle, same numeric values as MTLTextureSwizzle); swz_set = 0 means identity
-    uint8_t ds_mode;                      // What a depth-stencil texture samples: 0 depth, 1 stencil (NVNtextureDepthStencilMode)
 } nvn_texdesc;
 
 typedef struct {

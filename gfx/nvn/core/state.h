@@ -3,7 +3,6 @@
 #include "../nvn_obj.h"
 #include "core.h"
 
-enum { STAGE_VERTEX = 0, STAGE_PIXEL = 1, STAGE_COMPUTE = 5, STAGES = 6 };
 
 typedef struct {
     uint64_t shader[STAGES];                   // the shader key bound to each stage; 0: none
@@ -14,10 +13,8 @@ typedef struct {
     uint64_t tex[STAGES][128], samp[STAGES][128], img[STAGES][32];
     uint32_t stencil_read[2], stencil_write[2], stencil_ref[2];
     p_poly_offset offset;
-    bool has_viewport; float viewport[4], depth_range[2], blend_color[4];
-    bool depth_clamp, discard, render_off;
-    int64_t row_stride, image_stride;          // SetCopyRowStride / ImageStride
-    int tex_base, samp_base;                   // the texture / sampler pool set: its IDs' start in the backend's tables
+    bool has_viewport; p_scissor viewport; float depth_range[2];
+    bool depth_clamp, discard;
 } draw_state;
 
 typedef struct {
@@ -31,6 +28,6 @@ extern draw_state S;
 extern target_state R;
 
 void st_reset(void);
-void st_apply(uint32_t op, const void *payload);
+void st_apply(const command *c);   // the commands that set state
 // Whether the scissor covers the whole of an attachment
 bool st_scissor_covers(const tex_t *t, const view_t *view, bool has_view);
