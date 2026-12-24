@@ -11,7 +11,7 @@ of time, and the console's system services and its graphics API, NVN, are implem
 | Device | Played |
 |---|---|
 | Mac, macOS 26 | The story and the first trial at 60 fps, with the code as it is now |
-| iPhone and iPad, iOS 18 or later, A14 or M1 or newer | Story, movie, a trial, touch, saves, before the code was rewritten on 2026-12-25 |
+| iPhone and iPad, iOS 18 or later, A14 or M1 or newer | The start of the story at 60 fps; before the code was rewritten on 2026-12-25 also the movie, a trial, touch, saves |
 | Android 15 or later (a Redmi K100 Pro Max, Adreno 840) | Prologue and first trial at 60 fps, touch, controllers, saves, before the rewrite |
 
 - The picture is 16:9, as on the console.

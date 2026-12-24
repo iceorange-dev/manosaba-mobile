@@ -437,6 +437,7 @@ void dm_guest_thread_join(void *type) {
 // In steps of three quarters of what is left: one sleep ends late by a share of its length (timer slack), and the game paces itself with this
 static void sleep_until(uint64_t end) {
     uint64_t now = now_ns();
+    if (now >= end) return;   // the system kept the thread from running for longer than it wanted to sleep
     do {
         uint64_t left = end - now, step = left < 100000 ? left : left - left / 4;
         nanosleep(&(struct timespec){(time_t)(step / 1000000000), (long)(step % 1000000000)}, NULL);

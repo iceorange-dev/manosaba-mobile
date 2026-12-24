@@ -289,6 +289,7 @@ static void cores_and_sleep(void) {
     uint64_t before = now_ns();
     SVC(SVC_SLEEP_THREAD, 3000000);
     CHECK(now_ns() - before >= 2980000);
+    sleep_until(before);   // a time that has passed: back at once (it once slept for centuries: the game stood still on the phone)
 }
 
 int main(void) {
