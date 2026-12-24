@@ -1,50 +1,31 @@
-// The game this host is built for. The profile comes from games/<id>/game.json (tools/gen_game.py writes host/gen/<id>/game_profile.c); a game directory may
-// also add C sources (games/<id>/*.c) that implement the hooks below or add HLE_FORCE takeovers of their own. The core reads only this interface.
+// The game this host is built for: games/<id>/game.json as C (tools/gen_game.py writes gen/<id>/game_profile.c), and what its own sources add.
 #pragma once
 #include <stdint.h>
 
 typedef struct { const char *path; long long size; } dm_game_file;
 typedef struct {
     const char *id, *title, *version, *engine;
-    uint64_t program_id;                      // reported by svc GetInfo (ProgramId)
-    const char *modules;                      // default module list, space separated ("main sdk subsdk0")
-    const char *main_build_id;                // NSO build id of the supported main (hex)
-    const char *language;                     // nn::oe::GetDesiredLanguage default (DM_LANG overrides)
-    const char *languages;                    // the game's languages, space-separated nn::settings codes (game.json "languages"; host/lang.h)
-    int screen_w, screen_h;                   // console output size the game renders at (touch space until the game sets a crop)
-    unsigned guest_heap_mb;                   // heap region on iOS; the rest of the address space reservation goes to the alias region
-    int nvn_api_major, nvn_api_minor;         // NVN API version nvnDeviceGetInteger reports (game.json device_api "major.minor")
-    struct { int tex, ntex, samp, nsamp, img, nimg; } nvn_c2;   // c[2] handle tables of the game's shaders: byte base and slot count (game.json nvn_c2)
-    int nvn_depth_mode;                       // NVNdepthMode its shaders were built for (game.json depth_mode: 0 near_is_minus_w, 1 near_is_zero)
-    int present_fifo;                         // 1: the display link shows every queued frame in order, each for its present period (game.json present_consume "fifo",
-                                              //    a game that steps once per frame: manosaba); default "newest": the newest, older ones dropped
-    uint32_t npdm_sysres;                     // the NPDM's SystemResourceSize (game.json npdm.system_resource_size; GetInfo 16; 0 = the host's 32 MiB)
-    uint8_t npdm_prio_hi, npdm_prio_lo;       // its ThreadInfo capability's highest / lowest thread priority (game.json npdm.thread_priority; GetInfo 1)
-    const dm_game_file *romfs_files; int romfs_nfiles;          // key RomFS files with their exact sizes (also tells the version)
-    const char *romfs_tree; int romfs_tree_files; long long romfs_tree_bytes;   // RomFS directory whose file count and byte total must match
-    const char *const *save_sync; int save_sync_n;              // save paths (glob, relative to the save root) kept in iCloud sync
-    const int *aoc; int aoc_n;                                  // owned add-on content indices reported by nn::aoc (none = no DLC)
-    struct { const char *romfs, *sysfont, *product, *shader_map, *msl; } ws;   // workspace paths relative to DM_ROOT (game.json "workspace"), 0 = none
+    uint64_t program_id;
+    const char *modules, *main_build_id;       // "main sdk subsdk0", in the order their initializers run
+    const char *language, *languages;          // the game's own default; all of them, separated by spaces (nn::settings codes)
+    int screen_w, screen_h;                    // the console's picture
+    unsigned guest_heap_mb;                    // on iOS; the rest of the reserved address space is the alias region
+    int nvn_api_major, nvn_api_minor;
+    struct { int tex, ntex, samp, nsamp, img, nimg; } nvn_c2;   // the shaders' handle tables: byte offset and slots
+    int nvn_depth_mode, present_fifo;
+    uint32_t npdm_sysres; uint8_t npdm_prio_hi, npdm_prio_lo;   // from the game's NPDM
+    const dm_game_file *romfs_files; int romfs_nfiles;          // key files with their sizes, which also tell the version
+    const char *romfs_tree; int romfs_tree_files; long long romfs_tree_bytes;   // the folder all the data is in
+    const char *const *save_sync; int save_sync_n;              // the save files iCloud keeps, as globs under the save's root
+    const int *aoc; int aoc_n;
+    struct { const char *romfs, *sysfont, *product, *shader_map, *msl; } ws;   // under DM_ROOT
 } dm_game_profile;
 extern const dm_game_profile dm_game;
 
-// Workspace root: DM_ROOT, else ~/dm-work. dm_game_ws_path joins it with a relative path.
-const char *dm_game_ws_path(const char *rel, char *buf, unsigned long n);
-// Command-line defaults from the profile's workspace: DM_ROMFS, DM_SYSFONT, DM_NVN_SHMAP and DM_MSL_DIR are set only when unset (the iOS and Mac
-// app front ends set their own before the host starts).
-void dm_game_env_defaults(void);
+// games/<id>/graphics.c
+void dm_game_boot(void);                               // on the guest's main thread, right before nnMain
+void dm_game_native_screen(unsigned w, unsigned h);    // the setting "Native": the window is on a screen of w x h pixels now (any thread)
 
-// Hooks a game may implement (weak no-op defaults in game.c)
-void dm_game_boot(void);                      // guest main thread, after the modules' constructors, right before nnMain
-void dm_game_mount_save(const char *dir);     // before the save directory dir (the committed copy) is mounted
-// nn::fs::Commit of the transactional save, before the working directory is swapped in: side files the hook writes into workdir are committed
-// atomically with the game's own files. Called with the file system lock held: write with host file calls, not through the guest's nn::fs.
+// hle_fs.c still calls these two; they do nothing (game/game.c)
+void dm_game_mount_save(const char *dir);
 void dm_game_save_precommit(const char *workdir);
-// The setting "Native" is on and the front end's window is now on a screen of w x h pixels (plan item 302: the iPhone Duo's window moves between its
-// two displays while the game runs). Any thread; weak default: nothing. A game that can change its resolution while it runs renders at that screen's
-// native size (host/native_size.h) from a later frame: manosaba (games/manosaba/graphics.c)
-void dm_game_native_screen(unsigned w, unsigned h);
-
-// Services for game hooks (hle_fs.c)
-const char *dm_save_workdir(void);            // working directory of the transactional save (the copy the game reads and writes); NULL when none is mounted
-void dm_fs_save_poison(int err);              // a side file failed to write: refuse this transaction's commit like a failed game write

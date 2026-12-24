@@ -10,6 +10,7 @@
 #include "nvn_hmap.h"
 #include "nvn_pace.h"
 #include "nvn_perfline.h"
+#include "../../host/config.h"
 #include "../../host/front.h"
 #include "../../host/game.h"
 #include "../../host/plat.h"

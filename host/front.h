@@ -1,27 +1,15 @@
-// Host front end interface (Mac: front_mac.m; iOS: ios/Sources/front_ios.m implements the same names).
+// What a front end gives the host: front/front_mac.m, ios/Sources/front_ios.m, android/front_android.c, android/front_headless.c.
 #pragma once
 #include <stdint.h>
-// Run the guest: with a window it runs on its own thread and the main thread belongs to the system UI; without one, on the current thread
-void front_run(void (*guest)(void));
-// The CAMetalLayer the graphics backend presents to (NULL without a window)
-void *front_metal_layer(void);
-// Text input (software keyboard, hle_swkbd.c): the main thread shows a native input box, the calling thread blocks until confirmed or cancelled.
-// UTF-8 throughout; max_chars is a hint (0 = unlimited; hle_swkbd.c truncates in UTF-16 units). Returns 1 with the text in out (NUL terminated),
-// 0 when cancelled, -1 without a window (nothing shown).
+void front_run(void (*guest)(void));      // runs the guest; with a window, on a thread of its own
+void *front_metal_layer(void);            // the CAMetalLayer the picture goes to, NULL without a window
+// The system keyboard; blocks the calling thread. UTF-8; max_chars in UTF-16 units, 0: no limit. 1 with the text in out, 0 cancelled, -1 nothing shown
 int front_text_input(const char *title, const char *sub, const char *guide, const char *initial, int max_chars, char *out, int out_cap);
+void front_save_failed(int err);          // a save was refused (errno); the last one is unchanged. On the game's thread: must not wait
 
-// Start host loading early on a background thread, alongside the front end's own startup (main.c has the conditions)
-void dm_host_preload_start(int argc, char **argv);
+void dm_host_load(void);                  // main.c: loads the game's modules, once; a front end may start it early on a thread of its own
 
-// Touchscreen (hle_touch.c), called by the front ends: the whole set of touch points is pushed whenever it changes (down / move / up / cancel); n = 0 = all lifted.
-// id = finger slot 0–15 (lowest free slot on down, kept until up; used as finger_id); x / y = normalized coordinates [0,1) of the game picture, origin top left.
-// The host scales them to the touch space the game reads (see dm_touch_screen) and latches short taps (a down and up between two reads is seen once). Any thread.
+// The touch screen (hle_touch.c), any thread: all the fingers, whenever one changes. id: a slot 0-15 kept from down to up; x, y in [0, 1) of the picture
 typedef struct { uint32_t id; float x, y; } dm_touch;
 void dm_touch_set(const dm_touch *t, int n);
-// Game picture size (nvnWindowSetCrop width × height): the touch space follows it (Unity reads touches as screen pixels)
-void dm_touch_screen(int w, int h);
-
-// A save transaction of the game was refused because a write failed (disk full etc.): the previously committed save is unchanged, the next transaction
-// commits as usual. err = the first failing errno (ENOSPC = 28). Called on the game thread; the front end must not block (switch to the main thread)
-void front_save_failed(int err);
-// A key newly pressed on a game controller (host/front/gamepad.m; weak no-op there): the iOS front end hides the on-screen controls (plan item 171)
+void dm_touch_screen(int w, int h);       // the picture's size in pixels, which the game's touch coordinates follow

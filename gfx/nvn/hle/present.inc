@@ -75,6 +75,7 @@ static void measure_frame(uint64_t ticket) {
     double gpu = mtl_gpu_ms(g_frame - READ_LATE), shown = late ? mtl_presented_time(late) : 0;
     if (gpu >= 0) perfline_gpu(&g_perf, gpu);
     perfline_screen(&g_perf, shown > 0 ? (uint64_t)(shown * 1e9) : 0);
+    if (dm_cfg()->perf_line && g_frame % 300 == 0) { char line[128]; dm_perf_line(line, sizeof line); LOG("[nvn] frame %llu: %s, %llu MB of GPU memory", (unsigned long long)g_frame, line, (unsigned long long)mtl_gpu_allocated_mb()); }
 }
 NVN(nvnQueuePresentTexture, void, NVNqueue *q, NVNwindow *w, int idx) {
     (void)q; win_t *o = (win_t *)w; uint64_t period = frame_period_ns(o);
