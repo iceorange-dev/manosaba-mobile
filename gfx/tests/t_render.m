@@ -180,6 +180,13 @@ static void test_syncs(void) {
     const uint64_t *c = (const uint64_t *)(uintptr_t)record; check("... and the counter holds 0 and the time", 1, !c[0] && c[1]);
 }
 
+static atomic_bool g_submitted;
+static void *submit_later(void *h) { h_nvnQueueSubmitCommands(&queue, 1, (const NVNcommandHandle *)h); atomic_store(&g_submitted, true); return NULL; }
+static void test_background(void) {
+    begin(); NVNcommandHandle h = h_nvnCommandBufferEndRecording(&cb); dm_gfx_suspend(1); check("suspended: the GPU has nothing left to do", 1, mtl_wait(mtl_last_fence(), 0));
+    pthread_t t; pthread_create(&t, NULL, submit_later, &h); usleep(100000); check("... and a submission waits", 0, atomic_load(&g_submitted)); dm_gfx_suspend(0); pthread_join(t, NULL); check("... until the app is back", 1, atomic_load(&g_submitted));
+}
+
 static void test_present(NVNprogram *flat) {
     NVNtexture *t[2] = {target(), target()}; NVNwindowBuilder wb; h_nvnWindowBuilderSetDevice(&wb, &dev); h_nvnWindowBuilderSetDefaults(&wb); h_nvnWindowBuilderSetTextures(&wb, 2, t); NVNwindow w; h_nvnWindowInitialize(&w, &wb);
     char path[1024]; snprintf(path, sizeof path, "%s/t_render_shot.png", getenv("TMPDIR")); unlink(path); dm_gfx_shot_at(2, path);
@@ -201,6 +208,6 @@ int main(void) { @autoreleasepool {
     h_nvnTexturePoolInitialize(&textures, &pool, take(512 * 32, 4096), 512); h_nvnSamplerPoolInitialize(&samplers, &pool, take(512 * 32, 4096), 512);
     h_nvnCommandBufferInitialize(&cb, &dev); h_nvnCommandBufferSetMemoryCallback(&cb, add_memory); h_nvnCommandBufferAddCommandMemory(&cb, &pool, take(256, 4096), 256); h_nvnCommandBufferAddControlMemory(&cb, malloc(65536), 65536);
     NVNprogram *flat = program(@"position|", @"flat_color|cbuf:3", nil), *sample = program(@"position|", @"texel|tex:5:texture2d<float>,samp:5,c1:0", nil), *add = program(nil, nil, @"add|sbuf:2,c1:0");
-    test_draws(flat); test_states(flat); test_textures(sample); test_copies(); test_uniform_after_copies(flat); test_compute(add); test_syncs(); test_present(flat);
+    test_draws(flat); test_states(flat); test_textures(sample); test_copies(); test_uniform_after_copies(flat); test_compute(add); test_syncs(); test_background(); test_present(flat);
     printf("%d checks, %d failed\n", g_n, g_fail); return g_fail ? 1 : 0;
 } }
