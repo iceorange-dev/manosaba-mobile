@@ -10,13 +10,13 @@ What is left, by what it needs, at most three lines an item. The next new item i
   increased limit.
 - 148, 170 · The settings panel, and the game's text in the app's language: for the user to look at.
 - 302 · The iPhone Duo's two displays. It is the user's main phone: ask first.
-- 335 · Watts and heat before and after batch 214.
 - 337 · A drawable of the picture's size, which the display's hardware scales (NX18 1ac14cb, MIT).
 
 ## The user's choice
 
 - 336 · 30 frames a second while the player reads (no input for some seconds, only the small mark of the next line moves): half the CPU's and GPU's
-  watts on the Mac. S2Arm #3035 asks for a still picture, which this game never shows.
+  watts on the Mac; on the iPhone Air the CPU's go from 0.018 to 0.010, the GPU's are not known. S2Arm #3035 asks for a still picture, which this game
+  never shows.
 - 310 · Crackles while another app plays music: acnh-mobile's cure is to stop the other app.
 - 280 · Characters stored at 1125x2250 in place of 1500x3000, a change of the game's assets.
 
