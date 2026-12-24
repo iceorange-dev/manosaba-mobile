@@ -1,4 +1,4 @@
-# A minimal app that only asks Xcode for a development profile (ios/run.sh resign, plan item 319; S2Arm's ensure_profile.sh idea, written anew):
+# A minimal app that only asks Xcode for a development profile (ios/run.sh resign; S2Arm's ensure_profile.sh idea, written anew):
 # DMBID, DMTEAM and the entitlements are filled in a copy; it is built once with -allowProvisioningUpdates and thrown away
 name: Prov
 options:

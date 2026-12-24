@@ -3,7 +3,7 @@
 
 The app is a NativeActivity: its library lies in the APK stored at a 16 KB boundary, so that the system maps it from there; its assets are the
 rewritten modules with their tables, the shader bundle and, for the owner's own devices, the game's data (--data NAME=FOLDER: the files as they
-are, and NAME.idx with each one's size and path, from which android/data_apk.c copies them out). The same inputs give the same bytes.
+are, and NAME.idx with each one's size and path, from which android/assets.c copies them out). The same inputs give the same bytes.
 Signed by APK Signature Scheme v2 (source.android.com). The key is made on first use and must be kept: an APK signed by another one installs only
 after the app is removed, and its saves with it. (After shirai91/nx2android's mkapk.py, MIT.)"""
 import argparse

@@ -1,5 +1,4 @@
 // GPUs without BC compressed format support (A15 / A16 etc., Apple GPU family Apple8 and below): BC textures are decompressed on the CPU into uncompressed formats.
-// BC3 in game textures is converted offline to ASTC by the Legacy Device Pack (tools/astc_pack.py); the remaining BC (BC3 in sprites, a few BC1 / BC4 / BC5 / BC6H) goes through here.
 #pragma once
 #include <stddef.h>
 #include <stdint.h>

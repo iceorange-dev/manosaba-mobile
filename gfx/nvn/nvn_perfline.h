@@ -1,4 +1,4 @@
-// The fps / GPU line (plan item 106; lordran-native 9567c94's idea, MIT, the code is ours): the game's presents per second and the frames that
+// The fps / GPU line (lordran-native 9567c94's idea, MIT, the code is ours): the game's presents per second and the frames that
 // reached the screen per second, each over the last second, and the GPU time per frame (the mean of the last 32). hle_nvn.c feeds it from the
 // present thread (perfline_frame at each present; perfline_screen with a frame's on-screen time and perfline_gpu with its GPU time, both read 8
 // frames late); any thread formats it (perfline_fmt: the iOS overlay twice a second, the Mac window title, the diagnostics export, the log every
@@ -51,7 +51,7 @@ static inline int perfline_fmt(perfline *p, uint64_t now, char *out, size_t n) {
     if (now > last && now - last > 1500000000ull) return snprintf(out, n, "no frame for %.1f s", (now - last) / 1e9);
     double fps = atomic_load_explicit(&p->fps, memory_order_relaxed), sc = atomic_load_explicit(&p->screen_fps, memory_order_relaxed), g = atomic_load_explicit(&p->gpu_ms, memory_order_relaxed);
     char gs[24]; if (g > 0) snprintf(gs, sizeof gs, "%.1f ms", g); else snprintf(gs, sizeof gs, "–");
-    // No screen time for 1.5 s of presents (plan item 215): every frame discarded, or none shown at all, as while an iPhone is mirrored (locked:
+    // No screen time for 1.5 s of presents: every frame discarded, or none shown at all, as while an iPhone is mirrored (locked:
     // presentedTime 0 for every frame, 2026-10-22); the old rate stayed ("on screen 98" long after)
     uint64_t seen = atomic_load_explicit(&p->screen_seen_ns, memory_order_relaxed);
     if (sc > 0 && last > seen && last - seen > 1500000000ull) return snprintf(out, n, "%.0f fps · on screen – · GPU %s", fps, gs);

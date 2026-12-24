@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Screens judged by TypeSafe's Jev model drive a running host to a goal (plan item 180; the d2r-mobile author's method: which key to press on each
-screen). The host runs with DM_CMD=<file> (host/front/cmdchan.c) and DM_NVN_SHOT_OUT=960x540 (Jev takes 280..1568 px a side); this tool appends
+"""Screens judged by TypeSafe's Jev model drive a running host to a goal (the d2r-mobile author's method: which key to press on each
+screen). The host runs with DM_CMD=<file> (host/front/cmdchan.c); this tool appends
 `shot <png>`, asks the goal's questions about the frame, and appends the key its rules choose, until the goal's done condition holds on
 done_streak frames in a row (exit 0) or the time runs out (exit 1). Fixed key scripts (DM_KEYS) stay the fallback: without a key the tool says so
 and exits 2.
@@ -15,7 +15,7 @@ conditions all hold acts:
 The key: TYPESAFE_API_KEY or ~/.config/typesafe/api_key (outside the repository; never printed). Screenshots go to TypeSafe's service.
 Usage: jevdrive.py --game <id> --goal <name> --cmd <DM_CMD file> --shots <dir> [--limit 120] [--pid <host pid>] [--quit] [--log <jsonl>]
 Unit test: tools/tests/t_jevdrive.py (no network)."""
-import argparse, base64, json, os, sys, time, urllib.error, urllib.request
+import argparse, base64, json, os, subprocess, sys, time, urllib.error, urllib.request
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
 API = 'https://api.typesafe.ai/v1/systemone'
@@ -28,6 +28,7 @@ def api_key():
 
 def ask(png, questions, key, model='jev-latest', timeout=30):
     """One System One request with the screenshot as `screen` → (answers, ms, usage)"""
+    subprocess.run(['sips', '-Z', '1280', png], stdout=subprocess.DEVNULL, check=True)   # Jev takes 280 to 1568 pixels a side
     ref = 'screen-' + os.path.basename(png).replace('.', '-')
     body = {'model': model, 'state': {'screen': ref}, 'questions': questions,
             'assets': {ref: {'type': 'image', 'format': 'png', 'data_base64': base64.b64encode(open(png, 'rb').read()).decode()}}}

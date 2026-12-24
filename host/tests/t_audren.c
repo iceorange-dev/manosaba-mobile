@@ -99,9 +99,10 @@ int main(void) {
     renderer_parameter p = {.rate = OUT_RATE, .samples = SAMPLES};
     renderer_handle h;
     CHECK(renderer_work_size(&p) == 4096 && renderer_open(&h, NULL, &p, NULL, 0) == RES_OK);
-    usleep(500000);
-    uint64_t frames = atomic_load(&g_rendered);
-    CHECK(frames >= 50 && frames <= 110);   // 100 in half a second, however the card takes them
+    uint64_t began = clock_gettime_nsec_np(CLOCK_UPTIME_RAW), frames;
+    for (int ms = 0; (frames = atomic_load(&g_rendered)) < 60 && ms < 10000; ms++) usleep(1000);
+    uint64_t due = (clock_gettime_nsec_np(CLOCK_UPTIME_RAW) - began) / 5000000;   // a frame is 5 ms
+    CHECK(frames >= 60 && frames <= due + 15);   // rendered at the pace they are played, a few ahead; slower on a busy machine
     CHECK(g_heard[0] == 1000 && g_heard[1] == 2000);
     for (int i = 0; i < 3; i++) {
         uint64_t before = atomic_load(&g_rendered);

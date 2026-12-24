@@ -7,11 +7,11 @@ xlate_run.m and compared with the value worked out from the instruction's defini
   without .FMZ, and with .FTZ alone, IEEE (NaN).
   I2I and SHF: LASRecomp d4c2ff6's vectors (MIT; I2I .SAT compares in the source's signedness, narrowing without .SAT keeps the low bits
   zero-extended; SHF .W wraps the shift, otherwise it is clamped to the width, 32 or 64), plus shifts of 0 and of exactly 32.
-  LDC.64 with the address register among its destinations (Rd or Rd+1; LASRecomp a179452's cases, MIT; plan item 111; 2,069 of Tears of the
+  LDC.64 with the address register among its destinations (Rd or Rd+1; LASRecomp a179452's cases, MIT; 2,069 of Tears of the
   Kingdom's shaders use the form): both words come from the address as it was. Bank 3 holds 8, 0x11111111, 0x22222222, 4, 0x44444444 at words 0-4,
   so c[3][8 + 4] is 4 and the high word 0x44444444; a translation that overwrote the address first would read the high word at 4 + 4 + 4: 4 again.
   DM_TEST_LDC_BUG=1 runs that wrong order instead (two 32-bit loads, the second from the address register after the first wrote it): 1 fails.
-  HSETP2 .H_AND: LASRecomp d4c2ff6's five vectors (MIT; yuzu's rule, plan item 64g): each half is combined with the predicate, then the two are
+  HSETP2 .H_AND: LASRecomp d4c2ff6's five vectors (MIT; yuzu's rule): each half is combined with the predicate, then the two are
   ANDed, the second result its complement; R0 is 1 where the predicate read is set. The translator before batch 150 (the halves ANDed first, the
   predicate after): 2 fail.
 Usage: t_xlate_ops.py [work dir]; XLATE = the translator (default $DM_ROOT/build/gfx/dmsh_xlate/dmsh_xlate; DOTNET_ROOT defaults to Homebrew's),

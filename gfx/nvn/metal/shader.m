@@ -10,7 +10,7 @@ static NSString *folder(void) {
     dispatch_once(&once, ^{ path = [NSString stringWithFormat:@"%s/b-%s", dm_cfg()->shaders, DMSH_CHAIN]; });
     return path;
 }
-static NSDictionary<NSString *, NSString *> *twins(void) {   // libraries an app carries once for several shaders (gfx/tools/shader_pack.py)
+static NSDictionary<NSString *, NSString *> *twins(void) {   // libraries an app carries once for several shaders (ios/tools/shaders.py)
     static NSMutableDictionary *map; static dispatch_once_t once;
     dispatch_once(&once, ^{
         map = [NSMutableDictionary dictionary];

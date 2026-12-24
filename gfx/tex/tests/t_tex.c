@@ -46,7 +46,7 @@ static void roundtrip(const char *tag, int target, int fmt, uint32_t w, uint32_t
     free(st);
 }
 
-// ---------- G (plan item 206): a region moved by nvn_region_move equals the same region of a whole-level deswizzle, and writing it leaves the
+// ---------- G: a region moved by nvn_region_move equals the same region of a whole-level deswizzle, and writing it leaves the
 // storage as a whole-level deswizzle, patch and swizzle does (40 random regions per texture: levels, layers, slices, odd offsets in blocks) ----------
 static void region(const char *tag, int target, int fmt, uint32_t w, uint32_t h, uint32_t depth, uint32_t levels) {
     nvn_texdesc d = {target, fmt, 0, 0, w, h, depth, levels, 0}; nvn_texlayout L; nvn_tex_layout(&d, &L);
@@ -78,7 +78,7 @@ static void region(const char *tag, int target, int fmt, uint32_t w, uint32_t h,
 }
 
 int main(void) {
-    printf("G regions (plan item 206)\n");
+    printf("G regions\n");
     region("2D 100×37 RGBA8 4 levels", 1, 0x25, 100, 37, 1, 4);
     region("2D 300×300 BC1 5 levels", 1, 0x42, 300, 300, 1, 5);
     region("2D 260×260 RG8 9 levels", 1, 0x0D, 260, 260, 1, 9);

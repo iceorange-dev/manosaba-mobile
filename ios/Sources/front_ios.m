@@ -173,7 +173,7 @@ void front_save_failed(int err) {
 // ---------- The app's life ----------
 static bool g_away, g_interrupted;   // two reasons for silence: the background, and a call or an alarm
 static void sound(void) { dm_audio_suspend(g_away || g_interrupted); }
-void front_ios_event(scene_event e) {   // (tools/lifecycle_check.py reads these lines)
+void front_ios_event(scene_event e) {   // (ios/tools/lifecycle.py reads these lines)
     static const char *const names[] = {"sceneWillResignActive", "sceneDidEnterBackground", "sceneWillEnterForeground", "sceneDidBecomeActive"};
     LOG("front: %s (guest clock %.3f s, audio callbacks %llu)", names[e], guest_ns() / 1e9, (unsigned long long)dm_audio_render_calls());
     switch (e) {

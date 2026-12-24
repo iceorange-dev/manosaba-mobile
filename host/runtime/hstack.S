@@ -7,7 +7,7 @@
 #include "asm.h"
     .text
 // x17 = the host function; x16 passes through to it (the NVN thunks' slot address); x0..x8 and q0..q7 are its arguments; x9..x12 are used.
-// No host function the guest calls takes arguments on the stack (gfx/tools/gen_protos.py checks the NVN ones, tools/hle_args.py the others).
+// No host function the guest calls takes arguments on the stack (tools/tests/t_hle_args.py checks them all).
     .globl C(dm_hcall)
     .globl C(dm_hcall_ret)
     .p2align 2

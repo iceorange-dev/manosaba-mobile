@@ -1,4 +1,4 @@
-# The Mac host, for development. ios/tools/gen_build.py takes the iOS app's sources, include paths and frameworks from the compile command below
+# The Mac host, for development. ios/tools/bundle.py takes the iOS app's sources, include paths and frameworks from the compile command below
 # (make -n), so the app builds the same host. GAME: games/<GAME>/, whose game.json becomes gen/<GAME>/game_profile.c.
 GAME ?= manosaba
 GAMEDIR := ../games/$(GAME)

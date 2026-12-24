@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""BRX translated as sequential branches (plan item 295; nx2android 02e336f's finding, MIT, written anew): the translator's BRX emitter
+"""BRX translated as sequential branches (nx2android 02e336f's finding, MIT, written anew): the translator's BRX emitter
 (third_party/ryujinx/.../Instructions/InstEmitFlowControl.cs) never takes the chained form, which lost the jumps to the next target where a case
 jumps past the later ones, and logs each BRX into the reflection's notes ("translator: BRX at 0xN with N targets: sequential branches", with
 "(the chained form would have been taken)" where it would have). Checks the source, then the built reflections: the shaders with a BRX note, and

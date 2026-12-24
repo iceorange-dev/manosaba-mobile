@@ -127,7 +127,7 @@ static void protect(module_t *m, uint64_t at, uint64_t size, int how) {
     if (mprotect(m->base + at, size, how)) die("%s: mprotect +%#llx failed", m->name, (unsigned long long)at);
 }
 #if TARGET_OS_IPHONE
-// iOS runs only signed code: the image is compiled into the app (ios/tools/gen_embed.py), its code as two sections of __TEXT and the rest as a segment
+// iOS runs only signed code: the image is compiled into the app (ios/tools/bundle.py), its code as two sections of __TEXT and the rest as a segment
 // of its own. They are remapped to one range at the image's own offsets, the code sharing the signed pages, the data copied when written
 #include <mach/mach.h>
 static uint64_t remap(module_t *m, uint64_t at, const char *segment, const char *section, boolean_t copy) {

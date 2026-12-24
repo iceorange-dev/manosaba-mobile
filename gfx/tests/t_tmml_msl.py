@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""TMML in the built shaders (plan item 311; nx2android 44eca7e, MIT; yuzu #10234's rule): Maxwell returns a texture's LOD as unsigned 24.8 with a
+"""TMML in the built shaders (nx2android 44eca7e, MIT; yuzu #10234's rule): Maxwell returns a texture's LOD as unsigned 24.8 with a
 negative LOD (a magnified texture) as 0, so after the LOD x 256 every built library converts max(lod x 256, 0) to uint; the translator used to
 convert it to int, which a shader reading it as unsigned saw as about 16 million (Tears of the Kingdom's sea of clouds). Checks every Mac MSL
 source of the chain that queries a LOD (2,829 in Tears of the Kingdom and manosaba): each LOD x 256 goes through a max with 0 into a uint.

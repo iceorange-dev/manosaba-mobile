@@ -42,4 +42,4 @@ body:
       label: Diagnostics or log
       description: |
         iOS: touch and hold the app's icon → Export Diagnostics, and attach the file.
-        Mac: ~/Library/Logs/<game id>/host.log for the .app, or the terminal output of host/dmhost.
+        Mac: the terminal output of host/dmhost.

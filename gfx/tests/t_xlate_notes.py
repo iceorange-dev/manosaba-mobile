@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The translator's own warnings in the reflections (plan item 317c): gfx/tools/dmsh_xlate/Program.cs's Accessor implements the translator's Log
+"""The translator's own warnings in the reflections: gfx/tools/dmsh_xlate/Program.cs's Accessor implements the translator's Log
 (ILogger's default printed nothing) and keeps each message in the reflection's notes as "translator: <message>"; the built reflections of the
 chain carry them. Prints them by kind (the numbers made into N) and the shaders each kind is in. The chain before (b-1f985598396c, the broken
 variant): 1 fails.

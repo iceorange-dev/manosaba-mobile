@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Early fragment tests (plan item 239): a fragment shader whose NVN control section sets +0x718 bit 0 (the driver's EarlyZForce) is translated with
+"""Early fragment tests: a fragment shader whose NVN control section sets +0x718 bit 0 (the driver's EarlyZForce) is translated with
 [[early_fragment_tests]]; one without the bit is not.
   1. The translator: a tiny pixel program (SPH + EXIT) as a job with early_z true and false (dmsh_build.py job_for's field), through
      gfx/tools/dmsh_xlate and spirv-cross with dmsh_build.py's MSL options: the attribute in the first only.
