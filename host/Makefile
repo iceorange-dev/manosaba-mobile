@@ -12,7 +12,8 @@ GFX = $(sort $(wildcard ../gfx/*.c ../gfx/nvn/*.c ../gfx/nvn/core/*.c ../gfx/nvn
 HDR = $(wildcard *.h runtime/*.h ../gfx/nvn/*.h ../gfx/nvn/*/*.h ../gfx/nvn/*/*.inc ../gfx/tex/*.h)
 FRAMEWORKS = $(addprefix -framework ,Cocoa QuartzCore Metal MetalFX AudioToolbox CoreAudio ImageIO UniformTypeIdentifiers GameController CoreHaptics Network \
 	AVFoundation CoreMedia CoreVideo)
-FLAGS = -O1 -g -Wall -Wno-unused-function -DDM_REWRITER_STAMP=0x$(STAMP)ull -I. -I../gfx/nvn/include -I$(GAMEDIR) -fobjc-arc
+WARN = -Wall -Wextra -Wswitch-enum -Werror -Wno-unused-function -Wno-unused-parameter -Wno-missing-field-initializers
+FLAGS = -O1 -g $(WARN) -DDM_REWRITER_STAMP=0x$(STAMP)ull -I. -I../gfx/nvn/include -I$(GAMEDIR) -fobjc-arc
 
 .DEFAULT_GOAL := dmhost
 .PHONY: FORCE profile print-macos-min

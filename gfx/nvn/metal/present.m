@@ -22,7 +22,7 @@ static uint64_t g_in, g_out, g_done;                       // tickets queued, ta
 static uint64_t g_ticks, g_tick_ns;
 static struct { uint64_t ticket; double at; } g_shown[TIMES];
 static CAMetalDisplayLink *g_link;
-static atomic_bool g_discard, g_upscale;
+static atomic_bool g_upscale;
 static atomic_int g_fps = 60, g_interval = 1;
 
 int mtl_fps_target(void) { return atomic_load(&g_fps); }
@@ -154,7 +154,6 @@ void present_init(void) { mtl_fps_set(dm_cfg()->fps); mtl_upscale_set(dm_cfg()->
 // ---------- The game's side ----------
 uint64_t mtl_present(const tex_t *t, double period_s, const int crop[4]) { @autoreleasepool {
     static bool started; void *layer = front_metal_layer();
-    if (atomic_load(&g_discard)) return 0;
     if (layer && !started) { started = true; pthread_t th; if (pthread_create(&th, NULL, link_thread, layer)) die("the present thread"); pthread_detach(th); }
     pthread_mutex_lock(&g_mu);
     while (layer && g_in - g_done >= QUEUE) pthread_cond_wait(&g_cv, &g_mu);
@@ -175,10 +174,6 @@ void mtl_present_wait(uint64_t ticket) {
         if (g_out < ticket && now_ns() - g_tick_ns > LINK_SILENT_MS * 1000000ull) drop_queued(ticket);   // a hidden window's link does not tick: the game goes on
     }
     pthread_mutex_unlock(&g_mu);
-}
-void mtl_present_discard(int on) {
-    atomic_store(&g_discard, on); if (!on) return;
-    pthread_mutex_lock(&g_mu); drop_queued(g_in); while (g_done < g_in) pthread_cond_wait(&g_cv, &g_mu); pthread_mutex_unlock(&g_mu);
 }
 double mtl_presented_time(uint64_t ticket) {
     pthread_mutex_lock(&g_mu); double at = g_shown[ticket % TIMES].ticket == ticket ? g_shown[ticket % TIMES].at : 0; pthread_mutex_unlock(&g_mu); return at;

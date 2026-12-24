@@ -14,7 +14,7 @@ translated shaders, the app icon) is generated on your machine and stays out of 
 
 ## Status (manosaba 2.0.4b)
 
-Verified on a Mac (Apple silicon, macOS 26), an iPhone 17 Pro (iOS 26) and an iPhone Air (iOS 27):
+Verified on a Mac (Apple silicon), an iPhone 17 Pro (iOS 26) and an iPhone Air (iOS 27):
 
 - boot, title screen, new game, story scenes with sprites, CG, text and UI, the opening movie, a trial including presenting evidence;
 - native touch input (one rewriter rule turns on Unity's touchscreen device): scripted touches on the Mac, by hand on the iPhone;
@@ -25,8 +25,10 @@ Verified on a Mac (Apple silicon, macOS 26), an iPhone 17 Pro (iOS 26) and an iP
   30 fps not yet tried there. On the Mac the render resolution barely changes this game's GPU load; 30 fps is the setting that lowers it;
 - rewrite equivalence: `verify/regress.sh --fuzz` passes on all three modules.
 
-Not verified or known open: compute shader dispatch (none happens in the story or in a trial); 13 NVN functions the game looks up and never
-calls; keyboard, mouse and game controller input with this game. Memory over hours of play: the game's own memory grows by some 30 MB per
+Since the code was cut to less than half (2026-12-25) the Mac has played the story and the first trial with the same pictures; no phone has run it yet.
+
+Not verified or known open: compute shader dispatch (none happens in the story or in a trial); keyboard, mouse and game controller input with this
+game. Memory over hours of play: the game's own memory grows by some 30 MB per
 scene load (every save load builds a new set of Naninovel's script and resource managers and the old ones stay referenced), and a trial's
 loading adds over a gigabyte for a moment, so after about two hours a trial's loading went past an 8 GB iPad's limit without the increased
 memory limit; restarting the app before then avoids it, and a free account can sign that limit (6.1 GB on the iPhone 17 Pro). The Switch
@@ -45,7 +47,7 @@ at 60 fps; what is left is plan item 301 in [docs/plan.md](docs/plan.md).
 | Verification | `verify/` | Proves the rewritten modules equivalent to the originals (structure, per site, per function, gates) |
 | Host | `host/` | Loader (rtld), kernel calls, `nn::` services (file system, input, audio, time, movies, fonts, …) |
 | Graphics | `gfx/` | NVN on Metal (on Vulkan for Android), record and replay; offline shader translation (Ryujinx translator → SPIR-V → MSL → metallib) |
-| Apps | `ios/`, `android/`, `tools/mac_app.sh` | iOS app; Android app; Mac command-line host and `.app` |
+| Apps | `ios/`, `android/` | The iOS app (iOS 18 and later, A14 or M1 and newer); the Android app. The Mac runs `host/dmhost` (macOS 15), for development |
 | The game | `games/manosaba/`, `engines/unity/` | Game profile, rewriter rules, hooks; Unity shader extraction |
 
 ## Getting started
@@ -63,7 +65,7 @@ at 60 fps; what is left is plan item 301 in [docs/plan.md](docs/plan.md).
    DM_SAVE=$DM_ROOT/run/save DM_TEMP=$DM_ROOT/run/temp DM_WINDOW=1 DM_AUDIO=1 host/dmhost
    ```
 
-4. iPhone / iPad: [ios/README.md](ios/README.md). Mac app: `tools/mac_app.sh`.
+4. iPhone / iPad: [ios/README.md](ios/README.md).
 5. Android (see above): `DM_TARGET=android tools/build_product.sh $DM_ROOT/build/android/manosaba.b301`, the shader bundle
    (`DM_GAME=manosaba gfx/tools/dmsh_vk.py <shader captures> $DM_ROOT/build/android/manosaba.dmvk`), then
    `android/run.sh build`, `install`, `launch` once, `push-data`, `launch` (NDK r30; [DEVELOPMENT.md § Testing](DEVELOPMENT.md#testing)).
@@ -73,11 +75,10 @@ at 60 fps; what is left is plan item 301 in [docs/plan.md](docs/plan.md).
 Problems are welcome as [GitHub issues](https://github.com/iceorange-dev/manosaba-mobile/issues/new/choose). Please say:
 
 - the game's version, the device and its iOS, Android or macOS version;
-- the build: the commit, and iOS 26, iOS 18 (`DM_IOS_M3=1`) or Android;
+- the build: the commit, and iOS or Android;
 - what happened and how to get there (where in the game, what you pressed);
-- on iOS, attach the diagnostics file: touch and hold the app's icon → Export Diagnostics (device, GPU, memory, settings and the last logs;
-  [ios/README.md](ios/README.md#on-the-device)). On the Mac, the log: `~/Library/Logs/<game id>/host.log` for the `.app`, the terminal
-  output for `host/dmhost`.
+- on iOS, attach the diagnostics file: touch and hold the app's icon → Export Diagnostics (device, memory, settings and the last logs;
+  [ios/README.md](ios/README.md#on-the-device)). On the Mac, the terminal output of `host/dmhost`.
 
 Do not attach game files, keys, dumps, rewritten modules or IPAs.
 
@@ -90,8 +91,8 @@ Do not attach game files, keys, dumps, rewritten modules or IPAs.
 | [docs/plan.md](docs/plan.md), [docs/plan-done.md](docs/plan-done.md) | What is left to do; every finished plan item in a few lines (the "plan item N" of code comments) |
 | [docs/sources.md](docs/sources.md) | Community ports drawn from, how far each was read, what was taken from each and what not |
 | [games/README.md](games/README.md) | Game directory: `game.json`, `rules.py`, C hooks |
-| [host/README.md](host/README.md) | Loader, services, files, environment variables |
-| [gfx/README.md](gfx/README.md), [gfx/nvn_metal_mapping.md](gfx/nvn_metal_mapping.md), [gfx/tex/README.md](gfx/tex/README.md) | Graphics layer, shader chain, NVN → Metal mapping, textures |
+| [host/README.md](host/README.md) | Loader, services, settings |
+| [gfx/README.md](gfx/README.md) | Graphics, shader chain |
 | [ios/README.md](ios/README.md) | iOS app: setup, signing, data on the device |
 | [verify/README.md](verify/README.md) | Rewrite equivalence checks |
 | [tools/README.md](tools/README.md), [engines/unity/README.md](engines/unity/README.md) | Tools; Unity-specific notes |

@@ -52,6 +52,5 @@ double mtl_gpu_ms(uint64_t f);                                     // GPU time o
 int mtl_fps_target(void);                                          // 30 | 60
 void mtl_fps_set(int fps);
 void mtl_upscale_set(int on);
-void mtl_present_discard(int on);                                  // the app is in the background: nothing is shown
 void dm_gfx_shot_at(long k, const char *path);                     // the k-th picture from now as a PNG
 uint64_t mtl_gpu_allocated_mb(void);
