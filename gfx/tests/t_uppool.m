@@ -1,3 +1,4 @@
+// link: @metal
 // Pooled upload staging blocks (nvn_mtl.m up_pool_take; MacNativeGames): upload batches one after another reuse the resident blocks once the earlier
 // batch has completed, at most UP_POOL are made, and what is uploaded through a reused block is right. The census of the uploaded textures by last use
 // (DM_NVN_COUNTS, plan item 56): 500 submissions later, one of the twelve used again: it in the first bucket, the eleven others in 301-1800.

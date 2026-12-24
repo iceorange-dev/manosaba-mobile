@@ -1,3 +1,4 @@
+// link: t_altstack_stub.c host/runtime/crash.c host/runtime/plat_apple.c
 // IL2CPP class names (host/il2cpp_obj.h, crash.c crash_objs; plan item 141) on fake objects in a page followed by an unmapped one: an object of a
 // class with a namespace reads "UnityEngine.GameObject", one with an empty namespace "<>c"; a name ending 4 bytes before the unmapped page is
 // still read; an object on the unmapped page, a small integer and a class whose name is binary give nothing (and no fault). The crash report,

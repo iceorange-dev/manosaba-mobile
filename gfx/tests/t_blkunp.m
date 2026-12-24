@@ -1,3 +1,5 @@
+// link: @metal
+// run: MTL_DEBUG_LAYER=1
 // BC textures drawn through a block view on a GPU without BC (plan item 62c3; DM_TEST_NO_BC=1), as Tears of the Kingdom's encoders do: a full-screen
 // draw through an RGBA16UI view writes one 8-byte block per texel into an auxiliary texture, decoded into the texture after the pass:
 //   an 8x8 BC4 texture (kept as R8): a block with endpoints 200 / 100 and every index 0 → every texel 200
@@ -7,6 +9,7 @@
 // Left out, as before (-DDM_TEST_BLKUNP_OFF): 4 fail; every plane decoded into plane 0 (-DDM_TEST_BLKUNP_3D_PLANE0): 1 fails.
 #include "../nvn/nvn_mtl.m"
 #include "../nvn/hle_nvn.c"
+#include "nvn_names.h"
 #include "../tex/nvn_bc1astc.h"
 const dm_game_profile dm_game = { .id = "test", .nvn_api_major = 55, .nvn_api_minor = 15, .nvn_c2 = {0x168, 128, 0x568, 128, 0x120, 8}, .nvn_depth_mode = 1 };
 uint64_t g_t0_ns;

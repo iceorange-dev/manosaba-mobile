@@ -1,3 +1,4 @@
+// link: @core
 // Uniform snapshots without a GPU (gfx/nvn/core/usnap.c, plan item 264), with the backend faked: two memory pools of 1 MiB, an arena in host
 // memory (GPU address = CPU address), the worker threads run in turn, a completed fence the test sets. Covered: the walk collects each bound
 // uniform range once (sizes 0 and above 1 MiB left out), through calls and jumps, and reads deferred handles once a submission (again in the

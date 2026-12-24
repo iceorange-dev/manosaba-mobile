@@ -58,9 +58,7 @@ int nvn_refl_from_json(NSDictionary *j, nvn_refl *o, char *err, int errlen) {
                         r->cr[r->ncr][0] = (uint16_t)lo; r->cr[r->ncr][1] = (uint16_t)hi; r->ncr++; h = (h ^ (uint32_t)lo) * 16777619u; h = (h ^ (uint32_t)hi) * 16777619u; }
                     r->crh = r->ncr ? h : 0;
                     uint32_t top = 0; for (int q = 0; q < r->ncr; q++) if (r->cr[q][1] > top) top = r->cr[q][1];
-#ifndef DM_TEST_REFL_NO_CRN   // negative control of t_refl only: the extent read left unknown (every private copy whole, as before)
                     r->crn = r->ncr ? (top + 1) * 16 + 48 : 0;
-#endif
                 } }
             else if ([k isEqualToString:@"samp"]) r->kind = NVN_RB_SAMP;
             else if ([k isEqualToString:@"samp_tex"]) r->kind = NVN_RB_SAMPT;
@@ -119,25 +117,15 @@ int nvn_refl_from_json(NSDictionary *j, nvn_refl *o, char *err, int errlen) {
         NSDictionary *uv = [ra isKindOfClass:[NSDictionary class]] ? ra[@"uv_from_attr"] : nil;
         if ([uv isKindOfClass:[NSDictionary class]]) for (NSString *k in uv) { int l = k.intValue, a = [uv[k] intValue]; if (l >= 0 && l < 32 && a >= 0 && a < 16) o->uv_attr[l] = (int8_t)a; }
         NSArray *sl = j[@"screen_locn"];
-#ifndef DM_TEST_REFL_NO_SCREEN
         if ([sl isKindOfClass:[NSArray class]]) for (NSNumber *l in sl) if (l.intValue >= 0 && l.intValue < 32) o->scr_locn |= 1u << l.intValue;
-#else
-        (void)sl;
-#endif
         NSDictionary *fe = j[@"fetch"];
         if ([fe isKindOfClass:[NSDictionary class]]) {
             for (NSDictionary *c in fe[@"calls"]) { int i = [c[@"fc"] intValue], r = [c[@"tex_reg"] intValue], l = [c[@"varying_locn"] intValue];
                 if (i != o->nfc || i >= 32 || r < 0 || r >= 128 || l < 0 || l >= 32) FAIL("fetch call table not contiguous or out of range (entry %d)", i);
-#ifndef DM_TEST_REFL_NO_SCREEN   // negative control of t_refl only
                 if ([c[@"proj"] intValue] == 1) o->fc_proj |= 1u << o->nfc;
-#endif
                 o->fc_reg[o->nfc] = (uint8_t)r; o->fc_locn[o->nfc] = (uint8_t)l; o->nfc++; }
             for (NSNumber *r in fe[@"mixed_regs"]) if (r.intValue >= 0 && r.intValue < 128) o->fc_mixed[r.intValue >> 6] |= 1ull << (r.intValue & 63);
-#ifndef DM_TEST_REFL_FOUR_OUTPUTS   // negative control of t_refl only: four outputs at most, as before plan item 326
             for (NSDictionary *u in fe[@"outputs"]) { if (o->nfo >= 8) FAIL("more than 8 fetch outputs"); o->fo_color[o->nfo++] = (uint8_t)[u[@"color"] intValue]; }
-#else
-            for (NSDictionary *u in fe[@"outputs"]) { if (o->nfo >= 4) FAIL("more than 4 fetch outputs"); o->fo_color[o->nfo++] = (uint8_t)[u[@"color"] intValue]; }
-#endif
         }
         NSArray *tg = j[@"threadgroup_size"];
         if ([tg isKindOfClass:[NSArray class]] && tg.count == 3) for (int i = 0; i < 3; i++) o->tg[i] = (uint16_t)[tg[i] intValue];

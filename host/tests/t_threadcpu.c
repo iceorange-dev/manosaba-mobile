@@ -1,3 +1,4 @@
+// link: t_condvar_stub.c host/hle/hle_thread.c host/runtime/plat_apple.c
 // Guest-thread CPU by Switch priority for the power line (hle_thread.c dm_thread_cpu, nxnative 451e118): a guest thread at priority 44 busy for 300 ms
 // shows in the <=44 band the CPU it really got (its own CLOCK_THREAD_CPUTIME_ID: about 1000 ms/s on a free core, less on a shared CI runner, where
 // it was 666 once); after SetThreadPriority 50 (svc 0x0D) the next busy 300 ms land in 45-59; 300 ms asleep at 63 show about nothing (each report

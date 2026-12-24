@@ -102,11 +102,9 @@ static void *watchdog_main(void *arg) {
         // now − last underflows into "no progress for 18446744073 s" — a false hang and exit. This way last ≤ now; a clock that goes back is ignored
         uint64_t last = atomic_load(&g_watch_last_ns), now = watch_now_ns();
         if (last > now) continue;
-#ifndef DM_TEST_WATCH_NO_BG   // negative control of t_watchdog only
         // In the background (guest clock frozen for reason 1: the iPhone's scene, the Mac's DM_TEST_BG) no frame comes by design: the time away is
         // not "no progress" (a DM_TEST_BG run was killed 15 s into its background). Counting starts again at the return
         if (guest_clock_frozen_for(1)) { atomic_store(&g_watch_last_ns, now); if (atomic_load(&g_present_ns)) atomic_store(&g_present_ns, now); continue; }
-#endif
         // Frames stopped (plan item 107; the idea from justr4mzi's mush8 fork 979317e, GPL, nothing taken but the idea): DM_FREEZE_DUMP seconds (6)
         // without a present once the game has presented, in the foreground and with no system keyboard up (the game waits for it by design): one
         // dump of what every thread waits on per freeze, and a line when frames come back; the game goes on. On in the product (the stall watchdog
@@ -157,11 +155,7 @@ void dm_backtrace(uint64_t fp) {
     int jumps = 0;
     for (int i = 0; i < 32 && fp && !(fp & 7); i++) {
         uint64_t fr[2];
-#ifndef DM_TEST_BT_UNGUARDED   // negative control of t_crash_bt only: read directly, as before
         if (!dm_mem_read(fr, fp, sizeof fr)) { fprintf(stderr, " (frame %#llx unreadable)", fp); break; }
-#else
-        fr[0] = ((uint64_t *)fp)[0]; fr[1] = ((uint64_t *)fp)[1];
-#endif
         uint64_t nfp = fr[0], ra = fr[1];
         off("", ra);
         if (!dm_fp_step_ok(fp, nfp, &jumps)) break;
@@ -261,16 +255,10 @@ static void on_crash(int sig, siginfo_t *si, void *uc_) {
       }
       cw_s(&w, "\n"); cw_flush(&w); }
     g_crash_sig = sig;
-#ifndef DM_TEST_CRASH_NO_DEADMAN   // negative control of t_crash_stderr only: the second part without a limit, as before
     { struct sigaction da = {.sa_handler = crash_deadman}; sigemptyset(&da.sa_mask); sigaction(SIGALRM, &da, 0); alarm(3); }
     // A report for SIGALRM itself (DM_WATCH's limit) runs with SIGALRM blocked, as each handler does its own signal: let the limit's through
     // (n2ray's f697868f in d2r-mobile's review branch)
-#ifndef DM_TEST_CRASH_ALRM_BLOCKED   // negative control of t_crash_stderr only: left blocked
     if (sig == SIGALRM) { sigset_t u; sigemptyset(&u); sigaddset(&u, SIGALRM); pthread_sigmask(SIG_UNBLOCK, &u, NULL); }
-#endif
-#else
-    (void)crash_deadman;
-#endif
     // Another thread may hold the stderr lock (stuck, or stopped in the middle of a write): the fprintf below would then hang with it, the
     // process would neither exit nor say why, and the log would end mid-run with nothing. If the lock cannot be taken within 1 s, write a single
     // line with write() (pc / lr as module offsets) and exit. ftrylockfile succeeds when this thread holds the lock itself (file locks are
@@ -278,11 +266,7 @@ static void on_crash(int sig, siginfo_t *si, void *uc_) {
     // (GitHub's macOS runner: 100 of them took 5.4 s)
     uint64_t t0 = clock_gettime_nsec_np(CLOCK_UPTIME_RAW); int tries = 0; (void)t0; (void)tries;
     while (ftrylockfile(stderr)) {
-#ifndef DM_TEST_CRASH_COUNTED_WAIT   // negative control of t_crash_stderr only: 100 sleeps, as before
         if (clock_gettime_nsec_np(CLOCK_UPTIME_RAW) - t0 < 1000000000ull) { usleep(10000); continue; }
-#else
-        if (tries++ < 100) { usleep(10000); continue; }
-#endif
         static const char m[] = "[dm] stderr held by another thread for 1 s: no symbols or thread dump after the registers above\n";
         if (write(2, m, sizeof m - 1) < 0) {}
         _exit(128 + sig);
@@ -320,11 +304,7 @@ void crash_install(void) {
     // Found by reading the code: iOS main.m did setenv DM_WATCH=30 by default → the player's launch was killed by SIGALRM at 30 s; the no-progress watchdog defaulted to 15 s → the pause menu (ticks stopped) was killed at 15 s
     const char *watch = getenv("DM_WATCH"), *stall = getenv("DM_WATCH_STALL"), *fz = getenv("DM_FREEZE_DUMP");
     if (watch) alarm(atoi(watch));
-#ifndef DM_TEST_FREEZE_NONE   // negative control of t_freeze only: no frames-stopped watch, the thread only for the test watchdogs (as before)
     g_freeze_s = fz ? (unsigned)atoi(fz) : 6;
-#else
-    (void)fz;
-#endif
     if (watch || stall) g_watch_stall = stall && atoi(stall) > 0 ? (unsigned)atoi(stall) : 15;
     if (watch || stall || g_freeze_s) {
         atomic_store(&g_watch_last_ns, watch_now_ns());

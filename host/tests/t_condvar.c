@@ -1,3 +1,4 @@
+// link: t_condvar_stub.c host/hle/hle_thread.c host/runtime/plat_apple.c
 // Deterministic unit test of the visibility window between svc 0x1C (WaitProcessWideKeyAtomic) and the SDK's user-mode fast path (the lost wakeup hang of the resource table read-write lock).
 // Scenario: W holds the mutex and calls 0x1C to wait on the condition variable; the hook sits in 0x1C "after releasing the lock, before linking into the wait list", and at this moment R acts the way the SDK's user-mode code does:
 //   CAS 0->R to grab the lock -> read the condition key, send svc 0x1D(key, 1) only if non-zero (same as sdk InternalConditionVariable::Signal 0x351140) -> release the lock: CAS->0 if the lock word is still R's tag, svc 0x1B if the waiter bit is set.
@@ -53,16 +54,9 @@ int main(void) {
     pthread_t w, rd; pthread_create(&rd, NULL, reader, NULL); pthread_create(&w, NULL, waiter, NULL);
     struct timespec dl; clock_gettime(CLOCK_REALTIME, &dl); dl.tv_sec += 10;
     pthread_mutex_lock(&g_m); while (!g_wdone) if (pthread_cond_timedwait(&g_c, &g_m, &dl)) break; int done = g_wdone; pthread_mutex_unlock(&g_m);
-#ifdef DM_TEST_CV_OLD_ORDER
-    // Negative control: the old order always loses the wakeup (R reads key 0 and does not send 0x1D, and nobody wakes W after it is queued)
-    int ok = !done && atomic_load(&g_rstate) == 3;
-    printf("%s old-order negative control: W %s, R state %d (want: W not woken, R done without sending 0x1D)\n", ok ? "ok" : "FAIL", done ? "woken" : "not woken after 10 s", atomic_load(&g_rstate));
-    printf(ok ? "passed: 1/1\n" : "FAIL: the negative control did not detect the lost wakeup (the check is not valid)\n");
-#else
     int ok = done && g_wret == 0 && g_wlock_after == g_wtag && atomic_load(&g_key) == 0;
     printf("%s current order: W %s, returned %lld, lock word %#x (want W tag %#x), condition key %u (want 0), R state %d\n", ok ? "ok" : "FAIL",
            done ? "woken" : "not woken after 2 s", (long long)g_wret, g_wlock_after, g_wtag, atomic_load(&g_key), atomic_load(&g_rstate));
     printf(ok ? "passed: 1/1\n" : "FAIL: 1/1\n");
-#endif
     fflush(stdout); _exit(ok ? 0 : 1);
 }

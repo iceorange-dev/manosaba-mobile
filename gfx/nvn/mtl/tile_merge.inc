@@ -97,9 +97,7 @@ static id<MTLFunction> bf_fn(NvShader *fs, const int *fx, uint8_t fbmask, const 
     os_unfair_lock_lock(&g_fz_fn_lock);
     size_t kl = strlen(fs->key);
     bf_key bk; memset(&bk, 0, sizeof bk); memcpy(bk.base, fs->key, MIN(kl > 2 ? kl - 2 : kl, sizeof bk.base)); bk.fbmask = fbmask; bk.nfc = fs->rf.nfc;
-#ifndef DM_TEST_BF_KEY_NO_LMAP   // negative control of t_fbx only: the key without the attachment map
     memcpy(bk.lmap, lmap, 8);
-#endif
     for (int i = 0; i < fs->rf.nfc && i < 32; i++) bk.fx[i] = fx[i];
     void *hit = nvn_hm_get(&g_bf_fast, &bk);
     if (hit) { g_bf_fast_hits++; os_unfair_lock_unlock(&g_fz_fn_lock); return (__bridge id<MTLFunction>)hit; }
@@ -272,16 +270,10 @@ static int fbx_swizzle_plain(MTLTextureSwizzleChannels sw, MTLPixelFormat f) {
         case MTLPixelFormatRG11B10Float: case MTLPixelFormatRGB9E5Float: n = 3; break;
         default: return 0;
     }
-#ifdef DM_TEST_FBX_SWIZZLE_ANY   // negative control of t_fbx only: any swizzle taken as plain
-    (void)n; return 1;
-#endif
     return sw.red == MTLTextureSwizzleRed && sw.green == (n >= 2 ? MTLTextureSwizzleGreen : MTLTextureSwizzleZero) &&
            sw.blue == (n >= 3 ? MTLTextureSwizzleBlue : MTLTextureSwizzleZero) && sw.alpha == MTLTextureSwizzleOne;
 }
 static int fbx_fetch(NvProg *pr, unsigned need, const p_draw *dw, const p_draw_idx *di) {
-#ifdef DM_TEST_FBX_NO_FETCH   // negative control of t_fbx only
-    (void)pr; (void)need; (void)dw; (void)di; return 0;
-#else
     static int on = -1; if (on < 0) { const char *e = getenv("DM_NVN_FBX_FETCH"); on = !e || strcmp(e, "0"); }
     NvShader *vs = pr->sh[0], *fs = pr->sh[1];
 #define FBX_NO(...) do { PD("f %llu no tile read (fragment shader %.16s): " FBX_NO_1(__VA_ARGS__), g_stat_pass, fs ? fs->key : "-" FBX_NO_2(__VA_ARGS__)); return 0; } while (0)
@@ -331,5 +323,4 @@ static int fbx_fetch(NvProg *pr, unsigned need, const p_draw *dw, const p_draw_i
 #undef FBX_NO
 #undef FBX_NO_1
 #undef FBX_NO_2
-#endif
 }

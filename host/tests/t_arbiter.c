@@ -1,3 +1,4 @@
+// link: t_condvar_stub.c host/hle/hle_thread.c host/runtime/plat_apple.c
 // svc 0x34 WaitForAddress / 0x35 SignalToAddress as Horizon's address arbiter (checked against Atmosphère's KAddressArbiter): type 3 waits while
 // a 64-bit value is equal (8-byte aligned), the address is checked before the type, unknown types are refused; and the kernel's updates of the
 // word (decrement if less than, increment if equal, modify by waiting count) are compare-and-swaps that a user-space adder racing them cannot

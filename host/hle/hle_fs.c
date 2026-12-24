@@ -207,19 +207,15 @@ static int path_component(char *parent, size_t n, const char *name, int create, 
 // Two spellings Horizon takes (plan item 64k; armyja's nxnative-aa-port, MIT, written anew): a separator before the mount name (Unity's .NET path
 // code, Path.GetFullPath with the working directory "/", gives "/rom:/…") and '\' between components (Ace Attorney opens "savedata:\systemdata")
 static const char *path_lead(const char *p) {
-#ifndef DM_TEST_PATH_STRICT   // negative control of t_fs only: both spellings refused, as before
     while (*p == '/') p++;
-#endif
     return p;
 }
 static int path_fwd(const char *rest, char *buf, size_t n, const char **out) {   // '\' as '/': 0 when the path is too long
     *out = rest;
-#ifndef DM_TEST_PATH_STRICT
     if (!strchr(rest, '\\')) return 1;
     if (strlcpy(buf, rest, n) >= n) { errno = ENAMETOOLONG; return 0; }
     for (char *q = buf; *q; q++) if (*q == '\\') *q = '/';
     *out = buf;
-#endif
     return 1;
 }
 // create only allows the last component to not exist yet; intermediate directories still need an exact match.
@@ -297,9 +293,6 @@ HLE_FORCE("_ZN2nn2fs21MountTemporaryStorageEPKc", "fsp-srv; temporary storage �
 // The save exists once its committed directory ($DM_SAVE) does (plan item 64k): the console answers IsSaveDataExisting false until the save data is
 // made (EnsureSaveData, or the system at the first launch); it used to answer yes always. EnsureSaveData makes the directory (as the mount does)
 static int save_exists(void) {
-#ifdef DM_TEST_SAVE_ALWAYS   // negative control of t_fs only: always yes, as before
-    return 1;
-#endif
     const char *d = getenv("DM_SAVE"); struct stat st; return d && !stat(d, &st) && S_ISDIR(st.st_mode);
 }
 HLE_FORCE("_ZN2nn2fs14EnsureSaveDataERKNS_7account3UidE", "fsp-srv; the save directory made if it is not there", Result, h_fs_EnsureSave, const void *uid) {
@@ -360,13 +353,9 @@ HLE_FORCE("_ZN2nn2fs6CommitEPKc", "fsp-srv; transactional save: the working tree
     char neu[1100]; snprintf(neu, sizeof neu, "%s.new", g_mnt[i].commit);
     Result r = RES_OK;
     if (!access(neu, F_OK)) rm_tree(neu);
-#ifndef DM_TEST_FS_COMMIT_INPLACE
     if (dm_clone_tree(g_mnt[i].dir, neu)) { LOG("[red] save commit: clonefile %s failed, errno=%d (committed save unchanged)", neu, errno); r = RES_FAIL; }
     else if (dm_rename_swap(neu, g_mnt[i].commit)) { LOG("[red] save commit: atomic swap failed, errno=%d (committed save unchanged)", errno); rm_tree(neu); r = RES_FAIL; }
     else rm_tree(neu);                                                  // the old version that was swapped out
-#else   // negative control of t_fs_kill only: the committed directory removed, then the working one cloned in its place (not atomic)
-    if (rm_tree(g_mnt[i].commit) || dm_clone_tree(g_mnt[i].dir, g_mnt[i].commit)) r = RES_FAIL;
-#endif
     // Timing readouts (integer microseconds, no floating point): how long the pre-commit hook and the clone + atomic swap each took; how long in total from this transaction's first save write to the end of the commit (the game writing files + the commit; 0 = no save write in this transaction)
     static int n; if (r == RES_OK) { uint64_t tc2 = clock_gettime_nsec_np(CLOCK_MONOTONIC);
         LOG("save commit #%d: %s swapped into %s (%d save writes so far) (hook %llu us, clone + swap %llu us, %llu us since the first write of the transaction)", ++n, g_mnt[i].dir, g_mnt[i].commit, atomic_load(&g_save_writes),
@@ -401,14 +390,12 @@ HLE_FORCE("_ZN2nn2fs8ReadFileEPmNS0_10FileHandleElPvm", "fsp-srv → pread(2)", 
     while (got < sz) {
         ssize_t r = pread((int)h, (uint8_t *)buf + got, sz - got, off + got);
         if (r < 0) { if (errno == EINTR) continue;
-#ifndef DM_TEST_FS_NO_REPREP   // negative control of t_fs only: one prepare, as before
             // The graphics layer write-protects tracked pages again after each upload (gfx/nvn/nvn_dirty.c): a page made writable above can be read-only
             // again by the time pread writes it, and a system call gets EFAULT where a plain store would fault into the tracker. Prepare the rest again
             // and read on (nxnative 53d7aad, MIT; plan item 196: Monster Train 2 at 60 fps on a Mac lost a read in 2 of 3 runs, none in 4 after)
             if (errno == EFAULT && reprep++ < 8) {
                 static _Atomic int once; if (!once++) LOG("[fs] ReadFile into %p+%#zx: the destination was write-protected again during the read, prepared again at +%#zx (first case)", buf, sz, got);
                 dm_guest_write_prepare((uint8_t *)buf + got, sz - got); continue; }
-#endif
             return err_res("pread", "fd"); }
         if (r == 0) break;
         got += r;

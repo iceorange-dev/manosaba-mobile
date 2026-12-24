@@ -31,7 +31,7 @@ int main(int argc, char **argv) { @autoreleasepool {
     // Plan item 253: the write mask and blend bit of a target the pass does not have (slot 3 here: no format)
     key(&a, 0x1, 30); key(&b, 0x1, 30); a.chmask = 0x0fff; b.chmask = 0xffff; b.blend_en = 0x9;
     pso_key_blend_canon(&a); pso_key_blend_canon(&b); pso_key_target_canon(&a); pso_key_target_canon(&b);
-    check("a target the pass lacks: keys differing only in its mask and blend bit become one [-DDM_TEST_PSO_NO_TARGET_CANON: apart]", !memcmp(&a, &b, sizeof a));
+    check("a target the pass lacks: keys differing only in its mask and blend bit become one", !memcmp(&a, &b, sizeof a));
     key(&a, 0x1, 30); key(&b, 0x1, 30); a.chmask = 0x0fff; b.chmask = 0x0f0f;
     pso_key_target_canon(&a); pso_key_target_canon(&b);
     check("... a target it has keeps its mask: keys differing there stay apart", memcmp(&a, &b, sizeof a) != 0);

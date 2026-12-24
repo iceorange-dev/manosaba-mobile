@@ -1,3 +1,4 @@
+// link: @core
 // Measurements by frame without a GPU (gfx/nvn/core/frame.c, plan item 264). A frame's GPU time is the union of its command buffers' spans:
 // [0,10] [5,12] [20,25] ms give 17 where the sum gave 22; -1 while a buffer is still running; its earliest start and latest end; more spans than
 // the list holds, all overlapping, still give the exact union; a frame GIVR later takes the slot. DM_NVN_UB: categories parsed with their keys,

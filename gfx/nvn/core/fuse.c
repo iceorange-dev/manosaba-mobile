@@ -93,11 +93,7 @@ void fuse_try(int enc_clear_only) {
     { uint64_t s0; int l0, x0; rt_sub(&U, 0, &s0, &l0, &x0); if (!U.color[0]) return;
       uint32_t w0 = ext1(U.color[0]->d.width >> l0), h0 = ext1(U.color[0]->d.height >> l0);
       for (int j = 1; j < n; j++) { uint64_t s_; int l_, x_; rt_sub(&U, j, &s_, &l_, &x_);
-#ifndef DM_TEST_FUSE_ANY_SIZE   // negative control of t_core_fuse only: attachments of another size taken into the union
           if (!U.color[j] || ext1(U.color[j]->d.width >> l_) != w0 || ext1(U.color[j]->d.height >> l_) != h0) return;
-#else
-          (void)w0; (void)h0; if (!U.color[j]) return;
-#endif
       } }
     int depth_from_r2 = 0;
     if (R.rt.depth && r2->depth && !rt_sub_eq(&R.rt, 8, r2, 8)) return;

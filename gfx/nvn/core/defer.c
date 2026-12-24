@@ -97,11 +97,7 @@ void defer_q_enter(const uint8_t *op, int first) {
     for (int i = 0; i < 4 && !R.rt.depth; i++) { const defer_t *d = &g_defer_slots[i]; if (d->active && !d->at_q && d->q_op == op && d->q_rt.depth) { R.rt.depth = d->q_rt.depth; R.rt.dview = d->q_rt.dview; R.rt.has_dview = d->q_rt.has_dview; } }   // Attach the depth-stencil needed by any group (the depths of groups with the same Q have been checked compatible)
     memset(R.clear_c, 0, sizeof R.clear_c); R.clear_d = R.clear_s = 0;
     for (int i = 0; i < 4; i++) { defer_t *d = &g_defer_slots[i]; if (!d->active || d->at_q || d->q_op != op) continue;
-#ifndef DM_TEST_DEFER_LMAP_ANY   // negative control of t_core_defer only: a Q slot no P colour maps to (0xff) read as an index into the group's clears
         for (int j = 0; j < d->q_rt.n; j++) { int k = d->lmap[j]; if (k < 8 && d->clear_c[k]) { R.clear_c[j] = 1; R.cc[j] = d->cc[k]; } }   // (k 0xff: not one of P's)
-#else
-        for (int j = 0; j < d->q_rt.n; j++) { int k = d->lmap[j]; if (k >= 0 && ((const uint8_t *)d->clear_c)[k]) { R.clear_c[j] = 1; R.cc[j] = d->cc[k & 7]; } }
-#endif
         if (d->clear_d) { R.clear_d = 1; R.cd = d->cd; } if (d->clear_s) { R.clear_s = 1; R.cs = d->cs; }
         d->at_q = 1; g_defer_natq++;
     }

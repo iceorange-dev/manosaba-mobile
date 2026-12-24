@@ -61,9 +61,6 @@ static int mp(uintptr_t a, size_t len, int prot) {
     if (g_test_mp_fail > 0) { g_test_mp_fail--; errno = ENOMEM; rc = -1; } else rc = mprotect((void *)a, len, prot);
     atomic_fetch_add(&g_mp_ticks, mach_absolute_time() - t); atomic_fetch_add(&g_mp_calls, 1); atomic_fetch_add(&g_mp_pages, len >> g_shift);
     if (rc) { atomic_store(&g_mp_errno, errno); atomic_fetch_add(&g_mp_fail, 1); }
-#ifdef DM_TEST_DIRTY_MP_IGNORED   // negative control of t_dirty_mpfail only: the result dropped, as before
-    rc = 0;
-#endif
     return rc;
 }
 uint64_t nvn_dirty_mp_failures(int *err) { if (err) *err = atomic_load(&g_mp_errno); return atomic_load(&g_mp_fail); }
@@ -97,7 +94,6 @@ static range_t *find_span(uintptr_t a, size_t len) {
 // protected" there, so the fault released only the range that held the protection and the other never saw the write (a texture in it kept stale
 // contents; and find_span may answer a query about one pool with the other's range). Atomics only: called from the fault handler too
 static void stamp_shared(range_t *r, uintptr_t p, uint64_t g) {
-#ifndef DM_TEST_DIRTY_STAMP_ONE   // negative control of t_dirty_shared only: the releasing range alone, as before
     uintptr_t np = (r->end - r->base) >> g_shift; if (p != 0 && p + 1 != np) return;
     uintptr_t a = r->base + (p << g_shift); int n = atomic_load(&g_nr);
     for (int i = 0; i < n; i++) {
@@ -105,9 +101,6 @@ static void stamp_shared(range_t *r, uintptr_t p, uint64_t g) {
         _Atomic uint64_t *gp = &o->gen[(a - o->base) >> g_shift]; uint64_t cur = atomic_load(gp);
         while (cur < g && !atomic_compare_exchange_weak(gp, &cur, g)) {}
     }
-#else
-    (void)r; (void)p; (void)g;
-#endif
 }
 #ifndef DM_DIRTY_AFTER_CLOCK
 #define DM_DIRTY_AFTER_CLOCK()   // t_dirty_stamp stages a release paused here: its generation taken, the page still BUSY
@@ -226,15 +219,11 @@ static void protect_in(range_t *r, const void *addr, size_t len);
 #define DM_DIRTY_AFTER_LOOKUP()   // t_dirty_retire stages a pool's destruction here
 #endif
 void nvn_dirty_protect(const void *addr, size_t len) {
-#ifndef DM_TEST_DIRTY_PROTECT_NOLOCK   // negative control of t_dirty_retire only: the lookup and protection without the slot mutex, as before
     pthread_mutex_lock(&g_slot_mu);
-#endif
     range_t *r = len ? find_span((uintptr_t)addr, len) : NULL;
     DM_DIRTY_AFTER_LOOKUP();
     if (r) protect_in(r, addr, len);
-#ifndef DM_TEST_DIRTY_PROTECT_NOLOCK
     pthread_mutex_unlock(&g_slot_mu);
-#endif
 }
 // Set read-only: mark the page BUSY first, and mark it PROT only after mprotect has landed (for the order and the invariant see the state notes at the top of the file)
 static void protect_in(range_t *r, const void *addr, size_t len) {
@@ -259,9 +248,7 @@ static void protect_in(range_t *r, const void *addr, size_t len) {
             }
             open = 0;
         }
-#ifndef DM_TEST_DIRTY_SKIP_BUSY   // negative control of t_dirty_stamp only: a BUSY page left alone, as before
         if (!took && i <= q && st == PG_BUSY && busy_wait(r, i)) i--;   // NONE or PROT now: look at it again
-#endif
     }
 }
 // The stamp of the content about to be read, then its pages set read-only, in this order: a write released after the protection began has a
@@ -271,17 +258,11 @@ static void protect_in(range_t *r, const void *addr, size_t len) {
 #define DM_DIRTY_AFTER_PROTECT()   // t_dirty_stamp lets a write fault and be released here
 #endif
 uint64_t nvn_dirty_protect_stamp(const void *addr, size_t len) {
-#ifdef DM_TEST_DIRTY_STAMP_AFTER   // negative control of t_dirty_stamp only: protected first, as before
-    nvn_dirty_protect(addr, len); DM_DIRTY_AFTER_PROTECT(); return nvn_dirty_now();
-#else
     uint64_t s = nvn_dirty_now(); nvn_dirty_protect(addr, len); DM_DIRTY_AFTER_PROTECT(); return s;
-#endif
 }
 uint64_t nvn_dirty_now(void) { return atomic_load(&g_now); }
 static int span_written(const range_t *r, uintptr_t a, size_t len, uint64_t stamp) {
-#ifndef DM_TEST_DIRTY_NO_BORN   // negative control of t_dirty_stamp only: a stamp older than its range read against the new range's generations
     if (stamp < r->born) return 1;   // taken before this range existed: of other memory (see range_t)
-#endif
     uintptr_t p = (a - r->base) >> g_shift, q = (a + len - 1 - r->base) >> g_shift;
     for (uintptr_t i = p; i <= q; i++) if (atomic_load(&r->gen[i]) > stamp) return 1;   // The generation of the last write before upload is <= the stamp; any later write must be > the stamp
     return 0;

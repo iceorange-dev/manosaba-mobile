@@ -126,12 +126,8 @@ static int g_sink_id = 0x13;
 static uint32_t rd32(const uint8_t *p) { uint32_t v; memcpy(&v, p, 4); return v; }
 static int16_t rd16(const uint8_t *p) { int16_t v; memcpy(&v, p, 2); return v; }
 static int cmd_fits(const uint8_t *c, const uint8_t *end) {   // a command header there and its size within the list
-#ifndef DM_TEST_AUDREN_UNBOUNDED   // negative control of t_audren only: the extent not checked, as before
     if (c > end || (size_t)(end - c) < 8) return 0;
     int16_t sz = rd16(c + 6); return rd32(c) == 0xcafebabeu && sz >= 8 && (size_t)sz <= (size_t)(end - c);
-#else
-    (void)end; return rd32(c) == 0xcafebabeu && rd16(c + 6) > 0;
-#endif
 }
 static int capture(const uint8_t *cl, size_t n, int16_t *dst) {
     if (n < 0x20) return 0;
@@ -275,9 +271,5 @@ HLE_FORCE_OPT("_ZN2nn5audio26SetAudioDeviceOutputVolumeEPKNS0_15AudioDeviceNameE
 // address, which the caller took for a failed Result. -DDM_TEST_ADNOTIFY_VOID answers that address the same way
 HLE_FORCE_OPT("_ZN2nn5audio39AcquireAudioDeviceNotificationForOutputEPNS_2os11SystemEventE", "output device change notification: bound, never signalled", Result, h_ad_Notify, void *ev) {
     hle_bind_system_event(ev, 0);
-#ifdef DM_TEST_ADNOTIFY_VOID
-    return (Result)(uintptr_t)ev;
-#else
     return RES_OK;
-#endif
 }

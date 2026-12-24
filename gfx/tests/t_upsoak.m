@@ -1,3 +1,4 @@
+// link: @metal
 // A streamed texture re-uploaded 512 times (plan item 179; lordran-native 2dc78cc t_tex_registry.m test_movie_stream, MIT, written anew for this
 // replay): a 1920x1080 RGBA8 texture filled by the CPU, written again before each of 512 submissions that use it, as a movie's frames are. Each
 // submission re-uploads it; at most three textures of it are ever alive at once (the one in use, the spare, one still on the GPU); from the 128th

@@ -1,3 +1,4 @@
+// link: host/runtime/plat_apple.c
 // Time zone conversions (hle_time.c ToCalendarTime / ToPosixTime by the host's zone, plan item 128): acnh-mobile's dm/host/tests/t_timezone.c cases
 // (MIT, as data) with TZ set per case: the calendar, weekday, day of the year and offset of instants in Shanghai, UTC, Tokyo, Kathmandu (+5:45), New
 // York and Sydney in winter and summer, and back to the same instant; New York's 01:30 on 2026-11-01 occurring twice gives both instants in order,

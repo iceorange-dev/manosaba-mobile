@@ -1,3 +1,4 @@
+// link: @core
 // Reads of guest memory the game may have taken back (gfx/nvn/core/guard.c, plan item 290), with the host's crash handler installed: a read of
 // mapped memory finishes; one reaching an inaccessible page inside the range is ended there and counted, the process going on, what was read before
 // it kept; a guard used again after that works; a fault outside the range is not taken (a child dies of it: SIGSEGV / SIGBUS). A fault anywhere

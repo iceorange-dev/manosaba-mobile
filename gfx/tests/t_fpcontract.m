@@ -1,3 +1,5 @@
+// before: python3 -I "$REPO/gfx/tools/msl_helpers.py" "$REPO/gfx/tests/t_fpcontract.metal" > t_fpcontract_inl.metal
+// run: -- gfx/tests/t_fpcontract.metal $TMPDIR/t_fpcontract_inl.metal
 // SPIRV-Cross's NoContraction helper inlined (gfx/tools/msl_helpers.py) computes the same bits as the optnone helper it replaces: a product added to a
 // third value, for 65,536 random triples and for triples whose fused result differs from the separately rounded one (checked: the fused kernel gives
 // other bits there, so a helper that fused would show). Both compiled as dmsh_build.py compiles the game's shaders (safe math, invariance kept).

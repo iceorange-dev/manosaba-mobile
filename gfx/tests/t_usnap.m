@@ -1,3 +1,5 @@
+// link: @metal
+// run: MTL_DEBUG_LAYER=1
 // Uniform snapshots at submission start (nvn_mtl.m mtl_sub_snapshot, gfx/nvn/core/usnap.c; method from MacNativeGames' usnap): a draw reads a uniform block as it was when
 // the submission started, although the CPU rewrites it during the replay (negative control: g_us.on = 0, the draw reads the rewritten bytes); an
 // inline update within the submission is seen by the draws after it and not by those before; nearby ranges are merged, each copy keeps its offset
@@ -59,7 +61,7 @@ int main(void){@autoreleasepool{setvbuf(stdout,NULL,_IONBF,0); mtl_init(); crash
         uint8_t rd[16]; pend_read(u,rd,16);
         EXPECT(on?"1. replay-time reads (pend_read) see the submit-time bytes":"1. off: replay-time reads see memory",on?0:1,(uint64_t)!memcmp(rd,GREEN,16));
         uint64_t l0=g_cb_pool_n; nvn_exec(c.p);
-        EXPECT(on?"1. the snapshot stands for the block: its memory pool is not looked up [-DDM_TEST_CB_ALWAYS_POOL]":"1. off: the block's memory pool is looked up",on?0:1,g_cb_pool_n-l0);
+        EXPECT(on?"1. the snapshot stands for the block: its memory pool is not looked up":"1. off: the block's memory pool is looked up",on?0:1,g_cb_pool_n-l0);
         EXPECT(on?"1. the draw reads the block as it was at the submit call (red)":"1. off: the draw reads the rewritten block (green)",on?C_RED:C_GREEN,px0(&a));
     }
     g_us.on=1;
@@ -129,7 +131,7 @@ int main(void){@autoreleasepool{setvbuf(stdout,NULL,_IONBF,0); mtl_init(); crash
             EXPECT("5. the unreadable range's copy is dropped (its draws read memory)",0,us_find(bad,256)!=NULL);
             EXPECT("5. the readable range's copy is kept",1,us_find(b,256)!=NULL);
             if (!par) { EXPECT("5. this thread: the copy after the fault is made too",1,us_find(b+0x20000,256)!=NULL);
-                        EXPECT("5. ... with one guard for the run and one after the fault [-DDM_TEST_US_GUARD_EACH: 4]",2,g_us.jumps-j0); }
+                        EXPECT("5. ... with one guard for the run and one after the fault",2,g_us.jumps-j0); }
             mtl_sub_commit(); mtl_finish();
         }
     }

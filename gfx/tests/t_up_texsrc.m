@@ -1,3 +1,5 @@
+// link: @metal
+// run: MTL_DEBUG_LAYER=1
 // Texture uploads from a pool not yet resident (plan item 315c; mtl/upload.inc up_texsrc): the GPU deswizzle reads the texture's storage through a
 // zero-copy buffer over just its pages, made after the dirty tracker protected them, resident for its upload batch only.
 //   pool A (textures only, never addressed otherwise): a 64x64 RGBA8 texture at a non-page-aligned offset uploaded right, pool A not resident, the
@@ -57,16 +59,16 @@ int main(void) { @autoreleasepool {
     uint64_t n0 = g_up_src_n; __weak id w1;
     @autoreleasepool { id<MTLTexture> m = use(70); w1 = g_up_src_last;
         EXPECT("pool A (textures only): its texture at a non-page-aligned offset uploaded right (texel 40,9)", 0x11223344u, texel(m, 40, 9)); }
-    EXPECT("... pool A not resident [-DDM_TEST_UP_SRC_POOL: resident]", 0, resident(pa));
-    EXPECT("... the upload read through a buffer of the texture's own pages [-DDM_TEST_UP_SRC_POOL: none]", 1, g_up_src_n - n0);
-    EXPECT("... that buffer kept while its batch has not retired [-DDM_TEST_UP_SRC_POOL: none]", 1, w1 != nil);
+    EXPECT("... pool A not resident", 0, resident(pa));
+    EXPECT("... the upload read through a buffer of the texture's own pages", 1, g_up_src_n - n0);
+    EXPECT("... that buffer kept while its batch has not retired", 1, w1 != nil);
     EXPECT("... over pages the dirty tracker had protected", 1, range_ro((uintptr_t)(pa + 0x5200) & ~(pg - 1), ((uintptr_t)(pa + 0x5200) & ~(pg - 1)) + pg));
     fill(&ta, 0x55667788u);   // written: the next use uploads it again, in a batch of its own (the first one's retired as it begins)
     @autoreleasepool { id<MTLTexture> m = use(70);
         EXPECT("written and used again: the new texels (texel 63,63)", 0x55667788u, texel(m, 63, 63)); }
     EXPECT("... the first upload's buffer gone with its batch", 1, w1 == nil);
-    EXPECT("... read through a buffer of its own pages again [-DDM_TEST_UP_SRC_POOL: none]", 2, g_up_src_n - n0);
-    EXPECT("... pool A still not resident [-DDM_TEST_UP_SRC_POOL: resident]", 0, resident(pa));
+    EXPECT("... read through a buffer of its own pages again", 2, g_up_src_n - n0);
+    EXPECT("... pool A still not resident", 0, resident(pa));
     EXPECT("a GPU fill through pool A's own buffer lands, on a page of the texture (protected)", 1, gpu_fill_ok(pa + 0x4000 + 0x1000, 0x100, 0x5a));
     EXPECT("... and on a page outside it", 1, gpu_fill_ok(pa + 0x80000, 0x100, 0xa5));
 

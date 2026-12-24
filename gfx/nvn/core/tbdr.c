@@ -77,9 +77,7 @@ void xv_forward(void) {
         xv_ent *e = &g_xv.ent[i]; int b = sdx_bucket(e->ser, 0), action = 0;
         if (b >= 0) for (uint32_t j = g_sdx.bst[b]; j < g_sdx.bst[b + 1]; j++) { sdx_ev *v = &g_sdx.ev[j];
             if (v->kind == SDX_READ || v->kind == SDX_NEED) { xv_ent copy = *e; xv_violation(&copy, "submit lookahead read/need"); action = 2; break; }
-#ifndef DM_TEST_XV_ANY_LEVEL   // negative control of t_core_tbdr only: a full clear of another level or layer makes the entry valid
             if (v->lv != e->lv || v->sl != e->sl) continue;
-#endif
             if (v->kind == SDX_CLEAR) { xv_good(e); action = 1; break; }
             if (v->kind == SDX_ATT) break;
         }

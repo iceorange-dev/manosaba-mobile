@@ -142,9 +142,7 @@ static void receipt(const NpadState *s, uint32_t id, uint32_t style, uint64_t km
     NpadState state = *s; state.sampling = 0; uint64_t t = now_ns();
     pthread_mutex_lock(&g_receipt_lock);
     unsigned k = 0;
-#ifndef DM_TEST_RECEIPT_ONE_SLOT   // negative control of t_hid_receipt only: one slot for all, as before
     while (k < 16 && seen[k].have && (seen[k].id != id || seen[k].style != style)) k++;
-#endif
     if (k == 16) k = 15;   // more pairs than slots: the last slot is shared
     if (truncated || (seen[k].have && seen[k].id == id && seen[k].style == style && km == seen[k].km && !memcmp(&state, &seen[k].state, sizeof state) && t - seen[k].ns < 1000000000ull)) {
         pthread_mutex_unlock(&g_receipt_lock); return;
@@ -165,14 +163,10 @@ static void receipt(const NpadState *s, uint32_t id, uint32_t style, uint64_t km
 // clamps the outer edge round). The sources that clamp each axis (the Mac keyboard, the script keys, a controller) gave diagonals of length 46,340
 // (SkyRecomp issue #16: Link "SUPER fast" on diagonals): scaled onto the circle, the direction kept
 static void stick_circle(int32_t *x, int32_t *y) {
-#ifndef DM_TEST_HID_NO_CIRCLE   // negative control of t_hid_script only: the axes as each source clamped them
     double r2 = (double)*x * *x + (double)*y * *y;
     if (r2 <= 32767.0 * 32767.0) return;
     double k = 32767.0 / sqrt(r2);
     *x = (int32_t)(*x * k); *y = (int32_t)(*y * k);
-#else
-    (void)x; (void)y;
-#endif
 }
 // Controller state = front end + on-screen controls + script + game controller: buttons ORed; each stick from the first of the front end, the
 // on-screen controls and the controller that pushes it, then onto the circle
@@ -189,10 +183,8 @@ static void fill(NpadState *s, uint32_t id, uint32_t style) {
       if (!(s->lx || s->ly) && (plx || ply)) { s->lx = plx; s->ly = ply; } if (!(s->rx || s->ry) && (prx || pry)) { s->rx = prx; s->ry = pry; } }
     if (km & PK_LSL) s->lx = -32767; if (km & PK_LSR) s->lx = 32767;   // script stick pseudo-keys (up is positive)
     if (km & PK_LSU) s->ly = 32767;  if (km & PK_LSD) s->ly = -32767;
-#ifndef DM_TEST_HID_NO_RSTICK   // negative control of t_hid_script only: the right stick pseudo-keys parsed but not applied
     if (km & PK_RSL) s->rx = -32767; if (km & PK_RSR) s->rx = 32767;
     if (km & PK_RSU) s->ry = 32767;  if (km & PK_RSD) s->ry = -32767;
-#endif
     stick_circle(&s->lx, &s->ly); stick_circle(&s->rx, &s->ry);
     s->buttons |= dm_stick_dirs(s->lx, s->ly, s->rx, s->ry);   // the sticks as direction buttons, bits 16-23 (dm_input.h)
     s->attributes = ATTR_CONNECTED;
@@ -294,9 +286,7 @@ HID_STUB("_ZN2nn3hid21InitializeTouchScreenEii", h_hid_stub17, "nn::hid::Initial
 HLE_FORCE_OPT("_ZN2nn3hid21ShowControllerSupportEPNS0_27ControllerSupportResultInfoERKNS0_20ControllerSupportArgE", "controller support applet: one player, the connected Npad",
               Result, h_hid_CtlSupport, uint8_t *info, const void *arg) {
     (void)arg;
-#ifndef DM_TEST_CTLSUPPORT_SILENT   // negative control of t_hid_applet only: nothing written, as the stub
     if (info) { uint32_t id = connected_id(); info[0] = 1; memcpy(info + 4, &id, 4); }
-#endif
     static int once; if (!once++) LOG("hid::ShowControllerSupport: one player, Npad %#x", connected_id());
     return RES_OK;
 }

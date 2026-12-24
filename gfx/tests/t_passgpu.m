@@ -1,3 +1,6 @@
+// link: @metal
+// run: MTL_DEBUG_LAYER=1
+// run: MTL_DEBUG_LAYER=1 -- --every
 // Per-pass GPU time (DM_NVN_PASSGPU, nvn_mtl.m pg_*; plan item 49, after upstream 44a6770's timestamps, jhaizhou-ops/d2r-mobile, MIT), on the GPU
 // through the production replay. One submission: a light pass (one triangle on 64x64), a heavy pass (a fragment loop on 512x512), the light one
 // again and a dispatch. Each gets a row, R R R C, with its index in the frame, its pass number and size; its start is at or before its end; the
@@ -72,11 +75,11 @@ int main(int argc, char **argv) { @autoreleasepool {
     if (every) {   // six submissions of one light pass each, every second one timed
         for (int i = 0; i < 6; i++) { chain ce = chain_new(); pass(&ce, &A, &pl); submit(&ce); }
         row re[16]; int ne = wait_rows(path, 3, re, 16); usleep(200000); ne = rows(path, re, 16);
-        EXPECT("DM_NVN_PASSGPU_EVERY=2: six submissions, three rows [-DDM_TEST_PG_SAMPLE_ALL: six]", ne == 3);
+        EXPECT("DM_NVN_PASSGPU_EVERY=2: six submissions, three rows", ne == 3);
         g_pgt_from = atomic_load(&g_cur_frame) + 1000;   // DM_NVN_PASSGPU_FROM past this frame
         for (int i = 0; i < 4; i++) { chain ce = chain_new(); pass(&ce, &A, &pl); submit(&ce); }
         usleep(200000); int nf = rows(path, re, 16);
-        EXPECT("... and with the first frame to time still ahead: no more rows [-DDM_TEST_PG_SAMPLE_ALL: four more]", nf == ne);
+        EXPECT("... and with the first frame to time still ahead: no more rows", nf == ne);
         unlink(path); printf("== %d checks, %d failed ==\n", count, fail); return fail != 0;
     }
     chain c = chain_new(); uint64_t pass0 = g_stat_pass;

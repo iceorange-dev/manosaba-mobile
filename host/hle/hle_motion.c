@@ -66,9 +66,7 @@ static void vib_commit(int side, vib_value v) {   // caller holds g_vmu
 static void vib_clear(void) { g_cur[0] = g_cur[1] = g_peak[0] = g_peak[1] = k_silent; g_pend_mask = 0; }   // caller holds g_vmu
 static void vib_put(uint32_t h, const vib_value *raw, int enqueue) {
     vib_value v = vib_clean(*raw); g_vsent++;
-#ifndef DM_TEST_VIB_ALL_STYLES   // negative control of t_motion only: every style's values forwarded
     if (!connected(h)) return;   // another style's device: not connected, its zeros (or anything) go nowhere
-#endif
     int side = (h >> 16 & 0xff) & 1;
     pthread_mutex_lock(&g_vmu);
     if (!g_vpermit || !g_vactive || dm_focus_now() != 1) v = k_silent;
@@ -99,9 +97,6 @@ int dm_vibration_take(float out[2][4]) {
         vib_value v = g_cur[i];
         if (g_peak[i].al > v.al) { v.al = g_peak[i].al; v.fl = g_peak[i].fl; }
         if (g_peak[i].ah > v.ah) { v.ah = g_peak[i].ah; v.fh = g_peak[i].fh; }
-#ifdef DM_TEST_VIB_NO_PEAK   // negative control of t_motion only: the value now, a pulse between two takes lost
-        v = g_cur[i];
-#endif
         g_peak[i] = k_silent;
         if (!g_vpermit || !g_vactive || !focus) v = k_silent;
         out[i][0] = v.al; out[i][1] = v.fl; out[i][2] = v.ah; out[i][3] = v.fh; any |= v.al > 0 || v.ah > 0;
@@ -209,24 +204,18 @@ void dm_motion_set(const float acc_in[3], const float gyro_in[3], uint64_t t_ns)
     int drift = g_six.drift >= 0 && g_six.drift <= 2 ? g_six.drift : 1;
     double off[3] = {g[0] - g_six.bias[0], g[1] - g_six.bias[1], g[2] - g_six.bias[2]};
     int still = n3(off) < k_rest_gyro[drift] && an > 0.95 && an < 1.05;
-#ifndef DM_TEST_SIX_NO_BIAS   // negative control of t_motion only: the zero point never learned
     if (still) {
         for (int i = 0; i < 3; i++) g_six.bsum[i] += g[i];
         if (++g_six.bn >= REST_SAMPLES) { for (int i = 0; i < 3; i++) g_six.bias[i] = g_six.bsum[i] / g_six.bn; g_six.bias_set = 1;
                                           if (g_six.bn >= 4 * REST_SAMPLES) { for (int i = 0; i < 3; i++) g_six.bsum[i] = g_six.bias[i] * REST_SAMPLES; g_six.bn = REST_SAMPLES; } }
     }
-#endif
     for (int i = 0; i < 3; i++) g[i] -= g_six.bias[i];
     if (n3(g) < 0.007) g[0] = g[1] = g[2] = 0;   // below the noise: no turn
     g_six.rest = still;
     if (g_six.relevel || !g_six.have) { six_level(an > 0.5 ? na : NULL); g_six.relevel = 0; }
     else if (s > 0) {
         double w[3] = {g[1] * 2 * M_PI, -g[0] * 2 * M_PI, -g[2] * 2 * M_PI};   // the filter's axes
-#ifndef DM_TEST_SIX_NO_GRAVITY   // negative control of t_motion only: the gyro alone
         six_step(w, g_six.fusion && an >= 0.75 && an <= 1.25 ? na : NULL, 1, s);   // no correction while the acceleration is not mostly gravity
-#else
-        six_step(w, NULL, 1, s);
-#endif
     }
     six_state *o = &g_six.s;
     o->dt_ns = dt ? dt : 5000000; o->sampling++;

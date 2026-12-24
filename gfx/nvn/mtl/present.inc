@@ -253,9 +253,7 @@ static void pl_encode(id cb, id<MTLTexture> src, const int crop[4], id<MTLTextur
     *ws = *wo = 0;
     if (!pl_fmt_ok(src.pixelFormat) || !pl_fmt_ok(out.pixelFormat) || out.framebufferOnly) { static int once; if (!once++) MLOG("DM_PRESENT_LUMA: formats %lu / %lu (or a drawable not readable): not compared", (unsigned long)src.pixelFormat, (unsigned long)out.pixelFormat); return; }
     NSUInteger x = 0, y = 0, w = src.width, h = src.height;
-#ifndef DM_TEST_PLUMA_NO_CROP   // negative control of t_pluma only: the whole guest image, not the part shown
     if (crop && (crop[2] || crop[3])) { x = (NSUInteger)crop[0]; y = (NSUInteger)crop[1]; w = (NSUInteger)crop[2]; h = (NSUInteger)crop[3]; }
-#endif
     *bs = pl_buf(slot, 0, w); *bo = pl_buf(slot, 1, out.width);
     id e = enc_b_open(cb);
 #if !DM_NVN_M3
@@ -371,9 +369,7 @@ static int present_now(const tex_t *t, double period, uint64_t frame, uint64_t t
 #if !DM_NVN_M3
     CBUF buffers[] = {cb};
 #endif
-#ifndef DM_TEST_PRESENT_NO_RESCOMMIT   // negative control of t_present_res only
     res_commit();   // the source texture may have been made just now (tex_mtl → res_add), the scaler's output too: resident before this command buffer runs (MacNativeGames PR #30: a GPU page fault in 4 of 14 boots without it)
-#endif
     pthread_mutex_lock(&g_pq_mu); g_pq_inflight++; pthread_mutex_unlock(&g_pq_mu);
 #if !DM_NVN_M3
     if (fx) fx_commit_sync();   // the scaler reads the finished game frame (fx_apply)
@@ -404,7 +400,7 @@ static int present_now(const tex_t *t, double period, uint64_t frame, uint64_t t
     uint64_t pn = ticket;   // Record the present time by the game's present sequence number (ticket number): hle's present statistics are taken by "the game's nth present"; in the display link path the actual present count != the game's present count (old frames get merged and dropped)
     [dr addPresentedHandler:^(id<MTLDrawable> d) {   // Actual presentation time (the time this frame is really put on screen, CACurrentMediaTime base)
         CFTimeInterval tt = d.presentedTime;
-        g_pres[pn % PRING] = (pres_ent){pn, tt > 0 ? tt : -1}; trace_at(TR_DISPLAY, tt, tt, pn, 0);
+        g_pres[pn % PRING] = (pres_ent){pn, tt > 0 ? tt : -1};
     }];
     // Each frame is displayed for at least one present period: when the GPU completion time jitters around a 120 Hz refresh boundary, the paired "25 ms + 8.33 ms" stutter no longer appears
 #if DM_NVN_M3

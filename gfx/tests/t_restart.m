@@ -1,3 +1,5 @@
+// link: @metal
+// run: MTL_DEBUG_LAYER=1
 // Primitive restart (hle_nvn.c SetPrimitiveRestart, nvn_mtl.m draw): NVN restarts where an index equals the restart index exactly, and an 8-bit
 // index never matches a restart index outside 0..255 (SDK); Metal restarts strips at the all-ones index only. A triangle strip 0,1,2,R,3,4,5:
 // vertices 0-5 lie in the lower left corner, vertex R (7, 255) in the upper right one, so the upper right pixel is drawn only if R is a vertex.

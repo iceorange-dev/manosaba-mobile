@@ -13,7 +13,7 @@ int main(void) {
     for (int i = 0; i < 30; i++) sched_svc(&s, 0x34); for (int i = 0; i < 10; i++) sched_svc(&s, 0x1d);
     char line[1024]; sched_report(&s, s.t0 + 1000 * ms, line, sizeof line); printf("%s\n", line);
     check("lock: 2 a second, 7 ms blocked", strstr(line, "lock 2/s blocked 7.0 ms/s") != NULL);
-    check("... wake-to-run 0.4 ms on average, 0.6 at most [-DDM_TEST_SCHED_WAKE_FROM_START: 3.0 / 5.0]", strstr(line, "wake-to-run 0.400 ms (max 0.60)") != NULL);
+    check("... wake-to-run 0.4 ms on average, 0.6 at most", strstr(line, "wake-to-run 0.400 ms (max 0.60)") != NULL);
     check("condition: 1 a second, 10 ms blocked, none woken", strstr(line, "condition 1/s blocked 10.0 ms/s, wake-to-run 0.000") != NULL);
     check("system calls a second: 0x34 30, then 0x1d 10", strstr(line, "system calls: svc 0x34 30/s, svc 0x1d 10/s") != NULL);
     char line2[256]; sched_report(&s, s.t0 + 1000 * ms, line2, sizeof line2);

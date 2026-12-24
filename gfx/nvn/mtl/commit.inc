@@ -22,7 +22,6 @@ static void wb_stage_encode(void);   // writeback.inc
 static int gpu_budget_settle(uint64_t budget, uint64_t *cur, double *waited_ms) {
     uint64_t t0 = clock_gettime_nsec_np(CLOCK_UPTIME_RAW), quiet = t0, done = mtl_done_fence();
     *cur = (uint64_t)g_dev.currentAllocatedSize;
-#ifndef DM_TEST_BUDGET_NO_WAIT   // negative control of t_poolcheck only: stop at once, as before
     for (;;) {
         @autoreleasepool { defer_drain(); up_retire(); }
         *cur = (uint64_t)g_dev.currentAllocatedSize; if (*cur <= budget) break;
@@ -32,7 +31,6 @@ static int gpu_budget_settle(uint64_t budget, uint64_t *cur, double *waited_ms) 
         if (t - t0 > 2000000000ull) break;
         usleep(500);
     }
-#endif
     *waited_ms = (double)(clock_gettime_nsec_np(CLOCK_UPTIME_RAW) - t0) / 1e6;
     return *cur <= budget;
 }
@@ -50,7 +48,6 @@ static void gpu_budget_check(void) {
          (unsigned long long)(cur >> 20), (unsigned long long)(budget >> 20), (unsigned long long)(first >> 20), ms);
 }
 uint64_t mtl_sub_commit(void) {
-    uint64_t tr = trace_now(); unsigned tr_part = ++g_tr_parts;
     gpu_budget_check();
     defer_fallback();   // Deferred merged pass: at the end of the submission there are still P draws not replayed (the normal path never gets here)
     upd_flush(); upd_sub_end();   // renamed uniform updates reach memory at the end of their submission
@@ -75,7 +72,7 @@ uint64_t mtl_sub_commit(void) {
     NSString *cctx = @(cctx_snap());
     uint32_t work = g_sub_work; sub_clk *sclk = g_sclk; g_sclk = NULL;   // the parts committed before this one (mid-submission commits), or none
     [FB_ON(o, g_cb) FB_SEL:^(FB_ARG cb) {
-        gpu_tag_done(gpu_f, cb.GPUStartTime, cb.GPUEndTime); trace_at(TR_GPU, cb.GPUStartTime, cb.GPUEndTime, fence, tr_part);
+        gpu_tag_done(gpu_f, cb.GPUStartTime, cb.GPUEndTime);
         // each report's place among the parts' GPU start / end on the guest clock (nvn_ts.h ts_place): parts committed earlier, then this one
         int parts = 1, inside = n && ts_inside(); uint32_t pw[SUBCLK_N + 2] = {0}; uint64_t ps[SUBCLK_N + 1], pe[SUBCLK_N + 1], late = 0;
         if (inside) { uint64_t hn, gn; ts_now(&hn, &gn); late = gpu_late_ns();
@@ -116,7 +113,7 @@ uint64_t mtl_sub_commit(void) {
     [g_q4 commit:buffers count:1 options:o];
     [g_q4 signalEvent:g_ev value:fence];
 #endif
-    cb_committed(); trace_end(TR_COMMIT, tr, fence, tr_part);
+    cb_committed();
     g_us.n = 0;   // the uniform copies belong to this submission
     g_alloc_fence[g_alloc_cur] = fence;
     g_cb = nil;
@@ -176,19 +173,15 @@ void mtl_sbuf_stats(uint64_t *past, uint64_t *lost) { *past = g_sbuf_past; *lost
 // lies in (Breath of the Wild binds its particle outputs so; seedds/nxnative f293a70, MIT; plan item 296: it dropped one byte); 1 outside the pools
 static uint64_t sbuf_extent(uint64_t addr, uint64_t len) {
     if (len) return len;
-#ifndef DM_TEST_SBUF_SIZE0_ONE   // negative control of t_argbind only: one byte, as before
     void *mb; uint64_t mo; if (mtl_addr(addr, 1, &mb, &mo)) return ((__bridge id<MTLBuffer>)mb).length - mo;
-#endif
     return 1;
 }
 static int sbuf_gpu_addr(uint64_t addr, uint64_t len, void **buf, uint64_t *off, uint64_t *gpu) {
     if (mtl_gpu_addr(addr, len ? len : 1, buf, off, gpu)) return 1;
-#ifndef DM_TEST_SBUF_WHOLE_RANGE   // negative control of t_sbufpast only: the whole range or the dummy, as before
     if (len > 1 && mtl_gpu_addr(addr, 1, buf, off, gpu)) {
         if (!g_sbuf_past++) MLOG("[red] storage buffer %#llx + %llu runs past the end of its pool: bound from the pool it starts in (first case)", (unsigned long long)addr, (unsigned long long)len);
         return 1;
     }
-#endif
     if (!g_sbuf_lost++) MLOG("[red] storage buffer %#llx + %llu is in no pool: the dummy buffer, its writes lost (first case)", (unsigned long long)addr, (unsigned long long)len);
     return 0;
 }

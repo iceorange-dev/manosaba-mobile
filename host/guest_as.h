@@ -17,9 +17,7 @@ static inline int as_pick(const as_gap *g, int n, uint64_t want, uint64_t least,
     for (uint64_t s = want; s >= least && s > 0; s = s > step ? s - step : 0) {
         for (int i = 0; i < n; i++) {
             uint64_t lo = g[i].lo > AS_FROM ? g[i].lo : AS_FROM, hi = g[i].hi;
-#ifndef DM_TEST_AS_NO_LIMIT   // negative control of host/tests t_guest_as only: the end not held to 2^39
             if (hi > AS_LIMIT) hi = AS_LIMIT;
-#endif
             lo = (lo + align - 1) & ~(align - 1);
             if (hi > lo && hi - lo >= s) { *at = lo; *size = s; return 1; }
         }

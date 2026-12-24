@@ -35,13 +35,8 @@ static void mq_push(uint32_t m) {
     if (g_mqn == MQ) die("oe notification queue overflow (the game is not fetching?)");
     g_mq[(g_mqh + g_mqn++) % MQ] = m;
     pthread_cond_broadcast(&g_mq_cond);
-#ifndef DM_TEST_OE_EVENT_UNLOCKED   // negative control of t_oe only: signalled after the lock, as before
     oe_msg_event_signal();   // under the queue lock with the clear (plan item 157)
     pthread_mutex_unlock(&g_mq_lock);
-#else
-    pthread_mutex_unlock(&g_mq_lock);
-    oe_msg_event_signal();
-#endif
 }
 void dm_set_opmode(int m) {   // front end: change the mode and push 30 / 31 as far as the game enabled them
     int old = dm_opmode(); if (old == m) return;
@@ -133,16 +128,11 @@ void oe_msg_event_clear_if_empty(void) {
     if (!atomic_load(&g_msg_ev_bound)) return;
     static void (*clear)(void *); if (!clear) clear = guest_sym("_ZN2nn2os16ClearSystemEventEPNS0_15SystemEventTypeE");
     pthread_mutex_lock(&g_mq_lock); int n = g_mqn;
-#ifdef DM_TEST_OE_EVENT_UNLOCKED
-    pthread_mutex_unlock(&g_mq_lock);
-#endif
 #ifdef DM_TEST_HOOKS
     if (g_oe_test_clear_gap) g_oe_test_clear_gap();
 #endif
     if (!n) clear(g_msg_ev);   // TryPop runs on a guest thread
-#ifndef DM_TEST_OE_EVENT_UNLOCKED
     pthread_mutex_unlock(&g_mq_lock);
-#endif
 }
 HLE_FORCE_OPT("_ZN2nn2oe27GetNotificationMessageEventEv", "notification event: signaled while the queue is not empty", void *, h_oe_GetMsgEv, void) {
     pthread_once(&g_oe_once, oe_script_start);

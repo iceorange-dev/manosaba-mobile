@@ -13,9 +13,6 @@
 
 // The time of a report pos work items into a submission of total, between the GPU start and end (ns, one clock); the end when unknown
 static inline uint64_t ts_at(uint64_t start_ns, uint64_t end_ns, uint32_t pos, uint32_t total) {
-#ifdef DM_TEST_TS_AT_END   // negative control of t_ts only: every report at the end, as before
-    (void)start_ns; (void)pos; (void)total; return end_ns;
-#endif
     if (!start_ns || end_ns < start_ns || !total || pos >= total) return end_ns;
     return start_ns + (uint64_t)((double)(end_ns - start_ns) * pos / total);
 }

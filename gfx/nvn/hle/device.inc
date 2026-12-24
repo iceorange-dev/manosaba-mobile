@@ -8,12 +8,11 @@ NVN(nvnDeviceInitialize, NVNboolean, NVNdevice *d, const NVNdeviceBuilder *b) {
     if (!dm_game.nvn_c2.ntex) die("game profile %s has no nvn_c2 (c[2] handle table layout of its shaders)", dm_game.id);
     void mtl_set_c2_layout(int tex, int ntex, int samp, int nsamp); mtl_set_c2_layout(dm_game.nvn_c2.tex, dm_game.nvn_c2.ntex, dm_game.nvn_c2.samp, dm_game.nvn_c2.nsamp);
     void mtl_set_depth_mode(int m); mtl_set_depth_mode(dm_game.nvn_depth_mode);
-    OLOG("DeviceInitialize %p flags=%#x", (void *)d, o->flags);
     return 1;
 }
 NVN(nvnDeviceFinalize, void, NVNdevice *d) { ((dev_t_ *)d)->magic = 0; }
 NVN(nvnDeviceGetProcAddress, PFNNVNGENERICFUNCPTRPROC, const NVNdevice *d, const char *name) {
-    (void)d; return (PFNNVNGENERICFUNCPTRPROC)nvn_lookup(name);
+    (void)d; return (PFNNVNGENERICFUNCPTRPROC)h_nvnBootstrapLoader(name);
 }
 
 // Device properties: values measured on Tegra X1 (nnheaders nvn_DeviceConstantsNX.h, obtained by calling nvnDeviceGetInteger item by item on SMO)
@@ -38,18 +37,10 @@ NVN(nvnDeviceGetInteger, void, const NVNdevice *d, NVNdeviceInfo what, int *out)
     // 0x5F separate sampler binding count and 0x60/0x61 are not in the table measured on SMO: 0x5F is given 4096 per the sampler pool limit, unverified; 0x60/0x61 report a failure and return 0
     if (w >= sizeof g_devinfo / sizeof *g_devinfo) { LOG("[red] nvnDeviceGetInteger unknown item %#x, returning 0", w); *out = 0; return; }
     *out = g_devinfo[w];
-    // API version (game.json device_api, default 55.15; DM_NVN_API=major.minor overrides): manosaba reads it without comparing (main 0x173cbd8, 53.311
+    // API version (game.json device_api): manosaba reads it without comparing (main 0x173cbd8, 53.311
     // kept from before, unverified); TotK requires major == 55 and minor >= 15 (main 0xbe0438) and otherwise creates no device, which crashes right
     // after (main 0xb9e658). Same field and default as nxnative's device_api (seedds, MIT)
-    if (w <= 1) {
-        static int api[2] = {-1, -1};
-        if (api[0] < 0) {
-            const char *e = getenv("DM_NVN_API");
-            if (!e || sscanf(e, "%d.%d", &api[0], &api[1]) != 2) { api[0] = dm_game.nvn_api_major; api[1] = dm_game.nvn_api_minor; }
-        }
-        *out = api[w];
-    }
-    OLOG("DeviceGetInteger %#x -> %d", w, *out);
+    if (w <= 1) *out = w ? dm_game.nvn_api_minor : dm_game.nvn_api_major;
 }
 NVN(nvnDeviceGetImageHandle, NVNimageHandle, const NVNdevice *d, int id) { (void)d; return (NVNimageHandle)id; }
 NVN(nvnDeviceRegisterFastClearColor, NVNboolean, NVNdevice *d, const float *c, NVNformat f) { (void)d; (void)c; (void)f; return 1; }   // a fast-clear hint for the console's compression: accepted, nothing to do (nxnative)

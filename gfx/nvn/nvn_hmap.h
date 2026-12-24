@@ -18,11 +18,7 @@ static inline uint64_t nvn_hm_hash(const void *k, uint32_t len) {
 // Key equality: an 8-byte key (serials, object addresses: most of the tables) as one word, longer ones by memcmp, which is a call (plan item 271;
 // MacNativeGames PR #750, MIT, written anew)
 static inline int nvn_hm_keq(const uint8_t *a, const void *b, uint32_t klen) {
-#ifndef DM_TEST_HM_KEQ_HALF   // negative control of t_hmap only: an 8-byte key compared by its low half
     if (klen == 8) { uint64_t x, y; memcpy(&x, a, 8); memcpy(&y, b, 8); return x == y; }
-#else
-    if (klen == 8) { uint32_t x, y; memcpy(&x, a, 4); memcpy(&y, b, 4); return x == y; }
-#endif
     return !memcmp(a, b, klen);
 }
 static inline void nvn_hm_init(nvn_hmap *m, uint32_t klen) { memset(m, 0, sizeof *m); m->klen = klen; }

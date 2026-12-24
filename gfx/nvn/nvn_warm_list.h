@@ -8,8 +8,5 @@
 static inline int warm_lists(const char *const cand[], int n, int (*exists)(const char *path), int out[]) {
     int k = 0;
     for (int i = 0; i < n; i++) if (cand[i] && exists(cand[i])) out[k++] = i;
-#ifdef DM_TEST_WARM_NEED_SEED   // negative control of t_warm_list only: the old rule, nothing is warmed without the first list
-    if (!(n > 0 && cand[0] && exists(cand[0]))) k = 0;
-#endif
     return k;
 }

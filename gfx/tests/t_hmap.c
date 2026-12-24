@@ -29,7 +29,7 @@ static int high_half(void) {
     nvn_hmap m; nvn_hm_init(&m, 8); enum { N = 2000 };   // enough that their probes meet
     for (uint64_t i = 0; i < N; i++) { uint64_t k = i << 32 | 0x1234; nvn_hm_put(&m, &k, (void *)(uintptr_t)(i + 1)); }
     int ok = m.n == N; for (uint64_t i = 0; i < N && ok; i++) { uint64_t k = i << 32 | 0x1234; ok = nvn_hm_get(&m, &k) == (void *)(uintptr_t)(i + 1); }
-    printf("2000 8-byte keys equal in their low half, apart in the high: 2000 entries, each found → %s [-DDM_TEST_HM_KEQ_HALF]\n", ok ? "✓" : "✗");
+    printf("2000 8-byte keys equal in their low half, apart in the high: 2000 entries, each found → %s\n", ok ? "✓" : "✗");
     free(m.keys); free(m.vals); return !ok;
 }
 int main(void) {

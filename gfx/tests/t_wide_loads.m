@@ -1,3 +1,5 @@
+// before: python3 -I "$REPO/gfx/tools/msl_helpers.py" "$REPO/gfx/tests/t_wide_loads.metal" --wide > t_wide_loads_w.metal
+// run: -- gfx/tests/t_wide_loads.metal $TMPDIR/t_wide_loads_w.metal
 // The translator's split storage words read whole (gfx/tools/msl_helpers.py wide_loads, plan item 311b; seedds/nxnative 1b9fbea, MIT): the
 // rewritten kernels of t_wide_loads.metal give the original's results bit for bit, compiled as dmsh_build.py compiles the game's shaders (safe
 // math, invariance kept). k_words' words become one 4-, one 3- and one 2-word read; k_alias (a store through another binding of the same memory

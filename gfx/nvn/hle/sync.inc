@@ -3,7 +3,7 @@
 // nvnProgramSetShadersExt (NVN 55; TotK main 0x72ff70): each stage is 0x18 bytes = NVNshaderData {data, control} + one 8-byte extension field. The host
 // identifies stages by the control section and does not use the extension: converted to plain NVNshaderData for SetShaders. From nxnative (seedds, MIT)
 typedef struct { NVNbufferAddress data; const void *control; uint64_t ext; } shader_data_ext;
-NVN_NOPROTO(nvnProgramSetShadersExt, NVNboolean, NVNprogram *p, int n, const shader_data_ext *sd) {
+NVN(nvnProgramSetShadersExt, NVNboolean, NVNprogram *p, int n, const shader_data_ext *sd) {
     if (n < 0 || n > 6) { LOG("[red] ProgramSetShadersExt: %d stages", n); return 0; }
     NVNshaderData plain[6];
     for (int i = 0; i < n; i++) {
@@ -17,26 +17,15 @@ NVN(nvnSyncFinalize, void, NVNsync *s) { ((sync_t *)s)->magic = 0; }
 // Fence = "all commands previously submitted to the queue have completed": record the fence value of the most recent submit
 NVN(nvnQueueFenceSync, void, NVNqueue *q, NVNsync *s, NVNsyncCondition c, int f) {
     (void)q; (void)c; (void)f;
-    uint64_t fe = mtl_last_fence(); sync_fence_store((sync_t *)s, fe); trace_end(TR_FENCE, trace_now(), fe, 0);
+    uint64_t fe = mtl_last_fence(); sync_fence_store((sync_t *)s, fe);
 }
 // A sync object that was never fenced: FAILED, as the SDK's NVNsyncWaitResult says (plan item 116; it was TIMEOUT_EXPIRED; dr3-mobile follows the
 // SDK too). Counted and logged: neither game does it (the prologue, the cliff save, manosaba: 0). A fenced one is released only after the GPU has
 // actually completed up to that fence value
 static NVNsyncWaitResult sync_wait(const NVNsync *s, uint64_t timeout);
-// CPU waits on syncs (plan item 177, measured before LASRecomp's dc1d28f: a game that waits for its newest submission right after presenting it
-// never overlaps a frame's CPU work with the last one's GPU work): how many, how many on the newest submission still running, how long. The
-// timing summary prints them a frame
-static _Atomic uint64_t g_sw_n, g_sw_newest, g_sw_ns;
-void nvn_syncwait_stats(uint64_t out[3]) { out[0] = atomic_load(&g_sw_n); out[1] = atomic_load(&g_sw_newest); out[2] = atomic_load(&g_sw_ns); }
 NVN(nvnSyncWait, NVNsyncWaitResult, const NVNsync *s, uint64_t timeout) {
-    uint64_t f0 = 0, t0 = now_ns(), tr = trace_now(); int newest = s && sync_fence_load((const sync_t *)s, &f0) && f0 && f0 == mtl_last_fence() && mtl_done_fence() < f0;
-#ifdef DM_TEST_SYNCWAIT_DONE_TOO   // negative control of t_nvn only: a wait on the newest fence counted even when it is done
-    newest = s && f0 && f0 == mtl_last_fence();
-#endif
     NVNsyncWaitResult r = sync_wait(s, timeout);
     if (r == NVN_SYNC_WAIT_RESULT_ALREADY_SIGNALED || r == NVN_SYNC_WAIT_RESULT_CONDITION_SATISFIED) mtl_wb_fence_done();   // what the GPU wrote is in memory now
-    trace_end(TR_WAIT, tr, f0, (uint64_t)r);
-    atomic_fetch_add(&g_sw_n, 1); if (newest) atomic_fetch_add(&g_sw_newest, 1); atomic_fetch_add(&g_sw_ns, now_ns() - t0);
     return r;
 }
 static NVNsyncWaitResult sync_wait(const NVNsync *s, uint64_t timeout) {
@@ -44,11 +33,7 @@ static NVNsyncWaitResult sync_wait(const NVNsync *s, uint64_t timeout) {
     if (!sync_fence_load((const sync_t *)s, &fence)) {
         static _Atomic uint64_t n; uint64_t k = atomic_fetch_add(&n, 1) + 1;
         if (k <= 3 || !(k & (k - 1))) LOG("[nvn] SyncWait on a sync never fenced (#%llu, timeout %llu ns, sync %p): FAILED", (unsigned long long)k, (unsigned long long)timeout, (const void *)s);
-#ifndef DM_TEST_SYNC_UNFENCED_TIMEOUT   // negative control of t_nvn only: TIMEOUT_EXPIRED, as before
         return NVN_SYNC_WAIT_RESULT_FAILED;
-#else
-        return NVN_SYNC_WAIT_RESULT_TIMEOUT_EXPIRED;
-#endif
     }
     if (mtl_wait(fence, 0)) return NVN_SYNC_WAIT_RESULT_ALREADY_SIGNALED;
     return mtl_wait(fence, timeout) ? NVN_SYNC_WAIT_RESULT_CONDITION_SATISFIED : NVN_SYNC_WAIT_RESULT_TIMEOUT_EXPIRED;

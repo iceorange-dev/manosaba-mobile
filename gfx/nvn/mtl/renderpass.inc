@@ -42,18 +42,12 @@ static MTLPixelFormat blk_view_fmt(id<MTLTexture> base, const view_t *v, int has
 // process in Metal's view validation (found with DM_TEST_NO_BC=1). Such a view is not made: the attachment or clear is left out, reported once
 // (the blocks would need decoding into the texture: 62c3)
 static int tex_stored_unpacked(const tex_t *t) {
-#ifdef DM_TEST_UNPACKED_VIEW   // negative control of t_mtlguard only: views made as before (Metal aborts)
-    (void)t; return 0;
-#endif
     uint32_t upf; int ubpp, r_, s_; return t && (bc_unpack(t->d.format, &upf, &ubpp) || bc1_astc(t->d.format, &r_, &s_));
 }
 // A BC texture kept unpacked, drawn through a one-texel-per-block view (plan item 62c3): its blocks go into an auxiliary texture as with BC, which
 // stays the texture's compressed content, and after the pass they are decoded into it (blk_decode): BC1-5 by bcd into the decompressed texture,
 // BC1 kept as ASTC by b1a into ASTC blocks. BC6H / BC7 (decoded on the CPU) are left out as before
 static int blk_dec_kind(const tex_t *t, uint32_t *fmt) {   // 1: bcd (fmt its format), 2: b1a (fmt: the RGBA variant), 0: none
-#ifdef DM_TEST_BLKUNP_OFF   // negative control of t_blkunp only: left out, as before
-    (void)t; (void)fmt; return 0;
-#endif
     int rgba, srgb; uint32_t upf; int ubpp;
     if (bc1_astc(t->d.format, &rgba, &srgb)) { *fmt = (uint32_t)rgba; return b1a_pso() ? 2 : 0; }
     if (bc_unpack(t->d.format, &upf, &ubpp) && bcd_fmt(t->d.format)) { *fmt = (uint32_t)bcd_fmt(t->d.format); return bcd_pso() ? 1 : 0; }
@@ -67,7 +61,6 @@ static MTLPixelFormat blk_view_fmt_unp(const tex_t *t, const view_t *v, int has_
     return (MTLPixelFormat)vpf;
 }
 static MTLPixelFormat rt_color_fmt(const tex_t *t, id<MTLTexture> base, const view_t *v, int has_v, int warn) {
-#ifndef DM_TEST_COLOR_ANY_FORMAT   // negative control of t_mtlguard only: a depth / stencil texture attached as a colour target, as before (Metal aborts)
     // A depth / stencil texture bound as a colour target (manosaba at a trial's start: a Depth32Float_Stencil8 target in the colour slot and an
     // RGBA8 one in the depth slot, 2026-10-27; Metal's pipeline validation aborted the process): not attached, its draws land nowhere, as 64m
     // leaves out a depth target that is not depth-renderable. The parallel precompile takes its formats from here as well
@@ -76,7 +69,6 @@ static MTLPixelFormat rt_color_fmt(const tex_t *t, id<MTLTexture> base, const vi
                            (unsigned long)base.pixelFormat, (unsigned long)base.width, (unsigned long)base.height, (unsigned long long)t->serial);
         return MTLPixelFormatInvalid;
     }
-#endif
     if (base && tex_stored_unpacked(t) && has_v && v->set_format) {   // before the compressed check: BC1 is kept as ASTC (62c3)
         MTLPixelFormat bf = blk_view_fmt_unp(t, v, has_v); if (bf != MTLPixelFormatInvalid) return bf; }
     if (base && mtl_fmt_block(base.pixelFormat)) {
@@ -255,7 +247,6 @@ static RENC rp_begin_ex(int clear_only) {
     } else if (R.rt.depth && clear_only != 2 && !(clear_only == 1 && !R.clear_d && !R.clear_s)) {
         if (__builtin_expect(dsml_on(), 0)) dsml_attach(R.rt.depth, 1, clear_only != 4);
         attach(pd.depthAttachment, R.rt.depth, &R.rt.dview, R.rt.has_dview, 0);
-#ifndef DM_TEST_DEPTH_ANY_FORMAT   // negative control of t_mtlguard only: any format attached as depth, as before (Metal aborts)
         // A depth target whose format is not depth-renderable (super-mario-odyssey-ios 693bc6b, MIT: an R11G11B10F texture bound as the depth
         // target, and Metal's validation aborts the process; plan item 64m): the pass draws its colours without depth, reported once
         if (pd.depthAttachment.texture && !pf_is_depth_stencil(pd.depthAttachment.texture.pixelFormat)) {
@@ -263,7 +254,6 @@ static RENC rp_begin_ex(int clear_only) {
                      (unsigned long)pd.depthAttachment.texture.pixelFormat, R.rt.depth->d.width, R.rt.depth->d.height, (unsigned long long)R.rt.depth->serial);
             pd.depthAttachment.texture = nil;
         }
-#endif
         if (pd.depthAttachment.texture) {
             any = 1;
             if (__builtin_expect(rtc_on(), 0)) { MTLPixelFormat f_ = pd.depthAttachment.texture.pixelFormat; int st_ = clear_only != 4 && (f_ == MTLPixelFormatDepth32Float_Stencil8 || f_ == MTLPixelFormatStencil8);
@@ -427,9 +417,7 @@ static void clear_quad_draw(RENC en, id<MTLRenderPipelineState> ps, id<MTLDepthS
     enc_r_pso(en, ps); g_enc_pso = nil; enc_r_dss(en, ds); g_enc_dss = nil;
     if (g_enc_vis) { enc_r_visibility(en, MTLVisibilityResultModeDisabled, 0); g_enc_vis = 0; }
     enc_r_stencil_ref(en, ref, ref); enc_r_viewport(en, (MTLViewport){0, 0, (double)g_pass.tw, (double)g_pass.th, 0, 1}); enc_r_scissor(en, sc);
-#ifndef DM_TEST_EXTENT_BROKEN   // (and clear quads not counted)
     if (g_cnt_on > 0) cnt_extent(sc, 0, 0, g_pass.tw, g_pass.th);
-#endif
     enc_r_cull(en, MTLCullModeNone); enc_r_fill(en, MTLTriangleFillModeFill); enc_r_depth_bias(en, 0, 0, 0); enc_r_depth_clip(en, YES); enc_r_depth_bounds(en, 0, 1);
     enc_r_draw_instanced(en, MTLPrimitiveTypeTriangle, 0, 3, 1, 0);
 }
@@ -437,12 +425,8 @@ static void clear_quad_draw(RENC en, id<MTLRenderPipelineState> ps, id<MTLDepthS
 // DontCare (udc_dead), and the clear was lost. Tears of the Kingdom with the TBDR rewrites on: the prologue's glow over half the picture and the
 // trail behind Zelda's torch (iPhone and Mac, product60). t_clearquad; -DDM_TEST_CLEARQUAD_UNNOTED as before
 static void sd_note_quad(int color_idx, int depth, int stencil) {
-#ifndef DM_TEST_CLEARQUAD_UNNOTED
     for (int i = 0; i < g_nsd; i++) { sd_att *t = &g_sd[i];
         if ((t->depth == 0 && color_idx >= 0 && t->idx == color_idx) || (t->depth == 1 && depth) || (t->depth == 2 && stencil)) { t->wrote = 1; t->wwhy = 6; t->pw = 1; } }
-#else
-    (void)color_idx; (void)depth; (void)stencil;
-#endif
 }
 static void clear_quad(const p_clear_color *c) {
     if (!(c->mask & 0xf) || c->index < 0 || c->index >= 8) return;

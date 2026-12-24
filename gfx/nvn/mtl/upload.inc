@@ -28,11 +28,7 @@ static const char k_bcd_msl[] =
 // the bytes widened to uint before they are shifted (aerolithink 4e98460: uchar promotes to int, and b[7] << 24 reaches the sign bit; checked by
 // gfx/tests/t_bcd.m against the CPU decoder; -DDM_TEST_BCD_HIGH_BYTE_LOST drops the index word's top byte there)
 "  uint c0 = uint(b[0]) | uint(b[1]) << 8, c1 = uint(b[2]) | uint(b[3]) << 8;\n"
-#ifndef DM_TEST_BCD_HIGH_BYTE_LOST
 "  uint ix = uint(b[4]) | uint(b[5]) << 8 | uint(b[6]) << 16 | uint(b[7]) << 24;\n"
-#else
-"  uint ix = uint(b[4]) | uint(b[5]) << 8 | uint(b[6]) << 16;\n"
-#endif
 "  float3 e0 = c565(c0), e1 = c565(c1); float4 p[4];\n"
 "  p[0] = float4(e0, 1); p[1] = float4(e1, 1);\n"
 "  if (four || c0 > c1) { p[2] = float4((2 * e0 + e1) / 3, 1); p[3] = float4((e0 + 2 * e1) / 3, 1); } else { p[2] = float4((e0 + e1) / 2, 1); p[3] = float4(0); }\n"
@@ -273,13 +269,8 @@ static void up_flush(void) {
 #endif
     cb_committed();
     g_up_cb = nil;
-#ifndef DM_TEST_UP_RETIRE_AT_FENCE   // negative control of t_upbound only: the staging released after the next render fence, as before
     { NSMutableArray *st = [NSMutableArray arrayWithArray:g_up_keep]; if (g_up_block && !g_up_block_pooled) [st addObject:g_up_block];
       if (st.count) { if (!g_up_retire) g_up_retire = [NSMutableArray array]; [g_up_retire addObject:@[@(bno), st]]; } }
-#else
-    if (g_up_block && !g_up_block_pooled) defer_obj_release(g_up_block);
-    for (id obj in g_up_keep) defer_obj_release(obj);
-#endif
     g_up_block = nil; g_up_block_pooled = 0; g_up_block_off = g_up_block_size = 0; g_up_batch_mask = 0; g_up_batch_bytes = 0;
     [g_up_keep removeAllObjects];
     up_diag();
@@ -309,12 +300,8 @@ static void up_begin(void) {
     if (!g_up_keep) g_up_keep = [NSMutableArray array];
 }
 static void up_bound(size_t n) {   // before an upload that cuts n bytes of staging: the open batch committed first if it would pass the bound
-#ifndef DM_TEST_UP_UNBOUNDED   // negative control of t_upbound only: one batch for the whole submission, as before
     size_t lim = up_batch_limit();
     if (lim && g_up_cb && g_up_batch_bytes && g_up_batch_bytes + n > lim) { g_up_splits++; up_flush(); }
-#else
-    (void)n;
-#endif
 }
 
 // Diagnostic readout (low frequency; printed only when the block switch count changed and ≥ 1 second since the last line, at most 200 lines per game): how many times an upload batch ran out of staging block and switched blocks midway; GPU allocated, residency set object count, deferred-release queue length.
@@ -461,9 +448,6 @@ uint64_t mtl_upload_bytes(void) { return g_bp.up_bytes; }   // Cumulative textur
 static uint64_t g_up_src_n, g_up_src_bytes;
 static __weak id g_up_src_last;   // the last such buffer (t_up_texsrc: gone once its batch has retired)
 static int up_texbuf_on(void) {
-#ifdef DM_TEST_UP_SRC_POOL   // negative control of t_up_texsrc only: the pool's own buffer, as before
-    return 0;
-#endif
     static int v = -1; if (v < 0) { const char *e = getenv("DM_NVN_UP_TEXBUF"); v = !e || atoi(e) != 0; if (!v) MLOG("DM_NVN_UP_TEXBUF=0: texture uploads read their pool through its own buffer (the whole pool resident)"); }
     return v;
 }
@@ -563,11 +547,7 @@ static id<MTLTexture> pkg_upload_(const tex_t *t, uint64_t *stamp, id<MTLTexture
     id<MTLBuffer> stg = [g_dev newBufferWithLength:total ? total : 16 options:MTLResourceStorageModeShared];
     res_add(stg); [g_up_keep addObject:stg]; g_up_batch_bytes += total ? total : 16;
     cpu_fill_t c = {t, stg.contents, (unsigned)d.mipmapLevelCount, layers, bw, bh, bpb, a1, a1rgba, unp, ubpp, NULL, calloc((size_t)d.mipmapLevelCount * layers + 1, sizeof(cpu_blit)), 0};
-#ifndef DM_TEST_UPLOAD_UNGUARDED   // negative control of t_texgone only: read as before (the test's child dies)
     int ok = guard_run(t->mem, t->size, cpu_fill, &c);
-#else
-    cpu_fill(&c); int ok = 1;
-#endif
     if (!ok) {   // the storage taken back mid-read: nothing made from it, the texture left as it was (a re-upload keeps the old one)
         free(c.cb); free(c.bl); if (mt != reuse) res_remove(mt);
         RED_ONCE(117, "texture storage %p + %#x unreadable after its submission (the game took the memory back): the texture kept as it was", (void *)t->mem, t->size);

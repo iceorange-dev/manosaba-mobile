@@ -27,7 +27,6 @@ static void chunk_cfg(void) {
                                               tbdr_on() ? ", with the TBDR rewrites that do not merge or defer passes" : "");
 }
 static void mtl_sub_split(void) {
-    uint64_t tr = trace_now(); unsigned tr_part = ++g_tr_parts;
     up_flush(); res_commit(); rs_sync();
     uint64_t gpu_f = atomic_load(&g_cur_frame), fence_next = g_fence + 1; gpu_tag_begin(gpu_f);
     atomic_fetch_add(&g_inflight, 1);
@@ -38,19 +37,19 @@ static void mtl_sub_split(void) {
 #define PART_CLOCK(st_, en_) do { if (sc) { uint64_t hn, gn; ts_now(&hn, &gn); atomic_store(&sc->s[part], ts_guest_ns(st_, hn, gn)); atomic_store(&sc->e[part], ts_guest_ns(en_, hn, gn)); sclk_put(sc); } } while (0)
 #if DM_NVN_M3
     [g_cb addCompletedHandler:^(id<MTLCommandBuffer> cb) {
-        gpu_tag_done(gpu_f, cb.GPUStartTime, cb.GPUEndTime); PART_CLOCK(cb.GPUStartTime, cb.GPUEndTime); trace_at(TR_GPU, cb.GPUStartTime, cb.GPUEndTime, fence_next, tr_part);
+        gpu_tag_done(gpu_f, cb.GPUStartTime, cb.GPUEndTime); PART_CLOCK(cb.GPUStartTime, cb.GPUEndTime);
         if (cb.error) { atomic_store(&g_last_commit_error, 1); static int n; if (n++ < 8) MLOG("[red] command buffer error in a part of submission %llu: %s", (unsigned long long)fence_next, cb.error.description.UTF8String); }
         if (atomic_fetch_sub(&g_inflight, 1) == 1 && g_ka_idle) dispatch_semaphore_signal(g_ka_idle); }];
-    [g_cb commit]; cb_committed(); trace_end(TR_COMMIT, tr, fence_next, tr_part);
+    [g_cb commit]; cb_committed();
     g_cb = [g_q commandBuffer];
 #else
     MTL4CommitOptions *o = [MTL4CommitOptions new];
     [o addFeedbackHandler:^(id<MTL4CommitFeedback> f) {
-        gpu_tag_done(gpu_f, f.GPUStartTime, f.GPUEndTime); PART_CLOCK(f.GPUStartTime, f.GPUEndTime); trace_at(TR_GPU, f.GPUStartTime, f.GPUEndTime, fence_next, tr_part);
+        gpu_tag_done(gpu_f, f.GPUStartTime, f.GPUEndTime); PART_CLOCK(f.GPUStartTime, f.GPUEndTime);
         if (f.error) { atomic_store(&g_last_commit_error, 1); static int n; if (n++ < 8) MLOG("[red] command buffer error in a part of submission %llu: %s", (unsigned long long)fence_next, f.error.description.UTF8String); }
         if (atomic_fetch_sub(&g_inflight, 1) == 1 && g_ka_idle) dispatch_semaphore_signal(g_ka_idle); }];
     [g_cb endCommandBuffer];
-    CBUF buffers[] = {g_cb}; [g_q4 commit:buffers count:1 options:o]; cb_committed(); trace_end(TR_COMMIT, tr, fence_next, tr_part);
+    CBUF buffers[] = {g_cb}; [g_q4 commit:buffers count:1 options:o]; cb_committed();
     g_cb = [g_dev newCommandBuffer]; [g_cb beginCommandBufferWithAllocator:g_alloc4[g_alloc_cur]];
 #endif
 #undef PART_CLOCK
@@ -58,15 +57,9 @@ static void mtl_sub_split(void) {
 }
 static void chunk_maybe_split(void) {   // where a new encoder is about to open and none is open
     chunk_cfg();
-#ifndef DM_TEST_CHUNK_ANY_TBDR   // negative control of t_chunk only: no commits while any TBDR rewrite is on, as before
     if (!g_chunk_size || !g_cb || g_enc || tbdr_merging()) return;
-#else
-    if (!g_chunk_size || !g_cb || g_enc || tbdr_on()) return;
-#endif
     if (g_stat_draw - g_chunk_mark < (uint64_t)(g_sub_chunks ? g_chunk_size : g_chunk_first)) return;
-#ifndef DM_TEST_CHUNK_BUSY_IGNORED   // negative control of t_chunk --busy only: committed with the GPU busy, as before
     if (g_chunk_busy && atomic_load_explicit(&g_inflight, memory_order_relaxed) > 0) { g_chunk_held++; return; }   // the count goes on: the next boundary looks again
-#endif
     if (g_blit) { enc_b_end(g_blit); g_blit = nil; }
     mtl_sub_split();
 }

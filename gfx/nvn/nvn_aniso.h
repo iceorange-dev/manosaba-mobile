@@ -6,10 +6,6 @@
 
 static inline unsigned nvn_aniso(int want, int minf, int cmp, int reduction, int force) {
     unsigned a = want < 1 ? 1 : want > 16 ? 16 : (unsigned)want;
-#ifndef DM_TEST_ANISO_ALL   // negative control of t_aniso only: every sampler raised
     if (force > 1 && a < (unsigned)force && (minf == 3 || minf == 5) && !cmp && !reduction) a = force > 16 ? 16 : (unsigned)force;
-#else
-    (void)minf; (void)cmp; (void)reduction; if (force > 1 && a < (unsigned)force) a = force > 16 ? 16 : (unsigned)force;
-#endif
     return a;
 }

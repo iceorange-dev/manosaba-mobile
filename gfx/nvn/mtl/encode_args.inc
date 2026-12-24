@@ -38,11 +38,7 @@ static id<MTLTexture> fbx_sub(id<MTLTexture> t, uint64_t *rid) {
 }
 // 0 when a texture's lookup ended the render pass en belongs to (a texture upgraded for a format view, tex_upgrade_pfv: blit() ends it): nothing
 // more is encoded on it, the draw begins again in a new pass (draw.inc, plan item 296; on Metal 3 the next useResource on it crashed in the driver)
-#ifndef DM_TEST_DRAW_ON_ENDED   // negative control of t_argbind only: encoded on as before
 #define ARGS_PASS_GONE() do { if (nvn_stage != 5 && (__bridge void *)g_enc != (__bridge void *)en) { pthread_mutex_unlock(&g_rmu); return 0; } } while (0)   // (USE runs under g_rmu)
-#else
-#define ARGS_PASS_GONE() do { } while (0)
-#endif
 static int encode_args(id<MTLCommandEncoder> en, NvShader *sh, int nvn_stage, int metal_vertex) {
     if (!sh->arg_len && !sh->ae) return 1;   // no argument buffer (ae: tests that build a shader by hand, its length from Metal below)
     uint64_t slots[NVN_REFL_MAXB] = {0};
@@ -78,11 +74,7 @@ static int encode_args(id<MTLCommandEncoder> en, NvShader *sh, int nvn_stage, in
             const us_ent *sc = rg_ ? NULL : us_find(u->addr, u->size);   // contents as of the submit call
             // Its place in a memory pool is looked up only when neither stands for it (plan item 271: the lookup, for every uniform binding of every
             // stage encoded, was 3.6 % of the replay's thread on Great Sky Island, and nearly every binding there has a copy or a snapshot)
-#ifndef DM_TEST_CB_ALWAYS_POOL   // negative control of t_usnap only: looked up for every binding, as before
             int in_pool = !rg_ && !sc;
-#else
-            int in_pool = 1;
-#endif
             if (in_pool || bl) { g_cb_pool_n += (uint64_t)in_pool; if (!mtl_gpu_addr(u->addr, 1, &mb, &mo, &gpu)) { RED_ONCE(16, "stage %d cb%d has no uniform buffer bound", nvn_stage, reg); continue; } }
             use_rec("buf", u->addr, u->size, 0, NULL);
             if (bl) {
@@ -133,10 +125,8 @@ static int encode_args(id<MTLCommandEncoder> en, NvShader *sh, int nvn_stage, in
             if (t && t.textureType != (MTLTextureType)b->decl_tt) { ttm_note(sh->key, nvn_stage, reg, (MTLTextureType)b->decl_tt, t, tid);
                 // A 3D slot holding another type (Batman: Arkham Knight samples a volume where 2D render targets were left bound): Metal makes no 3D view
                 // of it, so the zero 3D texture (seedds/nxnative 2bccdcc, MIT; plan item 296); what the Switch reads there is not known
-#ifndef DM_TEST_3D_SLOT_AS_IS   // negative control of t_argbind only: bound as it is, as before
                 if (b->decl_tt == MTLTextureType3D) { RED_ONCE(101, "texture ID %d (type %lu) in a 3D slot: the zero 3D texture bound (first case)", tid, (unsigned long)t.textureType); t = nil; }
                 else
-#endif
                 { uint64_t r2 = 0; id<MTLTexture> fv = tex_fit(tid, t, (MTLTextureType)b->decl_tt, &r2); if (fv) { t = fv; trid = r2; } } }
             if (t && g_fbx_nact) { uint64_t r2 = 0; id<MTLTexture> c = fbx_sub(t, &r2); if (c) { t = c; trid = r2; } }   // the draw samples its own attachment: the copy
             if (!t) { t = dummy_tex(b->dtt, b->dpf); trid = g_dummy_tex_rid[b->dtt & 7][b->dpf & 3]; }

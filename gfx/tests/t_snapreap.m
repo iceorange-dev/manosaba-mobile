@@ -1,3 +1,4 @@
+// link: @metal
 // Released texture copies (nvn_mtl.m tex_snap_retire / tex_snap_reap): each is freed at its due submission, and a reap walks only the copies due.
 // Before, a reap walked every released copy each submission (fin_drain 0.7 ms with 18,000 copies waiting in Tears of the Kingdom). The dues only
 // grow (submission index + SNAP_KEEP), so the list is kept in due order and a reap stops at the first copy not due.

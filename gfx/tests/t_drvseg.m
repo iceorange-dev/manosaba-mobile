@@ -1,3 +1,5 @@
+// link: @metal
+// run: MTL_DEBUG_LAYER=1
 // NVN driver segment c0 for compute and vertex shaders (nvn_refl.m: a declared driver-segment binding counts as read; nvn_mtl.m drv_fill: the
 // compute dispatch size at 0x200, the compute uniform buffer table at 0x210, the storage buffer tables, the largest point size at 0x610).
 // End to end: a compute kernel reflected from json as dmsh_build.py writes it (drvcb binding, drv_reads empty, as the fragment-only scan left

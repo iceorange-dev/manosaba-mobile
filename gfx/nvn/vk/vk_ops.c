@@ -263,11 +263,7 @@ void nvn_be_barrier(const uint8_t *p, const void *a) {   // (in a pass: vk_draw.
 void nvn_be_reset(void) {
     if (g_tbdr < 0) tbdr_read();
     if (g_tbdr_off < 0) tbdr_read_off();
-#ifndef DM_TEST_VK_CONT_OFF   // (the batch's comparison build only: every part off, as before)
     g_tbdr_off |= (TBP_RTHEAP * 2 - 1) & ~TBP_CONT;
-#else
-    g_tbdr_off |= TBP_RTHEAP * 2 - 1;
-#endif
 }
 void nvn_be_state(uint32_t op, const void *a, int c) { (void)op; (void)a; (void)c; }   // (the draw reads S as the core keeps it)
 

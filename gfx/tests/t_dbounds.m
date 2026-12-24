@@ -1,3 +1,5 @@
+// link: @metal
+// run: MTL_DEBUG_LAYER=1
 // Depth bounds (plan item 64c): nvnCommandBufferSetDepthBounds recorded and replayed with Metal's setDepthTestMinBound:maxBound:, against stored
 // depth (the vectors of bayonetta3-mobile's 24-pixel test, MIT, as data, its NaN texel replaced by 0.75: a depth attachment does not keep NaN). A
 // 3x2 D32F target holds 0.2 0.3 0.5 / 0.75 0.1 1.0 (one scissored draw a texel); a full-screen draw at 0.5 (depth test ALWAYS, no depth write)
@@ -7,6 +9,7 @@
 // Metal takes 0 <= min <= max <= 1 only): 2 fail (under the Metal debug layer it stops at Metal's own assertion on those bounds).
 #include "../nvn/nvn_mtl.m"
 #include "../nvn/hle_nvn.c"
+#include "nvn_names.h"
 const dm_game_profile dm_game = { .id = "test", .nvn_api_major = 55, .nvn_api_minor = 15, .nvn_c2 = {0x168, 128, 0x568, 128, 0x120, 8}, .nvn_depth_mode = 1 };
 uint64_t g_t0_ns;
 void dm_touch_screen(int w, int h) { (void)w; (void)h; }

@@ -16,7 +16,7 @@ int main(void) {
     mk(d, "com.apple.gpuarchiver"); put(d, "com.apple.gpuarchiver/c"); mk(d, "com.apple.metalfe"); put(d, "com.apple.metalfe/d"); mk(d, "keep"); put(d, "keep/e");
     int r = shader_cache_clear(d);
     check("three cache directories removed, files and subdirectories with them", r == 3 && !exists(d, "com.apple.metal"));
-    check("... com.apple.gpuarchiver and com.apple.metalfe too [-DDM_TEST_SHADERCACHE_METAL_ONLY: left]", !exists(d, "com.apple.gpuarchiver") && !exists(d, "com.apple.metalfe"));
+    check("... com.apple.gpuarchiver and com.apple.metalfe too", !exists(d, "com.apple.gpuarchiver") && !exists(d, "com.apple.metalfe"));
     check("another directory stays", exists(d, "keep/e"));
     check("a second call: nothing to remove", shader_cache_clear(d) == 0);
     char p[1024]; snprintf(p, sizeof p, "%s/keep/e", d); remove(p); snprintf(p, sizeof p, "%s/keep", d); rmdir(p);

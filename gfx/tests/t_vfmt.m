@@ -1,3 +1,5 @@
+// link: @metal
+// run: MTL_DEBUG_LAYER=1
 // Scaled vertex formats (*_UI2F / *_I2F: the integer converted to its float value) through the production pipeline descriptor (pso_desc): a float
 // shader input reads RG8_UI2F 17 / 203 as 17.0 / 203.0, RG8_I2F 0xF0 as -16.0, RGBA16_UI2F 65535 as 65535.0, RGBA16_I2F 0x8000 as -32768.0 (BotW's
 // grass reads RG8_UI2F; jiangjifeng's nxnative fork ae9082d checks the same). The old mapping had none of them: the attribute fell back to the

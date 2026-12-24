@@ -1,3 +1,5 @@
+// link: @metal
+// run: MTL_DEBUG_LAYER=1
 // The part of a render pass its draws reach (DM_NVN_COUNTS=1, nvn_mtl.m cnt_extent; plan item 46, which limits the render area only if a game
 // draws such passes: Tears of the Kingdom and manosaba do not), on the GPU through the production replay, one pass on an 8x8 target per case:
 //   whole        a full-screen draw: not a part

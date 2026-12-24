@@ -31,7 +31,7 @@ The environment variable `DM_TEST_NO_BC=1` forces this path on any machine.
 ## Tests
 
 ```sh
-make -C gfx/tex/tests run       # run t_fmt_mtl and t_tex
+tools/test.py tex
 ```
 
 - **`t_fmt_mtl`**: takes the mapping for every NVN format in 0x01–0x9C and, for every one whose mapping is not 0, actually creates a texture on the local Metal device; all of them must be created successfully. It also checks that every NVN format with sRGB in its name lands on a Metal sRGB format.

@@ -1,3 +1,4 @@
+// link: host/runtime/crash.c host/runtime/plat_apple.c
 // Ordering race between "set read-only" and "unprotect before write" in dirty-page tracking.
 // Scene: thread A, in nvn_dirty_protect, has already recorded the page state as "protected" while the batched mprotect has not landed yet; thread B now arrives with prep_write (the unprotect done before the host writes into guest memory,
 // for example a disk read putting a file into texture storage). Old implementation: B sets the state back to "none", then A's mprotect lands => the page is read-only while its state is "none" --

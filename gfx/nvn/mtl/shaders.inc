@@ -8,9 +8,7 @@ static NSMutableDictionary<NSString *, NSString *> *g_fmap;   // functional key 
 static NSMutableDictionary<NSString *, NSString *> *g_twins;
 static NSString *msl_lib_path(NSString *name) {
     NSString *t = nil;
-#ifndef DM_TEST_TWINS_IGNORED   // negative control of t_shmap only: the table not read
     t = g_twins[name];
-#endif
     return [g_msl_dir stringByAppendingPathComponent:t ?: name];
 }
 // Shader stage map (gfx/tools/shmap_from_capture.py): Switch shader key → stage; the shaders themselves are translations of the game's own
@@ -160,12 +158,8 @@ void mtl_pso_user_sync(void) { dispatch_sync(pso_user_queue(), ^{}); }   // (tes
 static void pso_user_write(const char *line);
 static void pso_user_record(const char *fmt, ...) {
     char line[8192]; va_list ap; va_start(ap, fmt); vsnprintf(line, sizeof line, fmt, ap); va_end(ap);
-#ifndef DM_TEST_PSO_USER_INLINE   // negative control of t_psouser only: written on the calling thread, as before
     char *copy = strdup(line); if (!copy) return;
     dispatch_async(pso_user_queue(), ^{ pso_user_write(copy); free(copy); });
-#else
-    pso_user_write(line);
-#endif
 }
 static void pso_user_write(const char *line) {
     FILE *f = pso_user_file();
@@ -209,10 +203,8 @@ static id<MTLLibrary> lib_from_file(NSString *path, NSError **err) {
 static NSUInteger shader_arg_len(NvShader *o) {
     int max_aid = -1; for (int i = 0; i < o->rf.nb; i++) max_aid = MAX(max_aid, o->rf.b[i].aid);
     NSUInteger n = (NSUInteger)(8 * (max_aid + 1));
-#ifndef DM_TEST_ARGLEN_FROM_METAL   // negative control of t_arglen only: Metal asked at every load, as before
     static int chk = -1; if (chk < 0) { const char *e = getenv("DM_NVN_ARGCHECK"); chk = e && atoi(e) > 0; }
     if (!chk) return n;
-#endif
     id<MTLArgumentEncoder> ae = [o->fn newArgumentEncoderWithBufferIndex:o->rf.abi];
     if (ae.encodedLength != n) MDIE("shader %s argument buffer layout anomaly: encodedLength=%lu maxAid=%d", o->key, (unsigned long)ae.encodedLength, max_aid);
     return n;
@@ -261,9 +253,7 @@ static NSString *shmap_resolve(NSString *k, const uint8_t fk[8], int log) {
     if (g_shmap[k]) return k;
     static NSMutableSet<NSString *> *told; if (log && !told) told = [NSMutableSet set];
     uint64_t z = 0; NSString *t = nil;
-#ifndef DM_TEST_SHMAP_NO_FKEY   // negative control of t_shmap only: no fallback
     if (memcmp(fk, &z, 8)) t = g_fmap[[NSString stringWithFormat:@"%02x%02x%02x%02x%02x%02x%02x%02x", fk[0], fk[1], fk[2], fk[3], fk[4], fk[5], fk[6], fk[7]]];
-#endif
     if (log && ![told containsObject:k]) { [told addObject:k];
         if (t) MLOG("shader %s is not in the shader map: its functional twin %s is used (the same code, constants and stage)", k.UTF8String, t.UTF8String);
         else MLOG("[red] shader %s is not in the shader map", k.UTF8String); }

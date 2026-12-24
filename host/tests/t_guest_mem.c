@@ -1,3 +1,4 @@
+// link: host/game/game.c host/gen/manosaba/game_profile.c host/runtime/plat_apple.c
 // Physical memory in the alias region (hle_svc.c alias_phys, svc MapPhysicalMemory / UnmapPhysicalMemory): 4 KB guest pages on 16 KB host pages.
 //   (1) hand-written cases: a host page opens with its first mapped subpage and stays open while any subpage is mapped; an unmapped subpage reads
 //       zero while its neighbours keep their contents; a host page with no mapped subpage left is replaced, so mapping it again reads zero; mapping a

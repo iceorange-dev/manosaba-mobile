@@ -1,3 +1,4 @@
+// link: @metal
 // A frame's GPU time (mtl_gpu_ms) is the union of its command buffers' spans, not their sum: Apple GPUs overlap buffers. Spans [0,10] [5,12]
 // [20,25] ms give 17 (the old sum gave 22); disjoint, nested and a frame still running; more spans than the list holds: overlapping ones still
 // give the exact union, disjoint ones stay between the union and the envelope. mtl_gpu_sum_ms keeps the old sum.

@@ -1,3 +1,6 @@
+// link: @metal
+// run: MTL_DEBUG_LAYER=1
+// run: DM_NVN_UB_RENAME=0 -- --expect-split
 // Inline uniform updates without ending the render pass (nvn_mtl.m upd_log / upd_shadow / upd_flush; MacNativeGames, MIT). One submission draws the
 // left half reading a uniform colour, updates it inline, draws the right half: the left half keeps the old colour, the right half has the new one, in
 // one render pass, and memory holds the update once the submission is done. Also: a storage buffer over the updated range writes the updates first,
@@ -134,7 +137,7 @@ int main(int argc, char **argv) { @autoreleasepool {
       scissor(&c, 4, 4); draw3(&c);
       uint32_t lp, rp; uint64_t np; run(&c, &t, &lp, &rp, &np);
       EXPECT("written in the middle, no update after: left red", R_, lp);
-      EXPECT("... right reads the update (green) [-DDM_TEST_UB_FLUSHED_SNAPSHOT: the snapshot, red]", G_, rp);
+      EXPECT("... right reads the update (green)", G_, rp);
       if (rename) EXPECT("... written by the copy, before that draw", 1, g_ren.flushes - f0 >= 1); }
     // 3. a storage buffer over the updated range: the updates are written before that draw, which reads them from memory (green)
     { tex_t t = tex(8, NVN_FORMAT_RGBA8); chain c = chain_new(); memcpy((void *)(uintptr_t)g_ubo, RED, 16);
@@ -175,7 +178,7 @@ int main(int argc, char **argv) { @autoreleasepool {
       float out[4]; pend_read(g_ubo, out, 16); int after = !memcmp(out, GREEN, 16);
       float f1; uint16_t ref = 3 << 8 | 0 << 2 | 1; S.ubo[1][3] = ub; int okf = ubo_float(1, ref, &f1);
       mtl_wait(mtl_sub_commit(), 5000000000ull);
-      EXPECT("replay-time read after the update was written: green [-DDM_TEST_UB_FLUSHED_SNAPSHOT: red]", 1, after);
+      EXPECT("replay-time read after the update was written: green", 1, after);
       EXPECT("ubo_float after the update was written: green's g = 1 [same]", 1, okf && f1 == 1.0f); }
     // 6. a compute uniform pointer after an inline update: dispatch() writes the update first, and the kernel must read it (green), not the snapshot
     { memcpy((void *)(uintptr_t)g_ubo, RED, 16); float *o = (float *)(g_mem + 0x2000); memset(o, 0, 16);
@@ -188,7 +191,7 @@ int main(int argc, char **argv) { @autoreleasepool {
       state_reset(); mtl_sub_begin(); uint64_t hh = (uint64_t)c.p; mtl_sub_index(&hh, 1); mtl_sub_snapshot(&hh, 1); nvn_exec(c.p);
       int done = mtl_wait(mtl_sub_commit(), 5000000000ull);
       EXPECT("compute: submission completed", 1, done);
-      EXPECT("compute: the kernel reads the inline update (green) [-DDM_TEST_UB_FLUSHED_SNAPSHOT: the snapshot, red]", 1, !memcmp(o, GREEN, 16)); }
+      EXPECT("compute: the kernel reads the inline update (green)", 1, !memcmp(o, GREEN, 16)); }
     // 7. a copy from the range's previous copy: draw (red), update to green, draw the middle (a copy: green), update b, a to 1, 1, draw the right half
     //    (a copy made from the green one with only that update over it: 0, 1, 1, 1)
     if (rename) { tex_t t = tex(8, NVN_FORMAT_RGBA8); chain c = chain_new(); memcpy((void *)(uintptr_t)g_ubo, RED, 16);
@@ -200,7 +203,7 @@ int main(int argc, char **argv) { @autoreleasepool {
       EXPECT("7. from the previous copy: left red", R_, lp);
       EXPECT("... right: green's r, g with b, a of the update after it (0, 1, 1, 1)", 0xffffff00, rp);
       EXPECT("... that copy made from the previous one", 1, g_ren.incr - i0);
-      EXPECT("... two copies, 512 bytes counted (the bound 256 each) [-DDM_TEST_UB_COPIED_FULL_ONLY: the second not, 256]", 512, g_ren.shadows - s0 == 2 ? g_ren.copied - b0 : 0); }
+      EXPECT("... two copies, 512 bytes counted (the bound 256 each)", 512, g_ren.shadows - s0 == 2 ? g_ren.copied - b0 : 0); }
     // 8. the next submission: memory blue (its snapshot), b, a updated: the copy is blue with them (0, 0, 1, 1), not case 7's copy (green) left in the index
     if (rename) { tex_t t = tex(8, NVN_FORMAT_RGBA8); chain c = chain_new(); memcpy((void *)(uintptr_t)g_ubo, BLUE, 16);
       begin(&c, &t, NULL); scissor(&c, 0, 4); draw3(&c);
@@ -208,7 +211,7 @@ int main(int argc, char **argv) { @autoreleasepool {
       scissor(&c, 4, 4); draw3(&c);
       uint32_t lp, rp; uint64_t np; run(&c, &t, &lp, &rp, &np);
       EXPECT("8. next submission: left blue", B_, lp);
-      EXPECT("... right blue with the update (its own snapshot) [-DDM_TEST_UBSH_ANY_SUB: from case 7's copy]", B_, rp); }
+      EXPECT("... right blue with the update (its own snapshot)", B_, rp); }
     // 9. 200 updates of the same 16 bytes and no draw after them: written at the end in one copy, the newest last; the sort of the 200 takes few moves
     if (rename) { memcpy((void *)(uintptr_t)g_ubo, RED, 16); chain c = chain_new();
       uint64_t m0 = g_ren.ul_moves;
@@ -218,7 +221,7 @@ int main(int argc, char **argv) { @autoreleasepool {
       mtl_wait(mtl_sub_commit(), 5000000000ull);
       float m[4]; memcpy(m, (const void *)(uintptr_t)g_ubo, 16);
       EXPECT("9. 200 updates of one range: memory holds the newest (r = 199)", 1, m[0] == 199.0f);
-      EXPECT("... sorted in under 1,000 moves [-DDM_TEST_UL_NO_REVERSE: 19,900]", 1, g_ren.ul_moves - m0 < 1000);
+      EXPECT("... sorted in under 1,000 moves", 1, g_ren.ul_moves - m0 < 1000);
       if (g_ren.ul_moves - m0 >= 1000) printf("    %llu moves\n", (unsigned long long)(g_ren.ul_moves - m0)); }
     printf("== %d checks, %d failed ==\n", count, fail); return fail != 0;
 } }

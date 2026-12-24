@@ -11,11 +11,7 @@
 
 static inline uint32_t qs_quads(uint32_t n) { return n >= 4 ? n / 2 - 1 : 0; }
 static inline void qs_quad(uint32_t *o, uint32_t a, uint32_t b, uint32_t c, uint32_t d) {
-#ifndef DM_TEST_QS_ABC   // negative control of t_quad_strip only: a plain quad's order (a b c, a c d), which crosses itself in a strip
     o[0] = a; o[1] = b; o[2] = d; o[3] = c; o[4] = a; o[5] = d;
-#else
-    o[0] = a; o[1] = b; o[2] = c; o[3] = a; o[4] = c; o[5] = d;
-#endif
 }
 static inline void qs_indices(uint32_t *o, uint32_t quads) { for (uint32_t q = 0; q < quads; q++) qs_quad(o + 6 * q, 2 * q, 2 * q + 1, 2 * q + 2, 2 * q + 3); }
 // count indices of width bytes (1, 2 or 4) at in as triangles' into o (room for 3 * count): the number written

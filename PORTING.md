@@ -100,7 +100,7 @@ DM_ROOT=$DM_ROOT DM_SAVE=… DM_TEMP=… DM_KEYS="RIGHT@8+0.2,A@10+0.2" DM_NVN_S
 `DM_KEYS` scripts input (buttons, sticks, touches) and `DM_NVN_SHOT` saves screenshots at given frames, so a run can be repeated; `DM_WATCH=<s>`
 stops it (exit 142 is the watchdog, not a crash). Every log line with `[red]` is something to look at. The switches are listed in
 [host/README.md](host/README.md) and [gfx/README.md](gfx/README.md); for a crash: `tools/fdis.py` / `symaddr.py` (disassembly with symbols),
-`DM_PROBE=module:offset`, `DM_CRASH_MEM`, `DM_WATCHPOINT`. Keep `make -C host/tests run`, `make -C gfx/tests run` and `verify/regress.sh`
+`DM_PROBE=module:offset`, `DM_CRASH_MEM`, `DM_WATCHPOINT`. Keep `tools/test.py` and `verify/regress.sh`
 passing ([DEVELOPMENT.md § Testing](DEVELOPMENT.md#testing)).
 
 ## 5. iPhone / iPad, Android and the Mac app

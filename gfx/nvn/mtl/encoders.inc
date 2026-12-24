@@ -46,9 +46,7 @@ static void fin_drain(void);
 static void chunk_reset(void);   // mid-submission commits (defined with the render pass state)
 // DM_NVN_PASSGPU's pg_sub_begin / pg_commit: mtl/passgpu.m (declared in mtl/mtl.h)
 static void pkg_census(void);   // DM_NVN_COUNTS: uploaded textures by last use
-static unsigned g_tr_parts;   // parts of this submission committed so far (nvn_trace.h commit / gpu)
 void mtl_sub_begin(void) {
-    g_tr_parts = 0;
     g_bh_gen = g_bh_gen >= 0x7ffffffe ? 2 : g_bh_gen + 1;   // a new submission: deferred handles read again (bh_fresh; mtl_sub_index's walk may read first)
     mtl_init(); g_sub_serial++;
     if (tbdr_on() == 0 && g_ruler_pending) { g_ruler_truth = 0; g_ruler_pending = 0; MLOG("DM_NVN_RULER: switched to the measured mode"); }
@@ -151,9 +149,6 @@ static inline void enc_r_depth_bias(RENC e, float u, float s, float c) { float b
 // Depth bounds (plan item 64c): fragments whose stored depth is outside [lo, hi] discarded; (0, 1) turns the test off (Metal's header)
 static inline void enc_r_depth_bounds(RENC e, float lo, float hi) {
     float b[2] = {lo, hi}; ES_SAME(g_es.has_db ? !memcmp(g_es.db, b, sizeof b) : lo == 0 && hi == 1); memcpy(g_es.db, b, sizeof b); g_es.has_db = 1; RS(rs_bytes(RS_DBOUNDS, b, sizeof b));
-#ifdef DM_TEST_DBOUNDS_NOT_SET   // negative control of gfx/tests t_dbounds only: not given to Metal, as before
-    return;
-#endif
 #if DM_NVN_M3
     if (@available(macOS 26.0, iOS 26.0, *)) [e setDepthTestMinBound:lo maxBound:hi];
     else if (!(lo == 0 && hi == 1)) { static int once; if (!once++) MLOG("[red] depth bounds need macOS / iOS 26: not applied (first case)"); }

@@ -1,3 +1,4 @@
+// link: @metal
 // Cube array textures (nvn_mtl.m tex_desc; plan item 198): NVN's depth counts faces, Metal's array length cubes, so a depth of 12 makes 2 cubes
 // quietly and a depth of 13 makes 2 with a red line (the 13th face has no slice; blade2-mobile 4ebabb2). Without the line
 // (-DDM_TEST_CUBE_DEPTH_SILENT): 1 fails.

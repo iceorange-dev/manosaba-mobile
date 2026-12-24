@@ -1,3 +1,4 @@
+// link: t_condvar_stub.c host/hle/hle_thread.c host/runtime/plat_apple.c
 // svc 0x0B SleepThread lasts what was asked for: the mean oversleep of 5 ms and 33.3 ms sleeps stays under 0.2 ms, or under a third of what one plain
 // nanosleep oversleeps on this machine right now, and no sleep ends more than 0.05 ms early. One plain nanosleep overslept by about a quarter (1.17 /
 // 4.27 ms on 5 / 33.3 ms on an M5 at the default QoS), and by twice that while the system coalesced timers harder (the display asleep, it seems):

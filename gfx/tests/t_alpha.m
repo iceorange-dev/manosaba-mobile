@@ -1,3 +1,6 @@
+// link: @metal
+// before: for a in 0 1; do python3 -I "$REPO/gfx/tests/t_alpha_src.py" $a > t_alpha_$a.metal; done
+// run: -- $TMPDIR/t_alpha_1.metal $TMPDIR/t_alpha_0.metal
 // The alpha test (nvn_mtl.m alpha_on / alpha_fn / pso_key_fill / pso_desc, gfx/tools/dmsh_build.py alpha_test), on the GPU through the replay's own
 // pipeline builder: a fragment shader written by t_alpha_src.py (colour 0 red with the alpha from buffer 1, colour 1 green) draws a 1x1 pixel into
 // two RGBA8 targets after ColorStateSetAlphaTest (S.color.alpha_func) and SetAlphaRef (bind state 6). With colour 0's alpha exported, each of the

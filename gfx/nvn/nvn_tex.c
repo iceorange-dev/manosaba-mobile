@@ -119,12 +119,10 @@ void nvn_tex_layout(const nvn_texdesc *d, nvn_texlayout *o) {
     else if (dpl == 2) { uint32_t ah = blk(h * sy, t.bh); tileH = pick_tile((ah + ah / 2) / 8); }
     else if (dpl == 3) tileD = pick_tile(z + z / 2);
     uint64_t ls = layer_bytes(d, dpl, layered, w, h, z, tileH, tileD, t);
-#ifndef DM_TEST_TEX_NO_MINIMAL   // negative control of t_tex_auto only: MINIMAL_LAYOUT ignored
     if ((d->flags & 0x200) && !d->pkg_layout && (tileH || tileD)) {   // MINIMAL_LAYOUT: one GOB when the automatic block pads any level
         uint64_t one = layer_bytes(d, dpl, layered, w, h, z, 0, 0, t);
         if (one != ls) { tileH = tileD = 0; ls = one; }
     }
-#endif
     o->tileH = tileH; o->tileD = tileD;
     o->layer_size = ls;
     o->size = layered ? ls * z : ls;

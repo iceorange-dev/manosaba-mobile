@@ -12,7 +12,7 @@ Every file starts with a comment saying what it does and what it is based on.
 ```sh
 make -C host                      # dmhost for games/manosaba (GAME=<id> for another game)
 make -C host dmhost_m3            # older-API build (no Metal 4), macOS 15+
-make -C host/tests run            # unit tests
+tools/test.py host               # unit tests
 
 DM_ROOT=~/dm-work DM_SAVE=/tmp/save DM_TEMP=/tmp/temp host/dmhost
 ```

@@ -1,3 +1,6 @@
+// link: @metal
+// run: MTL_DEBUG_LAYER=1
+// run: DM_NVN_LAYER_MERGE=0 -- --off
 // Layered render passes (nvn_mtl.m lay_decide / lay_continue / lay_route; MacNativeGames, MIT): five SetRenderTargets on faces 0-4 of a 16x16 cube,
 // one draw each with its own colour, become one render pass whose draws reach their faces through the vertex amplification view mapping; face 5,
 // inside no draw, keeps its contents. Not merged: a pass whose draws sample the cube being rendered (the separate passes had one face attached),

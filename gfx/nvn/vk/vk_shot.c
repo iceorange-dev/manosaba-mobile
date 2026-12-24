@@ -30,11 +30,7 @@ static int chunk(FILE *f, const char *type, const uint8_t *d, uint32_t n) {
 static int png_write(const char *path, const uint8_t *rgba, uint32_t w, uint32_t h, size_t row, int bgra) {
     size_t line = (size_t)w * 3 + 1, raw_n = line * h; uint8_t *raw = malloc(raw_n); if (!raw) return 0;
     for (uint32_t y = 0; y < h; y++) {
-#ifndef DM_TEST_VK_SHOT_FLIPPED   // negative control of t_vk_be only: the rows bottom first
         const uint8_t *s = rgba + (size_t)y * row;
-#else
-        const uint8_t *s = rgba + (size_t)(h - 1 - y) * row;
-#endif
         uint8_t *d = raw + (size_t)y * line; d[0] = 0;   // (filter: none)
         for (uint32_t x = 0; x < w; x++) { d[1 + 3 * x] = s[4 * x + (bgra ? 2 : 0)]; d[2 + 3 * x] = s[4 * x + 1]; d[3 + 3 * x] = s[4 * x + (bgra ? 0 : 2)]; }
     }

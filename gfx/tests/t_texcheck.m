@@ -1,3 +1,5 @@
+// link: @metal
+// run: MTL_DEBUG_LAYER=1
 // What a texture's checks cost (nvn_mtl.m; MacNativeGames, MIT): a CPU-filled texture is checked once per submission (tex_mtl, csub), a small one by its
 // content instead of write-protected pages (pkg_hashed), a texture ID's cached view survives generation steps for other serials (ser_unaffected) and,
 // for a texture that does not follow guest memory, guest writes (treg_kind / treg_stamp); nvn_dirty_state answers tracked + written in one lookup.

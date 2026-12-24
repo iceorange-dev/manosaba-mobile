@@ -107,11 +107,7 @@ uint8_t sdx_first(uint64_t ser, uint32_t lv, uint32_t sl, int depth, uint32_t P,
     for (uint32_t j = lo; j < end; j++) { const sdx_ev *e = &g_sdx.ev[j];
         if (nskip && skipped(e->op, skip, nskip)) continue;
         if (e->kind == SDX_READ || e->kind == SDX_NEED) return (uint8_t)(e->why << 2);
-#ifndef DM_TEST_SDX_ANY_RTSEQ   // negative control of t_core_store_index only: an attachment set before the render pass ended counts as set again after it
         if (e->rtseq == SDX_NONE || e->rtseq < P || (nskip && skipped(g_sdx.op[e->rtseq], skip, nskip))) continue;   // This target was set before the render pass ended: not re-set as an attachment after the render pass ended, so it does not count
-#else
-        if (e->rtseq == SDX_NONE) continue;
-#endif
         int hit = depth ? (e->kind == SDX_ATT ? e->plane == 8 : e->plane == depth) && (e->anyls || (e->lv == lv && e->sl == sl))
                         : e->plane == 0 && e->lv == lv && e->sl == sl;
         if (!hit) continue;

@@ -30,14 +30,10 @@ static char g_cnt_why[200];   // the first overlap of the draw being counted
 static int counts_on(void) { if (g_cnt_on < 0) g_cnt_on = getenv("DM_NVN_COUNTS") && strcmp(getenv("DM_NVN_COUNTS"), "0"); return g_cnt_on; }
 void mtl_counts(uint64_t out[13]) { uint64_t v[13] = {g_cnt_self, g_cnt_self_ov, g_cnt_self_dep, g_cnt_ts, g_cnt_ts_multi, g_cnt_cleartex, g_cnt_nodraw, g_cnt_rp, g_cnt_rp_sub, g_cnt_rp_px, g_cnt_rp_out, g_cnt_rp_subc, g_cnt_rp_outc}; memcpy(out, v, sizeof v); }
 static inline void cnt_extent(MTLScissorRect sc, double vx0, double vy0, double vx1, double vy1) {   // the right and bottom edges a draw can reach (scissor and viewport)
-#ifdef DM_TEST_EXTENT_BROKEN   // negative control of t_extent only: the viewport left out
-    vx0 = vx1 = (double)(sc.x + sc.width); vy0 = vy1 = (double)(sc.y + sc.height);
-#endif
     double x1 = MIN((double)(sc.x + sc.width), MAX(vx0, vx1)), y1 = MIN((double)(sc.y + sc.height), MAX(vy0, vy1));
     if (x1 > g_cnt_ext_x) g_cnt_ext_x = (uint32_t)ceil(x1); if (y1 > g_cnt_ext_y) g_cnt_ext_y = (uint32_t)ceil(y1);
 }
 static void vis_clear(void) { for (int i = 0; i < g_nvs; i++) CFRelease(g_vs[i].buf); g_nvs = 0; g_vis_cur = -1; g_vis_base = 0; }
-#ifndef DM_TEST_VIS_NO_FOLD   // negative control of t_visibility only: the slots stay listed and read the reused buffer
 static void vis_recycle(id<MTLBuffer> b) {   // b's last submission has completed and b is about to be used again
     int keep = 0, n = 0;
     for (int i = 0; i < g_nvs; i++) {
@@ -47,9 +43,6 @@ static void vis_recycle(id<MTLBuffer> b) {   // b's last submission has complete
     g_nvs = keep; g_vis_folded += (uint64_t)n;
     if (n) { static int once; if (!once++) MLOG("occlusion count across submissions: %d slots of a reused visibility buffer kept as %llu samples (logged once)", n, (unsigned long long)g_vis_base); }
 }
-#else
-static void vis_recycle(id<MTLBuffer> b) { (void)b; }
-#endif
 static vis_list *vis_snapshot(void) {
     vis_list *l = malloc(sizeof *l + g_nvs * sizeof(vis_slot)); l->base = g_vis_base; l->n = g_nvs;
     for (int i = 0; i < g_nvs; i++) { l->s[i] = g_vs[i]; CFRetain(g_vs[i].buf); }

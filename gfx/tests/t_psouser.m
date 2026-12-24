@@ -1,3 +1,4 @@
+// link: @metal
 // The player's pipeline list written off the calling thread (nvn_mtl.m pso_user_record, plan item 246, after AnySwitch c483c04): with the writer's
 // queue held, a recorded line is not in the file yet (the submit thread did no file work); once the queue runs it is there once; the same line
 // again is not repeated; 200 lines from two threads all arrive. Written on the calling thread (-DDM_TEST_PSO_USER_INLINE, as before): 1 fails.
@@ -19,7 +20,7 @@ int main(void) { @autoreleasepool {
     char path[512]; snprintf(path, sizeof path, "%s/t_psouser_%d.tsv", getenv("TMPDIR") ? getenv("TMPDIR") : "/tmp", getpid()); unlink(path); setenv("DM_PSO_USER", path, 1);
     dispatch_suspend(pso_user_queue());
     pso_user_record("R\t%s\n", "abc");
-    EXPECT("the writer's queue held: the line is not in the file yet [-DDM_TEST_PSO_USER_INLINE: 1]", 0, lines_of(path, "R\tabc"));
+    EXPECT("the writer's queue held: the line is not in the file yet", 0, lines_of(path, "R\tabc"));
     dispatch_resume(pso_user_queue()); mtl_pso_user_sync();
     EXPECT("... once it runs: there, once", 1, lines_of(path, "R\tabc"));
     pso_user_record("R\t%s\n", "abc"); mtl_pso_user_sync();

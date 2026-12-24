@@ -1,3 +1,4 @@
+// link: @core
 // Inline uniform updates without a GPU (gfx/nvn/core/upd.c, plan item 264), the arena faked in host memory. The log: kept sorted by start; the
 // newest entry overlapping a range, asked again after an add (the kept answer must change); the entries newer than a point applied over a range
 // oldest first; entries in the order they were made; a clear. Updates of a submission: logged in both lists, the ones not in memory counted; the
@@ -33,7 +34,7 @@ int main(void) {
     check("the newest entry overlapping [0x40, 0x60): 3", 3, (long long)ul_seq(&l, M(0x40), M(0x60)));
     check("none overlapping [0x20, 0x40)", 0, (long long)ul_seq(&l, M(0x20), M(0x40)));
     ul_add(&l, (upd_ent){M(0x44), M(0x46), 4, a});
-    check("asked again after an add: the new entry, 4 [-DDM_TEST_UL_SEQ_STALE]", 4, (long long)ul_seq(&l, M(0x40), M(0x60)));
+    check("asked again after an add: the new entry, 4", 4, (long long)ul_seq(&l, M(0x40), M(0x60)));
     uint8_t out[32]; memset(out, 0, 32); ul_apply(&l, M(0x40), out, 32, 0);
     check("applied oldest first: 0x40-0x48 a, 0x48-0x58 c over a, 0x44-0x46 a again over it", 1, out[0] == 0xa1 && out[4] == 0xa1 && out[8] == 0xc3 && out[0x17] == 0xc3 && out[0x18] == 0);
     memset(out, 0, 32); ul_apply(&l, M(0x40), out, 32, 2);
@@ -56,10 +57,10 @@ int main(void) {
     check("a range no update reaches: none", 0, (long long)upd_shadow_at(M(0x180), 16, &buf, 8, 0));
     {   // 271: only what the reader reads is copied (need bytes from the range's start; 0: all of it)
         uint64_t c0 = g_ren.copied, s0 = g_ren.shadows, h1 = upd_shadow_at(M(0x100), 256, &buf, 8, 32);
-        check("32 bytes read of a 256-byte range: 32 copied, the snapshot with the update in them [-DDM_TEST_UBSH_WHOLE]", 1, h1 && g_ren.copied == c0 + 32 && bytes(M(0x100), h1)[0x08] == 0x08 && bytes(M(0x100), h1)[0x10] == 0xa1);
+        check("32 bytes read of a 256-byte range: 32 copied, the snapshot with the update in them", 1, h1 && g_ren.copied == c0 + 32 && bytes(M(0x100), h1)[0x08] == 0x08 && bytes(M(0x100), h1)[0x10] == 0xa1);
         uint64_t i0b = g_ren.incr, h2 = upd_shadow_at(M(0x100), 256, &buf, 8, 64);
-        check("a reader of 64 bytes: not the 32-byte copy, one of its own with the later updates [-DDM_TEST_UBSH_WHOLE]", 1, h2 && h2 != h1 && g_ren.shadows == s0 + 2 && bytes(M(0x100), h2)[0x30] == 0xb2 && bytes(M(0x100), h2)[0x38] == 0xc3);
-        check("... its first 32 bytes taken from that copy, the rest from the snapshot [-DDM_TEST_UBSH_BASE_FULL]", 1, g_ren.incr == i0b + 1 && bytes(M(0x100), h2)[0x10] == 0xa1 && bytes(M(0x100), h2)[0x28] == 0x28);
+        check("a reader of 64 bytes: not the 32-byte copy, one of its own with the later updates", 1, h2 && h2 != h1 && g_ren.shadows == s0 + 2 && bytes(M(0x100), h2)[0x30] == 0xb2 && bytes(M(0x100), h2)[0x38] == 0xc3);
+        check("... its first 32 bytes taken from that copy, the rest from the snapshot", 1, g_ren.incr == i0b + 1 && bytes(M(0x100), h2)[0x10] == 0xa1 && bytes(M(0x100), h2)[0x28] == 0x28);
         uint64_t r0 = g_ren.reuse;
         check("a reader of 32 bytes again: the 64-byte copy serves it", 1, upd_shadow_at(M(0x100), 256, &buf, 8, 32) == h2 && g_ren.reuse == r0 + 1);
         upd_add(M(0x104), M(0x108), a); uint64_t i1 = g_ren.incr, h3 = upd_shadow_at(M(0x100), 256, &buf, 8, 48);

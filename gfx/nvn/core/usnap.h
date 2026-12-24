@@ -46,9 +46,7 @@ extern int32_t g_bh_gen;   // records start at defer = 1: never a generation
 extern int g_bh_seen;
 void mtl_bh_deferred_seen(void);
 static inline void bh_fresh(const p_bind_handles *b) {
-#ifndef DM_TEST_BH_EACH_READ   // negative control of t_bindfreeze only: read at every walk, as before
     if (b->defer == g_bh_gen) return;
-#endif
     if (b->defer && b->src && b->n > 0 && b->n <= 32) { memcpy((void *)b->h, (const void *)(uintptr_t)b->src, 8 * (size_t)b->n); ((p_bind_handles *)b)->defer = g_bh_gen; }
 }
 void us_collect(const uint8_t *p, int depth, int us);   // A walk of a command list: deferred handles read (bh_fresh); with us, the uniform ranges bound into g_us.rng
@@ -70,11 +68,7 @@ static inline const us_ent *us_find(uint64_t a, uint64_t n) {   // The live copy
     if (!g_us.n || !a) return NULL;
     if (!n) n = 1;
     if (g_us.last < g_us.n) { const us_ent *c = &g_us.ent[g_us.last];   // the copies are disjoint: one holding the range is the only one
-#ifndef DM_TEST_US_LAST_UNCHECKED   // negative control of t_usnap only: the last copy found taken whatever the range
         if (c->lo <= a && a + n <= c->hi) return c->dropped ? NULL : c;
-#else
-        return c->dropped ? NULL : c;
-#endif
     }
     int lo = 0, hi = g_us.n;
     while (lo < hi) { int m = (lo + hi) / 2; if (g_us.ent[m].hi <= a) lo = m + 1; else hi = m; }

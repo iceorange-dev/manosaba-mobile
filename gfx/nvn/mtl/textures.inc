@@ -78,9 +78,6 @@ static void stor_sweep(void) {   // fin_drain: entries nobody has held for STOR_
     pthread_mutex_lock(&g_smu);
     for (int i = 0; i < g_nstor;) { stor_ent *e = g_stor_list[i];
         uint64_t since = e->gone_fence > e->idle_fence ? e->gone_fence : e->idle_fence;
-#ifdef DM_TEST_STOR_KEEP_GONE   // negative control of t_stor only: an entry of a finalized pool kept STOR_IDLE submissions, as before
-        since = e->idle_fence; e->gone_fence = 0;
-#endif
         if (e->nser || (e->gone_fence ? since + STOR_GONE_IDLE : e->idle_fence + STOR_IDLE) > g_fence) { i++; continue; }
         uint64_t ok = (uint64_t)(uintptr_t)e->tex; nvn_hm_del(&g_stor_obj, &ok); nvn_hm_del(&g_stor, &e->k);
         defer_obj_release(CFBridgingRelease(e->tex)); free(e->ser); free(e); g_stor_list[i] = g_stor_list[--g_nstor]; g_stor_swept++; }
@@ -97,9 +94,7 @@ static void stor_drop_range(uintptr_t lo, uintptr_t hi) {   // mtl_pool_del: the
 // written by the next one once spare_fence (the last submission that could read it) has completed
 @implementation NvPkg
 - (void)dealloc {
-#ifndef DM_TEST_PKG_DEALLOC_KEEPS_RESIDENT   // negative control of t_upsoak only: released textures left in the residency set
     res_remove(tex); res_remove(spare);
-#endif
 }
 @end
 static uint64_t g_pkg_uploads, g_pkg_reuploads, g_pkg_miss, g_pkg_spare_reuse, g_pkg_spare_drop;   // re-uploads written into the spare; spares dropped unused
@@ -167,11 +162,9 @@ static MTLTextureDescriptor *tex_desc(const tex_t *t, int packaged) {
         case 6: d.textureType = MTLTextureType2DMultisampleArray; d.sampleCount = t->d.samples; d.arrayLength = t->d.depth; d.mipmapLevelCount = 1; break;
         case 8: d.textureType = MTLTextureTypeCube; break;
         case 9: d.textureType = MTLTextureTypeCubeArray; d.arrayLength = MAX(t->d.depth / 6, 1u);   // NVN's depth counts faces, Metal's array length cubes
-#ifndef DM_TEST_CUBE_DEPTH_SILENT   // negative control of t_cubearr only: nothing said, as before
             // faces past the last whole cube have no slice (blade2-mobile 4ebabb2 names them, MIT; plan item 198)
             if (t->d.depth % 6) RED_ONCE(115, "cube array texture %llu: a depth of %u faces is not whole cubes, made with %lu (the last %u faces have no slice)",
                                          (unsigned long long)t->serial, t->d.depth, (unsigned long)d.arrayLength, t->d.depth < 6 ? 0 : t->d.depth % 6);
-#endif
             break;
         case 10: RED_ONCE(1, "buffer texture (TARGET_BUFFER) not implemented"); return nil;
         default: d.textureType = MTLTextureType2D; break;

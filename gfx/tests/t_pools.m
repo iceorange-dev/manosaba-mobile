@@ -1,3 +1,4 @@
+// link: @metal
 // Several texture and sampler pools (plan item 64e, after bayonetta3-mobile's descriptor namespaces, MIT, written anew). Through the public NVN
 // calls: two texture pools in different memory, a 2x2 and a 4x4 texture registered at the same ID 5, one in each; two sampler pools, a nearest
 // and a linear sampler at ID 3. A command buffer that sets pool A resolves the handle of ID 5 to A's texture, after setting B to B's; the sampler
@@ -7,6 +8,7 @@
 // tracked; registered as before (-DDM_TEST_POOL_EMPTY_ADDED: the backend refuses a buffer of no bytes and the process dies): 1 fails.
 #include "../nvn/nvn_mtl.m"
 #include "../nvn/hle_nvn.c"
+#include "nvn_names.h"
 const dm_game_profile dm_game = { .id = "test", .nvn_api_major = 55, .nvn_api_minor = 15, .nvn_c2 = {0x168, 128, 0x568, 128, 0x120, 8}, .nvn_depth_mode = 1 };
 uint64_t g_t0_ns;
 void dm_touch_screen(int w, int h) { (void)w; (void)h; }
@@ -54,7 +56,7 @@ int main(void) { @autoreleasepool {
     int okp = h_nvnMemoryPoolInitialize(&mp, &pb);
     check("nvnMemoryPoolInitialize: a memory pool set up through the public call", okp);
     // an empty memory pool (storage, size 0) right after it, in a child process (the old registration died there): made and finalized, the
-    // neighbour still tracked [-DDM_TEST_POOL_EMPTY_ADDED]
+    // neighbour still tracked
     h_nvnMemoryPoolInitialize(&mp, &pb);
     pid_t pid = fork();
     if (!pid) {
@@ -64,7 +66,7 @@ int main(void) { @autoreleasepool {
         _exit(ok && nvn_dirty_tracked(pm, 64) && nvn_dirty_tracked(pm + sizeof pm - 64, 64) ? 0 : 3);
     }
     int st = 0; waitpid(pid, &st, 0);
-    check("an empty memory pool after another: made and finalized, the neighbour still tracked whole [-DDM_TEST_POOL_EMPTY_ADDED]", WIFEXITED(st) && WEXITSTATUS(st) == 0);
+    check("an empty memory pool after another: made and finalized, the neighbour still tracked whole", WIFEXITED(st) && WEXITSTATUS(st) == 0);
     h_nvnMemoryPoolFinalize(&mp);
     printf("== %d checks, %d failed ==\n", n, fail);
     return fail != 0;

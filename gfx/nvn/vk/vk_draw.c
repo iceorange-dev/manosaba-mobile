@@ -39,9 +39,7 @@ int vk_pe_push(int why) { int was = g_pe_why; if (was < 0) g_pe_why = why; retur
 void vk_pe_pop(int was) { g_pe_why = was; }
 void vk_pass_ends(uint64_t out[VK_PE_N]) { memcpy(out, g_pe, sizeof g_pe); }
 static int pe_cause(void) {
-#ifndef DM_TEST_VK_PE_OP_ONLY   // negative control of t_vk_be only: the backend's own reasons not looked at
     if (g_pe_why >= 0) return g_pe_why;
-#endif
     if (!g_exec_cur) return VK_PE_OTHER;
     op_hdr h; memcpy(&h, g_exec_cur, sizeof h);
     switch (h.op) {
@@ -74,12 +72,8 @@ void vk_pass_end_now(void) { pass_close(); vk_land_clears(); }
 // that wrote it ended. What a barrier orders inside it is kept: a draw after it sampling an attachment of the pass ends the pass first (as in
 // a continued pass), and storage written by a draw before it ends the pass at the barrier. 0: no pass open, or ended
 int vk_pass_barrier(void) {
-#ifndef DM_TEST_VK_BAR_NO_SPLIT   // negative control of t_vk_be only: a barrier let by whatever the draws after it sample
     if (!P.open || P.sw) return 0;
     P.bar = 1; return 1;
-#else
-    return P.open;
-#endif
 }
 void nvn_be_pass_flush(void) { vk_pass_end_now(); }
 void nvn_be_pass_end(void) { pass_close(); }
@@ -130,16 +124,12 @@ static int pass_open(void) {
     // 308c: the same texture (and level / layer) at two colour slots is attached once, at the slot the core keeps (rt_dup_slot: the one the channel
     // mask writes), as on the Metal backend; two attachments of one view would load and store it apart (nx2android 8e06fd2, MIT: Mario Kart 8
     // Deluxe's normal target zero in 9 of 16 frames). A pending clear of the slot left out goes to the kept one
-#ifndef DM_TEST_VK_DUP_BOTH   // negative control of t_vk_be only: both slots attached, as before
     for (int i = 0; i < n; i++) if (R.clear_c[i] && rt_dup_slot(&R.rt, i))
         for (int j = 0; j < n; j++) if (j != i && rt_same_sub(&R.rt, i, j) && !rt_dup_slot(&R.rt, j)) { if (!R.clear_c[j]) { R.clear_c[j] = 1; R.cc[j] = R.cc[i]; } break; }
-#endif
     for (int i = 0; i < n; i++) {
         ca[i].sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
         vk_img *im = R.rt.color[i] ? vk_tex(R.rt.color[i]) : NULL;
-#ifndef DM_TEST_VK_DUP_BOTH
         if (im && rt_dup_slot(&R.rt, i)) { ca[i].imageView = VK_NULL_HANDLE; P.dup |= (uint8_t)(1u << i); continue; }
-#endif
         if (!im || !(im->aspect & VK_IMAGE_ASPECT_COLOR_BIT)) { ca[i].imageView = VK_NULL_HANDLE; continue; }
         vk_tex_upload_now(im);
         unsigned lv = R.rt.has_cview[i] && R.rt.cview[i].set_levels ? R.rt.cview[i].base_level : 0;
@@ -411,11 +401,7 @@ static void dynamic_state(VkCommandBuffer cb, VkPrimitiveTopology topo) {
     vkCmdSetCullMode(cb, S.poly.cull == NVN_FACE_FRONT ? VK_CULL_MODE_FRONT_BIT : S.poly.cull == NVN_FACE_BACK ? VK_CULL_MODE_BACK_BIT : S.poly.cull == NVN_FACE_FRONT_AND_BACK ? VK_CULL_MODE_FRONT_AND_BACK : VK_CULL_MODE_NONE);
     // the same winding: with the flipped viewport NDC's +y is the framebuffer's top, as in Metal (the Metal backend's CCW → CCW), and Vulkan's
     // area sign counts a triangle counter-clockwise as it is seen that way up
-#ifndef DM_TEST_VK_WINDING_SWAPPED   // negative control of t_vk_be only: the winding turned around, as first written
     vkCmdSetFrontFace(cb, S.poly.front == NVN_FRONT_FACE_CCW ? VK_FRONT_FACE_COUNTER_CLOCKWISE : VK_FRONT_FACE_CLOCKWISE);
-#else
-    vkCmdSetFrontFace(cb, S.poly.front == NVN_FRONT_FACE_CCW ? VK_FRONT_FACE_CLOCKWISE : VK_FRONT_FACE_COUNTER_CLOCKWISE);
-#endif
     vkCmdSetPrimitiveTopology(cb, topo);
     int has_d = P.df != VK_FORMAT_UNDEFINED, has_s = P.sf != VK_FORMAT_UNDEFINED;
     vkCmdSetDepthTestEnable(cb, has_d && S.ds.dt); vkCmdSetDepthWriteEnable(cb, has_d && S.ds.dw); vkCmdSetDepthCompareOp(cb, vk_compare_op(S.ds.df));
@@ -465,12 +451,10 @@ void nvn_be_draw(const p_draw *dw, const p_draw_idx *di) {
     vk_prog *g = prog_of(S.prog); if (!g) { g_dropped++; return; }
     const vk_sh *sh[2] = {g->vs, g->ps}; const int nst[2] = {0, 1};
     upd_guard(sh, nst, g->ps ? 2 : 1, di);
-#ifndef DM_TEST_VK_CONT_NO_SPLIT   // negative control of t_vk_be only: a continued pass kept open whatever its draws sample
     if (P.open && (g_rt_merged || P.bar) && samples_attachment(sh, nst, g->ps ? 2 : 1)) {
         static int said; if (!said++) VLOG("a draw samples its pass's own attachment after a barrier or a continuation: the pass ended before it (first case)");
         int pe = vk_pe_push(VK_PE_SAMPLES); vk_pass_end_now(); vk_pe_pop(pe);
     }
-#endif
     if (!pass_open()) { g_dropped++; return; }
     P.sw |= g->sw;
     VkPipeline pipe = pipeline(g, topo_class(topo)); if (!pipe) { g_dropped++; return; }

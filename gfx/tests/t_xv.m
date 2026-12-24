@@ -1,3 +1,4 @@
+// link: @metal
 #include "../nvn/nvn_mtl.m"
 void *front_metal_layer(void) { return NULL; }
 module_t *module_of(const void *p) { (void)p; return NULL; }
@@ -70,6 +71,6 @@ int main(void){@autoreleasepool{setvbuf(stdout,NULL,_IONBF,0);setenv("DM_NVN_TBD
           uint64_t ok0=atomic_load(&g_lp_ok), bad0=atomic_load(&g_lp_bad);
           if (k) g_lp=[NSMutableArray arrayWithObject:@[tex_mtl(&a),@0,@0,@(g_stat_pass+1),@0,@(a.serial),@1]];   /* armed by hand: the pass ends at the commit */
           commit();
-          if (k==1) EXPECT("load probe: a pass that leaves the sentinel everywhere is reported [-DDM_TEST_LP_OWN_CB]",1,(uint64_t)(atomic_load(&g_lp_bad)-bad0==1 && atomic_load(&g_lp_ok)==ok0));
-          if (k==2) EXPECT("load probe: a pass that covers the target leaves none, whatever it held before [-DDM_TEST_LP_OWN_CB]",1,(uint64_t)(atomic_load(&g_lp_ok)-ok0==1 && atomic_load(&g_lp_bad)==bad0)); } }
+          if (k==1) EXPECT("load probe: a pass that leaves the sentinel everywhere is reported",1,(uint64_t)(atomic_load(&g_lp_bad)-bad0==1 && atomic_load(&g_lp_ok)==ok0));
+          if (k==2) EXPECT("load probe: a pass that covers the target leaves none, whatever it held before",1,(uint64_t)(atomic_load(&g_lp_ok)-ok0==1 && atomic_load(&g_lp_bad)==bad0)); } }
     unlink(path); printf("== %d checks, %d failed ==\n",count,fail); return fail!=0; }}

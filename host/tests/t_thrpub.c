@@ -1,3 +1,4 @@
+// link: t_condvar_stub.c host/hle/hle_thread.c host/runtime/plat_apple.c
 // A guest thread's host handle and priority published under the scheduler lock (hle_thread.c, plan item 296; seedds/nxnative ce99604, MIT):
 // CreateThread puts the new thread in the registry (which thr_name_of and the samplers walk under G, reading t->pt) only with its pthread handle
 // already there; SetThreadPriority and GetThreadPriority run under G, which the scheduler's priority comparisons hold. Each checked at a hook

@@ -1,3 +1,4 @@
+// link: t_fs_stub.c host/game/game.c host/gen/manosaba/game_profile.c host/runtime/plat_apple.c
 // A save killed at any moment (plan item 51: an app swiped away in the app switcher while suspended gets SIGKILL, no callback): a child process
 // mounts the transactional save and commits version after version (64 files, all holding the version number), telling the parent each commit it
 // finished; the parent kills it with SIGKILL after a random 2-40 ms, 60 times, and on until the writer has got through more than 60 commits (at most

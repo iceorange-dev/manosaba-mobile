@@ -409,10 +409,10 @@ int main(void) {
     Q[0] = 1;
     CHECK(Q[0] == 1 && Q[4096] == 0x5a && Q[5 * 4096 + 7] == 0x77 && Q[8 * 4096] == 0x5a && !mtl_pool_has((uint64_t)(uintptr_t)Q, 16), "... and its range holds what it held, the GPU's copy too, writable again");
     // the pool goes: its range is the CPU's again, with the content
-    // 308g: every submission that recorded commands ends with a barrier to host reads [-DDM_TEST_VK_NO_HOST_BARRIER]
+    // 308g: every submission that recorded commands ends with a barrier to host reads
     { uint64_t hb0 = vk_host_barriers(); uint64_t f = run(rec_copy, NULL); mtl_wait(f, 5000000000ull);
       CHECK(vk_host_barriers() - hb0 == 1, "308g: a submission ends with a barrier to host reads (%llu)", (unsigned long long)(vk_host_barriers() - hb0)); }
-    // 308c: the same texture at colour slots 0 and 1: attached once, slot 1 left out [-DDM_TEST_VK_DUP_BOTH]
+    // 308c: the same texture at colour slots 0 and 1: attached once, slot 1 left out
     { uint64_t f = run(rec_draw_dup, NULL); mtl_wait(f, 5000000000ull);
       CHECK(vk_pass_last_dup() == 0x2, "308c: one texture at slots 0 and 1: attached at 0, slot 1 left out (mask %#x)", vk_pass_last_dup()); }
     uint8_t keep = P[12345]; mtl_pool_del(P);
@@ -457,12 +457,12 @@ int main(void) {
           vk_fmt(0x94, &vf, NULL) == 1 && vf == VK_FORMAT_ASTC_12x12_SRGB_BLOCK && vk_fmt(0x7E, &vf, NULL) == 1 && vf == VK_FORMAT_ASTC_8x5_UNORM_BLOCK &&
           vk_fmt(0x6D, &vf, &cm) == 1 && cm.a == VK_COMPONENT_SWIZZLE_ONE && vk_fmt(0x35, &vf, NULL) == 1 && vf == VK_FORMAT_D24_UNORM_S8_UINT && !vk_fmt(0x19, &vf, NULL),
           "formats: RGBA8, BC1 without alpha, ASTC 12x12 sRGB and 8x5, RGBX8 (a one), D24S8; RGB8 none");
-    // 308: the 16-bit formats in NVN's order (red at the bottom of RGB565 / RGB5A1 / RGBA4, at the top of the BGR family) [-DDM_TEST_VK_FMT16_NONE]
+    // 308: the 16-bit formats in NVN's order (red at the bottom of RGB565 / RGB5A1 / RGBA4, at the top of the BGR family)
     VkComponentMapping c5;
     CHECK(vk_fmt(NVN_FORMAT_RGBA4, &vf, NULL) == 1 && vf == VK_FORMAT_A4B4G4R4_UNORM_PACK16 && vk_fmt(NVN_FORMAT_RGB565, &vf, NULL) == 1 && vf == VK_FORMAT_B5G6R5_UNORM_PACK16 &&
           vk_fmt(NVN_FORMAT_RGB5A1, &vf, &c5) == 2 && vf == VK_FORMAT_A1R5G5B5_UNORM_PACK16 && c5.r == VK_COMPONENT_SWIZZLE_B && c5.b == VK_COMPONENT_SWIZZLE_R &&
           vk_fmt(NVN_FORMAT_BGR565, &vf, NULL) == 1 && vf == VK_FORMAT_R5G6B5_UNORM_PACK16 && vk_fmt(NVN_FORMAT_BGR5A1, &vf, NULL) == 1 && vf == VK_FORMAT_A1R5G5B5_UNORM_PACK16,
-          "308: the 16-bit formats: RGBA4 A4B4G4R4, RGB565 B5G6R5, RGB5A1 A1R5G5B5 red and blue swapped, BGR565 R5G6B5, BGR5A1 A1R5G5B5 [-DDM_TEST_VK_FMT16_NONE]");
+          "308: the 16-bit formats: RGBA4 A4B4G4R4, RGB565 B5G6R5, RGB5A1 A1R5G5B5 red and blue swapped, BGR565 R5G6B5, BGR5A1 A1R5G5B5");
     // 308e: the pipeline cache written through a temporary file, with this device's header
     { size_t w = vk_pcache_save(1); uint8_t hd[32] = {0}; FILE *pf = fopen("t_vk_pcache.bin", "rb"); size_t got = pf ? fread(hd, 1, 32, pf) : 0; if (pf) fclose(pf);
       CHECK(w > 32 && got == 32 && vk_pcache_ok(hd, w, V.props.vendorID, V.props.deviceID, V.props.pipelineCacheUUID), "308e: the pipeline cache saved, %zu bytes, this device's header", w);

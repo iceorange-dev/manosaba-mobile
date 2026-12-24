@@ -1,3 +1,5 @@
+// link: @metal
+// run: MTL_DEBUG_LAYER=1
 // The present's command buffer is committed with the residency set committed (nvn_mtl.m present_now): the source texture of the first present is
 // made by present_now itself (tex_mtl → res_add), and the set was committed only by the next submission, after the present had run (MacNativeGames
 // PR #30: a GPU page fault in 4 of 14 boots). A real present into an offscreen layer; the set must hold no uncommitted change once present_now has

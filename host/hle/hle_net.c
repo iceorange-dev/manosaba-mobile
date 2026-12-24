@@ -18,13 +18,8 @@ HLE_FORCE("nnsslFinalize", "pairs with nnsslInitialize (cut)", Result, h_ssl_Fin
 // Not cut: Inet* / nnsocketInet* byte order and address text conversion (pure computation).
 // nn::socket's own errno values (the SDK's nn::socket::Errno: ENetDown 100, EAfNoSupport 97; 50 there is ENoCsi, the FreeBSD ENETDOWN number
 // used before; dr3-mobile fixes the same). Unit test tests/t_net.c
-#ifndef DM_TEST_NET_BSD_ERRNO   // negative control of t_net only: the FreeBSD numbers
 #define SK_ENETDOWN 100
 #define SK_EAFNOSUPPORT 97
-#else
-#define SK_ENETDOWN 50
-#define SK_EAFNOSUPPORT 47
-#endif
 static __thread int t_skerr = SK_ENETDOWN;
 static int sk_fail(void) { t_skerr = SK_ENETDOWN; return -1; }
 #define SKF(m, cname, ...) HLE_FORCE(m, "bsd socket service (cut): -1 / ENETDOWN", int, cname, __VA_ARGS__)

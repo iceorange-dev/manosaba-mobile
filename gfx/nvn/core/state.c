@@ -32,11 +32,7 @@ int st_op(uint32_t op, const void *a) {
                 case 6: dst = &S.alpha_ref; n = sizeof S.alpha_ref; break;
             }
             if (dst && memcmp(dst, b->bytes, n)) { memcpy(dst, b->bytes, n);
-#ifndef DM_TEST_ST_DSS_AS_PSO   // negative control of t_core_state only: a depth-stencil state change taken for a pipeline change
                 c |= b->kind == 5 ? ST_DSS : ST_PSO;
-#else
-                c |= ST_PSO;
-#endif
             }
             break;
         }

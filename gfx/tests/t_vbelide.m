@@ -1,3 +1,5 @@
+// link: @metal
+// run: MTL_DEBUG_LAYER=1
 // Vertex streams bound once per encoder (nvn_mtl.m draw, g_es.vb; plan item 225): in one pass four draws read their colour from vertex stream 0
 // (buffer index 16), bound to X (red), Y (green), X, X: the third binds X again, the fourth reuses it; a second pass (a new encoder) binds X again.
 // Negative control -DDM_TEST_VB_ELIDE_ANY (a stream bound on the encoder never set again, whatever its address): the second quarter reads X, 3 fail.
@@ -52,11 +54,11 @@ int main(void) { @autoreleasepool {
     uint64_t s1, k1; mtl_vb_stats(&s1, &k1);
     const uint32_t R_ = 0xff0000ff, G_ = 0xff00ff00;
     EXPECT("pass 0, first quarter: X (red)", R_, px(ra, 0));
-    EXPECT("... second quarter: Y (green) [-DDM_TEST_VB_ELIDE_ANY: X, red]", G_, px(ra, 2));
+    EXPECT("... second quarter: Y (green)", G_, px(ra, 2));
     EXPECT("... third quarter: X bound again (red)", R_, px(ra, 4));
     EXPECT("... fourth quarter: X reused (red)", R_, px(ra, 6));
     EXPECT("pass 1 (a new encoder): X (red)", R_, px(rb, 4));
-    EXPECT("stream 0 set four times: X, Y, X and X on the new encoder [-DDM_TEST_VB_ELIDE_ANY: 2]", 4, s1 - s0);
+    EXPECT("stream 0 set four times: X, Y, X and X on the new encoder", 4, s1 - s0);
     EXPECT("... and skipped once (the fourth quarter)", 1, k1 - k0);
     printf("== %d checks, %d failed ==\n", count, fail); return fail != 0;
 } }

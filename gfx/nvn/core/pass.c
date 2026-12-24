@@ -61,9 +61,7 @@ int hoist_plan(hoist_grp G[4]) {
                         if (rt_any_shared(g->rt)) return 0;   // bound through another object of its storage, its serial is on no slot (rt.h)
                         for (int k = 0; k < 9; k++) { if (k < 8 ? !g->clear_c[k] : !(g->clear_d || g->clear_s)) continue;
                             uint64_t ser; int lv, sl; rt_sub(g->rt, k, &ser, &lv, &sl); if (!ser) return 0;
-#ifndef DM_TEST_HOIST_BOUND_OK   // negative control of t_core_pass only: a cleared texture on a slot hoisted all the same
                             for (int j = 0; j < nb; j++) if (bound[j] == ser) return 0;
-#endif
                             for (int m = 0; m < 9; m++) { uint64_t s2; int l2, sl2; if (m < 8 && m >= R.rt.n) continue; rt_sub(&R.rt, m, &s2, &l2, &sl2);
                                 if (s2 == ser && l2 == lv && sl2 == sl) return 0; } } }
                     // Register all skip entries before the backend runs the groups: when a hoisted render pass ends the store lookahead scans forward, and the clears at their original positions must already be in the skip set
@@ -96,11 +94,7 @@ static int ds_scan(const uint8_t *p, ds_st *ds, int depth) {
                 int r = ds_scan((const uint8_t *)t, ds, depth + 1); if (r != DS_RET) return r; break; }
             case OP_UPDATE_UB: if (ub_rename_on()) break; return DS_FREE;   // renamed: the pass goes on past it
             case OP_SET_RT: case OP_COPY_B2B: case OP_COPY_B2T: case OP_COPY_T2B: case OP_COPY_T2T: case OP_CLEAR_TEX: case OP_DISPATCH: return DS_FREE;
-#ifndef DM_TEST_DS_CLEAR_FREE   // negative control of t_core_pass only: a clear inside the pass taken as needing neither
             case OP_CLEAR_COLOR: case OP_CLEAR_DS: g_ds_why = h.op; return DS_USED;
-#else
-            case OP_CLEAR_COLOR: case OP_CLEAR_DS: break;
-#endif
             case OP_BIND_STATE: { const p_bind_state *b = a; if (b->kind == 5) memcpy(ds, b->bytes, sizeof *ds); break; }
             case OP_DRAW: case OP_DRAW_IDX:   // Depth test / write → depth needed; stencil test → stencil needed; can stop once both are needed
                 g_ds_need |= (ds->dt || ds->dw ? 1 : 0) | (ds->st ? 2 : 0);
@@ -145,14 +139,8 @@ void sd_decide(uint8_t store[SD_MAX]) {
         // of stores saved" (plan item 315a, after S2Arm 4c0bec5, Apache-2.0, written anew); DM_NVN_UNWRITTEN_DC=0 turns it off
         for (int i = 0; i < g_nsd; i++) {
             sd_att *t = &g_sd[i];
-#ifndef DM_TEST_UDC_TBDR_ONLY   // negative control of t_core_pass only: with the rewrites only, as before
             int dead = udc_on() && t->load && !t->wrote;
-#else
-            int dead = 0;
-#endif
-#ifndef DM_TEST_NOMEM_STORED   // negative control of t_core_pass only: a target without memory decided like any other
             if (t->nomem) dead = 1;
-#endif
             store[i] = !dead; g_sd_n_all++;
             if (dead) { g_sd_n_dead++; g_sd_dead_bytes += t->bytes; g_bw_store -= t->bytes; g_udc_saved_bytes += t->bytes; }
         }
@@ -179,9 +167,7 @@ void sd_decide(uint8_t store[SD_MAX]) {
         if (xvcand && !xvdead) xv_set(t->ser, t->lv, t->sl, XV_PROBE, xtag);   // Trial period: write back as usual, only track the next touch
         int dead = t->state == 2 || udc_dead || xvdead;
         t->lost = (uint8_t)(t->state == 2 || xvdead);
-#ifndef DM_TEST_NOMEM_STORED
         if (t->nomem) dead = 1;   // (plan item 280)
-#endif
         if (xvdead) { xv_set(t->ser, t->lv, t->sl, XV_INVALID, xtag); g_xv.dc++; }
         store[i] = !dead;
         g_sd_n_all++; if (dead) { g_sd_n_dead++; g_sd_dead_bytes += t->bytes; g_bw_store -= t->bytes; if (udc_dead) g_udc_saved_bytes += t->bytes; }

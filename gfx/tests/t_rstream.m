@@ -1,3 +1,6 @@
+// link: @metal
+// run: DM_NVN_RENDER_STREAM=1 MTL_DEBUG_LAYER=1
+// run: DM_NVN_RENDER_STREAM=0 -- --off
 // Encode stage (nvn_render_stream.h; MacNativeGames, MIT): with DM_NVN_TBDR=0 render passes are encoded on a worker thread. 4,096 draws in one pass,
 // each bound to its own uniform block (the argument table address travels as a packet) and scissored to its own pixel, write a colour made of its
 // index: every pixel must be its draw's, so packets kept their order and every draw read the address set before it (4,096 draws are more than the
@@ -27,7 +30,7 @@ int main(int argc, char **argv) { @autoreleasepool {
     mtl_init();
 #if !DM_NVN_M3
     // The default (plan item 245): on on iOS, off elsewhere, the switch either way
-    EXPECT("unset on iOS: on [-DDM_TEST_RS_DEFAULT_OFF: off]", 1, rs_default_on(NULL, 1));
+    EXPECT("unset on iOS: on", 1, rs_default_on(NULL, 1));
     EXPECT("... unset elsewhere: off", 0, rs_default_on(NULL, 0));
     EXPECT("... DM_NVN_RENDER_STREAM=0 on iOS: off, =1 elsewhere: on", 1, !rs_default_on("0", 1) && rs_default_on("1", 0));
 #endif

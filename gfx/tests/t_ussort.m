@@ -1,3 +1,4 @@
+// link: @metal
 // Uniform snapshot preparation (gfx/nvn/core/usnap.c us_rng_sort / us_seen / us_copy_all): the radix sort orders the bindings by start as qsort does (random,
 // clustered and repeated starts, high bits shared or not); a binding repeated through a submission is collected once; a snapshot above US_PAR_MIN bytes
 // is copied in parts on worker threads and every copy holds its range's bytes. Negative control: DM_NVN_UBO_SNAPSHOT_PAR=0 fails "copied in parts".

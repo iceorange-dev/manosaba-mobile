@@ -1,3 +1,6 @@
+// link: @metal
+// run: 
+// run: MTL_DEBUG_LAYER=1
 // Depth and stencil targets made without memory (DM_NVN_DS_MEMORYLESS, gfx/nvn/mtl/rtheap.inc dsml_*; plan item 280), on the GPU through the
 // replay. A depth target a pass clears at its start is a memoryless MTLTexture (no allocated size), the depth test works in the pass (two
 // overlapping triangles, the nearer drawn first stays) and the pass ends without storing it (Metal's validation, the second run of this test:
@@ -65,30 +68,30 @@ int main(void) { @autoreleasepool { setvbuf(stdout, NULL, _IONBF, 0); setenv("DM
     run(&a, &d, 1, 1, px); EXPECT("the next submission: the same texture, the same picture", 1, serial_get(d.serial) == m && px[0] == 255 && px[1] == 0);
     // ② a pass that loads it
     run(&a, &d, 0, 0, px); mtl_dsml_stats(st);
-    EXPECT("a pass that does not clear it: made again with memory, counted [-DDM_TEST_DSML_NO_PROMOTE]", 1, !memless(&d) && serial_get(d.serial) != nil && st[1] == 1);
+    EXPECT("a pass that does not clear it: made again with memory, counted", 1, !memless(&d) && serial_get(d.serial) != nil && st[1] == 1);
     run(&a, &d, 1, 1, px); mtl_dsml_stats(st);
     EXPECT("... and it stays so: cleared and drawn again, the picture right, not counted again", 1, !memless(&d) && px[0] == 255 && px[1] == 0 && st[1] == (memless(&d) ? 0 : 1));
     // ③ any use that is not a pass's
     tex_t e = tex(NVN_FORMAT_DEPTH32F_STENCIL8); run(&a, &e, 1, 1, px);
     EXPECT("a second target: without memory", 1, memless(&e));
     id<MTLTexture> r = tex_mtl(&e); mtl_dsml_stats(st);
-    EXPECT("asked for by anything but a pass (a binding, a copy, a read): with memory, counted [-DDM_TEST_DSML_NO_PROMOTE]", 1, r && r.storageMode != MTLStorageModeMemoryless && serial_get(e.serial) == r && st[1] == 2);
+    EXPECT("asked for by anything but a pass (a binding, a copy, a read): with memory, counted", 1, r && r.storageMode != MTLStorageModeMemoryless && serial_get(e.serial) == r && st[1] == 2);
     // (what asks first decides: a pass that loads, or anything but a pass, gets a texture with memory and nothing is counted)
     { tex_t y = tex(NVN_FORMAT_DEPTH32F_STENCIL8), z = tex(NVN_FORMAT_DEPTH24); uint64_t s0[2], s1[2]; mtl_dsml_stats(s0);
       run(&a, &y, 0, 0, px); id<MTLTexture> zm = tex_mtl(&z); mtl_dsml_stats(s1);
-      EXPECT("first asked for by a pass that loads it: with memory from the start, not counted [-DDM_TEST_DSML_ANY_FIRST_USE]", 1, !memless(&y) && serial_get(y.serial) != nil && s1[0] == s0[0] && s1[1] == s0[1]);
-      EXPECT("first asked for by anything but a pass: with memory from the start [-DDM_TEST_DSML_ANY_FIRST_USE]", 1, zm && zm.storageMode != MTLStorageModeMemoryless && s1[0] == s0[0] && s1[1] == s0[1]); }
+      EXPECT("first asked for by a pass that loads it: with memory from the start, not counted", 1, !memless(&y) && serial_get(y.serial) != nil && s1[0] == s0[0] && s1[1] == s0[1]);
+      EXPECT("first asked for by anything but a pass: with memory from the start", 1, zm && zm.storageMode != MTLStorageModeMemoryless && s1[0] == s0[0] && s1[1] == s0[1]); }
     { tex_t q = tex(NVN_FORMAT_DEPTH32F_STENCIL8); MTLPixelFormat pf = MTLPixelFormatInvalid; NSUInteger sc = 0, pw = 0, ph = 0; int ok = tex_peek(&q, &pf, &sc, &pw, &ph);
-      EXPECT("a look ahead describes a depth target without making it [-DDM_TEST_DSML_PEEK_MAKES]", 1, ok && pf == MTLPixelFormatDepth32Float_Stencil8 && sc == 1 && pw == 8 && ph == 8 && serial_get(q.serial) == nil);
-      run(&a, &q, 1, 1, px); EXPECT("... and its pass, which clears it, makes it without memory [-DDM_TEST_DSML_PEEK_MAKES]", 1, memless(&q)); }
+      EXPECT("a look ahead describes a depth target without making it", 1, ok && pf == MTLPixelFormatDepth32Float_Stencil8 && sc == 1 && pw == 8 && ph == 8 && serial_get(q.serial) == nil);
+      run(&a, &q, 1, 1, px); EXPECT("... and its pass, which clears it, makes it without memory", 1, memless(&q)); }
     // ④ two objects of one storage: the second follows the first at its next pass
     static uint8_t store[4096]; tex_t f1 = tex(NVN_FORMAT_DEPTH32F_STENCIL8), f2 = tex(NVN_FORMAT_DEPTH32F_STENCIL8); f1.mem = f2.mem = (void *)store; f1.size = f2.size = 320;
     run(&a, &f1, 1, 1, px); run(&a, &f2, 1, 1, px);
     EXPECT("two objects of one storage: each without memory", 1, memless(&f1) && memless(&f2));
     tex_mtl(&f1); run(&a, &f2, 1, 1, px); mtl_dsml_stats(st);
-    EXPECT("one of them needs memory: the other gets it at its next pass, counted once [-DDM_TEST_DSML_NO_PROMOTE]", 1, !memless(&f1) && !memless(&f2) && st[1] == 3 && px[0] == 255);
+    EXPECT("one of them needs memory: the other gets it at its next pass, counted once", 1, !memless(&f1) && !memless(&f2) && st[1] == 3 && px[0] == 255);
     // ⑤ the limit
     for (int k = 3; k < DSML_MAX; k++) { tex_t g = tex(NVN_FORMAT_DEPTH32F_STENCIL8); run(&a, &g, 1, 1, px); tex_mtl(&g); }
     tex_t h = tex(NVN_FORMAT_DEPTH32F_STENCIL8); run(&a, &h, 1, 1, px); mtl_dsml_stats(st);
-    EXPECT("after DSML_MAX targets needed memory the next is made with it [-DDM_TEST_DSML_NO_PROMOTE]", 1, st[1] == DSML_MAX && !memless(&h) && px[0] == 255);
+    EXPECT("after DSML_MAX targets needed memory the next is made with it", 1, st[1] == DSML_MAX && !memless(&h) && px[0] == 255);
     printf("== %d checks, %d failed ==\n", count, fail); return fail != 0; } }

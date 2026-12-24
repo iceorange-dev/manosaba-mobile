@@ -1,3 +1,4 @@
+// link: host/runtime/crash.c host/runtime/plat_apple.c gfx/nvn/nvn_dirty.c
 // A pool registered on a host page that another pool has already write-protected (nvn_dirty.c, plan item 118; acnh-mobile c2af194's
 // t_dirty_shared.c, MIT, as is but for the checks being named): pool A takes a whole host page and is protected, a pool registered in a
 // recycled slot shares that page (adj, at +4 KiB); the game writes into adj: both A and adj must see the write (adj's range started "not

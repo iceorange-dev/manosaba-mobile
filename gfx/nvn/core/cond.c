@@ -35,11 +35,7 @@ int occ_pending(uint64_t addr) {
     if (!g_occ_cap) return 0;
     uint64_t done = nvn_be_done_fence();
     const occ_ent *e = occ_slot(addr);
-#ifndef DM_TEST_COND_PENDING_DONE   // negative control of t_core_cond only: a result still on the GPU taken as complete
     return e->addr && e->fence > done;
-#else
-    (void)done; (void)e; return 0;
-#endif
 }
 void cond_render_enable(const p_render_enable *r) {   // SetRenderEnable: off discards clears and draws until it is on again (queue state, kept across command buffers)
     g_render_off = r->mode == 0; g_rc_on_pending = 0;

@@ -184,7 +184,6 @@ static int listing_query(double left, int *n_out, int *pr_out) {
             }
             g = 1; [q stopQuery]; [NSNotificationCenter.defaultCenter removeObserver:obs]; dispatch_semaphore_signal(sem); }];
         if (![q startQuery]) { [NSNotificationCenter.defaultCenter removeObserver:obs]; obs = nil; g = -1; dispatch_semaphore_signal(sem); } };
-#ifndef DM_TEST_CLOUD_ALWAYS_DISPATCH   // negative control of t_cloudlist only: the main queue even from the main thread
     if (NSThread.isMainThread) {
         startq();
         NSDate *until = [NSDate dateWithTimeIntervalSinceNow:left];
@@ -192,7 +191,6 @@ static int listing_query(double left, int *n_out, int *pr_out) {
             [NSRunLoop.currentRunLoop runMode:NSDefaultRunLoopMode beforeDate:[NSDate dateWithTimeIntervalSinceNow:MIN(0.05, until.timeIntervalSinceNow)]];
         if (!g) { [q stopQuery]; if (obs) [NSNotificationCenter.defaultCenter removeObserver:obs]; }
     } else
-#endif
     {
         dispatch_async(dispatch_get_main_queue(), startq);
         if (dispatch_semaphore_wait(sem, dispatch_time(DISPATCH_TIME_NOW, (int64_t)(left * NSEC_PER_SEC))))

@@ -31,9 +31,6 @@ static inline dm_rect dm_fit_center(dm_rect b, double ga) {
 // gives an area, the largest picture of the ratio fits it at the place nearest the centered one; the largest of those wins, then the nearest
 static inline int dm_fit_rect(dm_rect b, double ga, const dm_rect *avoid, int n, dm_rect *out) {
     dm_rect c = dm_fit_center(b, ga); *out = c;
-#ifdef DM_TEST_FIT_IGNORE_AVOID   // negative control of t_fit_rect only: the regions are not looked at (the picture stays centered over them)
-    n = 0;
-#endif
     dm_rect av[DM_FIT_MAX_AVOID]; int m = 0, hit = 0;
     for (int i = 0; i < n && m < DM_FIT_MAX_AVOID; i++) {
         dm_rect r = avoid[i];

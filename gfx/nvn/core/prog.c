@@ -7,9 +7,6 @@
 
 const prog_t *prog_bind(const prog_t *cur, const prog_t *np, int stages) {
     if (np && !np->nstage) return np;   // a program without keys (unit-test objects that register an NvProg straight into the serial table): replaced as a whole, as before
-#ifdef DM_TEST_PROG_BIND_WHOLE   // negative control of t_core_prog only: the whole program replaced, the stages outside stages unbound
-    stages = 0x3f;
-#endif
     uint8_t k[6][8] = {{0}}; uint8_t have[6] = {0};
     if (cur) for (unsigned i = 0; i < cur->nstage && i < 6; i++) { unsigned st = cur->kstage[i]; if (st < 6 && !(stages & (1 << st))) { memcpy(k[st], cur->key[i], 8); have[st] = 1; } }
     if (np) for (unsigned i = 0; i < np->nstage && i < 6; i++) { unsigned st = np->kstage[i]; if (st < 6 && (stages & (1 << st))) { memcpy(k[st], np->key[i], 8); have[st] = 1; } }

@@ -190,10 +190,8 @@ static void on_stop(int sig, siginfo_t *si, void *uc_) {
     int e = errno; const ucontext_t *uc = uc_; const mcontext_t *m = &uc->uc_mcontext;
     for (int i = 0; i < 29; i++) r->r.x[i] = m->regs[i];
     r->r.fp = m->regs[29]; r->r.lr = m->regs[30]; r->r.sp = m->sp; r->r.pc = m->pc; r->r.cpsr = (uint32_t)m->pstate; r->r.has_v = 0;
-#ifndef DM_TEST_STOP_NO_V
     for (const struct _aarch64_ctx *h = (const void *)m->__reserved; h->magic && (const uint8_t *)h < m->__reserved + sizeof m->__reserved; h = (const void *)((const uint8_t *)h + h->size))
         if (h->magic == FPSIMD_MAGIC) { const struct fpsimd_context *f = (const void *)h; memcpy(r->r.v, f->vregs, sizeof r->r.v); r->r.fpsr = f->fpsr; r->r.fpcr = f->fpcr; r->r.has_v = 1; break; }
-#endif
     atomic_store(&r->stopped, 1); futex(&r->stopped, FUTEX_WAKE, INT_MAX, NULL);
     while (!atomic_load(&r->go)) futex(&r->go, FUTEX_WAIT, 0, NULL);
     atomic_store(&r->go, 0); atomic_store(&r->stopped, 0); futex(&r->stopped, FUTEX_WAKE, INT_MAX, NULL);

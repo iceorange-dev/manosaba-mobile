@@ -1,3 +1,4 @@
+// link: @metal
 // The Metal 4 feedback queue's autorelease pool (nvn_mtl.m g_feedback_q, plan item 159; lordran-native 6145d1d's test, MIT, written anew): an object
 // autoreleased in one work item is released before the next work item runs. A queue without a pool per work item (-DDM_TEST_FEEDBACK_NO_POOL): 1
 // fails. Metal 3 has no feedback queue: nothing to check there

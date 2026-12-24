@@ -1,3 +1,4 @@
+// link: @core
 // The deferred merged pass's decisions without a GPU (gfx/nvn/core/defer.c, plan item 264), on synthetic command streams with the store
 // lookahead index built over them and the backend's lookups faked (a handle is the texture serial; one program: a fragment shader sampling
 // texture slot 0). A pass P that clears A, then a pass on B, then Q attaching A at the same index with C: a group, P's draw kept with the draw
@@ -78,7 +79,7 @@ int main(void) {
     for (int k = 1; k < 8; k++) memset(&g->cc[k], 0xab, sizeof g->cc[k]);   // what other clear colours the group holds must not reach a slot P does not cover
     defer_q_enter(q, slot);
     check("... Q's targets, P's clear made the load action of index 0", 1, R.has_rt && R.rt.n == 2 && R.rt.color[1] == &C && R.clear_c[0] && R.cc[0].blue == 0.75);
-    check("... none on C, which no P colour maps to [-DDM_TEST_DEFER_LMAP_ANY]", 0, R.clear_c[1]);
+    check("... none on C, which no P colour maps to", 0, R.clear_c[1]);
     check("... the group at Q, awaiting its draws", 1, g->at_q && g_defer_natq == 1 && defer_next(1, 0) == slot);
     defer_release_one(g); check("drawn and released: no group", 0, g_defer_nact + g_defer_natq + defer_has_active());
 
@@ -97,7 +98,7 @@ int main(void) {
     setenv("DM_NVN_DEFER", "0", 1); check("DM_NVN_DEFER=0: none", 0, made(d, 1)); unsetenv("DM_NVN_DEFER");
     check("... and with it unset again the same stream makes one", 1, made(d, 1));
     defer_reset(); g_shared = A.serial;
-    check("A's storage another object's too: none [-DDM_TEST_SHARED_NOT_SEEN]", 0, made(d, 1)); g_shared = 0;
+    check("A's storage another object's too: none", 0, made(d, 1)); g_shared = 0;
     check("... and one again without it", 1, made(d, 1));
     defer_reset();
     printf("== %d checks, %d failed ==\n", n, fail);

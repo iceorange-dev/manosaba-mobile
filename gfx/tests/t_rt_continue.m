@@ -1,3 +1,6 @@
+// link: @metal
+// run: MTL_DEBUG_LAYER=1
+// run: DM_NVN_TBDR=0 MTL_DEBUG_LAYER=1
 // A render pass continued into a later command buffer of the same submission, checked by its pixels (plan item 179; the ten cases of GirlNet's
 // d2r-mobile 639cf35 gfx/tests/t_p5r_rt_continue_gpu.m, MIT, written anew for this replay, and an eleventh). Recorded through the public NVN calls:
 // an 8x4 RGBA8 target of two levels with a depth-stencil (D32F S8) one, cleared (black, 0.875, 0x2d); the first command buffer draws red at depth
@@ -18,6 +21,7 @@
 // and draws green over it, 1 fails.
 #include "../nvn/nvn_mtl.m"
 #include "../nvn/hle_nvn.c"
+#include "nvn_names.h"
 const dm_game_profile dm_game = { .id = "test", .nvn_api_major = 55, .nvn_api_minor = 15, .nvn_c2 = {0x168, 128, 0x568, 128, 0x120, 8}, .nvn_depth_mode = 1 };
 uint64_t g_t0_ns;
 void dm_touch_screen(int w, int h) { (void)w; (void)h; }

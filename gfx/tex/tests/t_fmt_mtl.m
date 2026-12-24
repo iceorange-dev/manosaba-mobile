@@ -1,3 +1,4 @@
+// link: gfx/tex/nvn_fmt_mtl.c
 // Format table verification by actual creation: for every NVN format 0x01–0x9C take the mapping and actually create a 2D texture (with component remapping) on the local MTLDevice, counting how many can be created.
 // Criterion: every format with a non-zero mapping is created (newTextureWithDescriptor non-nil); also verify that every NVN format with sRGB in its name lands on a Metal _sRGB format.
 #import <Metal/Metal.h>

@@ -1,3 +1,4 @@
+// link: host/cloud/cloudsync.c
 // iCloud sync core (cloudsync.c), seconds: two local directories are two devices, a third is the cloud. Every expectation is worked out by hand from
 // the rules in cloudsync.c's header, not taken from running the code.
 #include <dirent.h>

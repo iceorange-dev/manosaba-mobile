@@ -1,3 +1,7 @@
+// link: @metal
+// run: MTL_DEBUG_LAYER=1
+// run: DM_NVN_FBX=all MTL_DEBUG_LAYER=1
+// run: DM_NVN_FBX=split MTL_DEBUG_LAYER=1
 // Draws that sample what their own pass draws (nvn_mtl.m fbx_prepare / fbx_sub, plan item 42), on the GPU through the production replay: an 8x8
 // RGBA8 target, programs that write a constant (B, C) and one that reads the target at its pixel and adds 0.25.
 // Default (a copy only after a texture-invalidating barrier that follows draws of the pass, as NVN defines it):

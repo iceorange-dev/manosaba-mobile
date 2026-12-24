@@ -1,3 +1,6 @@
+// link: @metal
+// run: 
+// run: DM_NVN_UBO_SNAPSHOT=0
 // Handle bindings of more than 32 and deferred bindings frozen at submit (plan item 61b, after bayonetta3-mobile's nvn55_snapshot.h, MIT, written
 // anew). Recorded through the public NVN calls, replayed as nvnQueueSubmitCommands does (mtl_sub_begin, index, snapshot, the lists, commit):
 //   40 separate textures from slot 4 and 70 separate samplers from slot 0 reach every slot (records of 32 and the rest), and a bind past the 128
@@ -9,6 +12,7 @@
 // More than 32 dropped (-DDM_TEST_BIND_NO_SPLIT): 4 fail; deferred handles read at every walk (-DDM_TEST_BH_EACH_READ): 2 fail.
 #include "../nvn/nvn_mtl.m"
 #include "../nvn/hle_nvn.c"
+#include "nvn_names.h"
 const dm_game_profile dm_game = { .id = "test", .nvn_api_major = 55, .nvn_api_minor = 15, .nvn_c2 = {0x168, 128, 0x568, 128, 0x120, 8}, .nvn_depth_mode = 1 };
 uint64_t g_t0_ns;
 void dm_touch_screen(int w, int h) { (void)w; (void)h; }

@@ -21,6 +21,7 @@ SRC = \
 	front/app_mac.m \
 	cloud/cloud.m \
 	cloud/cloudsync.c \
+	config.c \
 	front/cmdchan.c \
 	runtime/crash.c \
 	diag/diag.c \

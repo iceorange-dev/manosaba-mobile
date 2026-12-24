@@ -204,7 +204,7 @@ int main(void) {
             {nvn_rt_comp_on_period(5000000, 10000000, 33333333) == 5000000, "DM_RT_COMP fixed: 5 ms"},
             {got == 10000000, "p90 of 120 frames (108 at 8 ms, 12 at 30 ms) x 1.25: 10 ms"},
             {got2 == 0, "within 15 % of the declared 10 ms: no new declaration"},
-            {got3 == 13200000, "DM_RT_PEAK: one 12 ms frame among 8 ms ones: 1.1 x 12 = 13.2 ms over 1.25 x 8 [-DDM_TEST_RT_NO_PEAK: 10 ms]"},
+            {got3 == 13200000, "DM_RT_PEAK: one 12 ms frame among 8 ms ones: 1.1 x 12 = 13.2 ms over 1.25 x 8"},
             {got4 == 10000000, "... without it: 1.25 x the p90, 10 ms"},
         };
         for (int i = 0; i < (int)(sizeof f / sizeof *f); i++) { n++; printf("%-72s %s\n", f[i].why, f[i].ok ? "✓" : "✗"); fail += !f[i].ok; } }
@@ -213,7 +213,7 @@ int main(void) {
             {nvn_pres_time(1, 2400, 12.5) == 12.5, "a present with a ticket: the present thread's time for it"},
             {nvn_pres_time(1, 2400, 0) == 0, "... not on screen yet: no reading"},
             {nvn_pres_time(1, 2400, -1) == -1, "... dropped by the present thread: dropped"},
-            {nvn_pres_time(1, 0, 0) == -1, "discarded before it was queued (no ticket): counted as dropped [-DDM_TEST_PRES_DISCARD_NO_READING]"},
+            {nvn_pres_time(1, 0, 0) == -1, "discarded before it was queued (no ticket): counted as dropped"},
             {nvn_pres_time(0, 0, 0) == 0, "its ticket not known yet (the present job has not run): no reading"},
         };
         for (int i = 0; i < (int)(sizeof f / sizeof *f); i++) { n++; printf("%-72s %s\n", f[i].why, f[i].ok ? "\xe2\x9c\x93" : "\xe2\x9c\x97"); fail += !f[i].ok; } }

@@ -36,17 +36,13 @@ static inline void dm_pulse_note(dm_pulse_lim *s, float peak, uint64_t now) {
 static inline float dm_pulse_take(dm_pulse_lim *s, uint64_t now) {
     if (!(s->peak > 0)) return 0;
     if (now < s->last_signal || now - s->last_signal > DM_PULSE_STALE_NS || now - s->burst_start > DM_PULSE_BURST_NS || s->pulses >= DM_PULSE_BURST_MAX) { s->peak = 0; return 0; }
-#ifndef DM_TEST_PULSE_NO_GAP   // negative control of t_haptics only: pulses as often as asked
     if (s->last_pulse && now >= s->last_pulse && now - s->last_pulse < DM_PULSE_GAP_NS) return 0;
-#endif
     float p = s->peak; s->peak = 0; s->last_pulse = now; s->pulses++; return p;
 }
 typedef struct { uint64_t retry_at; unsigned fails; } dm_phone_eng;
 // Whether to make and start the phone's engine now, for a pulse of strength `pulse`; focus: dm_focus_now() (1 in focus, 2 out of focus, 3 background)
 static inline int dm_phone_engine_due(const dm_phone_eng *e, float pulse, int focus, uint64_t now) {
-#ifndef DM_TEST_PHONE_ENG_ANY_FOCUS   // negative control of t_haptics only: made whatever the focus
     if (focus != 1) return 0;
-#endif
     return pulse > 0 && now >= e->retry_at;
 }
 static inline void dm_phone_engine_failed(dm_phone_eng *e, uint64_t now) {

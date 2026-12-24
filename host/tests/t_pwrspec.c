@@ -6,7 +6,7 @@ int main(void) {
         {"2", 1, 2, 0, 100, 240, "2: two CPU threads, no GPU, 240 s"},
         {"2:240", 1, 2, 0, 100, 240, "2:240: the same, seconds given"},
         {"2:gpu:120", 1, 2, 1, 100, 120, "2:gpu:120: the GPU fully busy, 120 s"},
-        {"2:gpu60:240", 1, 2, 1, 60, 240, "2:gpu60:240: the GPU 60 % busy [-DDM_TEST_PWRSPEC_NO_DUTY: 100]"},
+        {"2:gpu60:240", 1, 2, 1, 60, 240, "2:gpu60:240: the GPU 60 % busy"},
         {"0:gpu", 1, 0, 1, 100, 240, "0:gpu: the GPU alone"},
         {"12:gpu150", 1, 8, 1, 100, 240, "12:gpu150: threads capped at 8, a share outside 1-99 is full"},
         {"", 0, 0, 0, 0, 0, "empty: no test, the game starts"},

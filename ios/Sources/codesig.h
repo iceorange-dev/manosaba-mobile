@@ -48,9 +48,6 @@ static inline int dm_codesig_bool(const uint8_t *f, size_t n, const char *key) {
     for (size_t i = 0; i + kl + 11 <= len; i++) {
         if (memcmp(x + i, "<key>", 5) || memcmp(x + i + 5, key, kl) || memcmp(x + i + 5 + kl, "</key>", 6)) continue;
         size_t j = i + 11 + kl; while (j < len && (x[j] == ' ' || x[j] == '\t' || x[j] == '\n' || x[j] == '\r')) j++;
-#ifdef DM_TEST_CODESIG_ANY_VALUE   // negative control of t_codesig only: the key's presence taken as true
-        return 1;
-#endif
         return j + 7 <= len && !memcmp(x + j, "<true/>", 7);
     }
     return 0;

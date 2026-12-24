@@ -13,11 +13,7 @@
 
 ANativeWindow *front_android_window(void);   // android/front_android.c (NULL: no window now)
 static pthread_mutex_t g_mu = PTHREAD_MUTEX_INITIALIZER;
-#ifndef DM_TEST_VK_NIMG
 #define NIMG 16   // swapchain images held (a Mali-G68 made 9 when 8 were asked for: LASRecompAndroid 2557e57)
-#else
-#define NIMG DM_TEST_VK_NIMG
-#endif
 static struct {
     ANativeWindow *win; VkSurfaceKHR surf; VkSwapchainKHR sc; VkFormat fmt; VkExtent2D ext; uint32_t n; VkImage img[NIMG];
     VkSemaphore acq[4], rel[NIMG]; VkFence fence[4]; VkCommandPool pool; VkCommandBuffer cb[4]; uint32_t at; int srgb;
@@ -87,12 +83,8 @@ static int make_locked(ANativeWindow *w, int srgb) {
         return 0; }
     P.sc = sc; P.fmt = got; P.ext = ext; P.srgb = srgb;
     uint32_t ni = 0; VK(vkGetSwapchainImagesKHR(V.dev, sc, &ni, NULL));
-#ifndef DM_TEST_VK_IMG_FIXED   // negative control of t_vk_be only: room for 8 assumed, as before
     if (ni > NIMG) { VLOG("[red] the swapchain has %u images, more than the %d held: not shown", ni, NIMG); vkDestroySwapchainKHR(V.dev, sc, NULL); P.sc = VK_NULL_HANDLE; return 0; }
     P.n = ni;
-#else
-    P.n = 8;
-#endif
     VK(vkGetSwapchainImagesKHR(V.dev, sc, &P.n, P.img));
     VLOG("swapchain %ux%u, %u images, format %d (%s, the window texture %s), transform %#x (the window's %#x)", ext.width, ext.height, P.n, (int)got,
          got == want ? "as wanted" : "[red] not the one wanted", srgb ? "sRGB" : "linear", ci.preTransform, cap.currentTransform);

@@ -24,11 +24,9 @@ static inline int il2cpp_str(il2cpp_read_fn rd, uint64_t a, char *out, size_t n)
 }
 static inline int il2cpp_ident(const char *s, int empty_ok) {   // letters, digits and _`<>.=$|+-, starting with a letter, _, < or $
     if (!*s) return empty_ok;
-#ifndef DM_TEST_IL2CPP_NO_CHECK   // negative control of t_il2cpp_obj only: any string is a name
     char c = s[0];
     if (!((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || c == '_' || c == '<' || c == '$')) return 0;
     for (; *s; s++) { c = *s; if (!((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || strchr("_`<>.=$|+-", c))) return 0; }
-#endif
     return 1;
 }
 static inline int il2cpp_class_of(uint64_t obj, il2cpp_read_fn rd, char *out, size_t n) {

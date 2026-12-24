@@ -22,11 +22,7 @@ static inline int scissor_full_of(const p_scissor *sc, int has_sc, const tex_t *
 // with one is not hoisted, deferred or merged (plan item 219: a lead 62j left, from DavidZande/MacNativeGames 907138d)
 int nvn_be_tex_shared(const tex_t *t);   // (the backend provides)
 static inline int tex_shared(const tex_t *t) {
-#ifndef DM_TEST_SHARED_NOT_SEEN   // negative control of t_core_pass, t_core_defer and t_core_fuse only: shared storage not looked for, as before
     return t && nvn_be_tex_shared(t);
-#else
-    (void)t; return 0;
-#endif
 }
 int rt_any_shared(const p_set_rt *r);   // any target of r, counted and logged (a rewrite's refusal)
 // Same set of targets: compared by texture serial and view (not by object pointer: the game may copy texture objects by value)

@@ -1,3 +1,4 @@
+// link: t_condvar_stub.c host/hle/hle_thread.c host/runtime/plat_apple.c
 // The lock / condition variable trace in the thread dump (hle_thread.c kt / kt_dump): a guest thread waits on a condition variable (untimed), the
 // main thread signals it, the guest unlocks; the dump lists the wait, the wake, the signal and the unlock with their addresses, and leaves out a
 // timed wait on another key. DM_DEBUG_CV_LATE_WAIT=20000 (set here) starts every condition variable wait 20 ms late. A signal that comes before the

@@ -33,8 +33,8 @@ out of git by design.
 
 ## Testing
 
-Check a working copy with `make -C host/tests run`, `make -C host/tests run-ubsan`, `make -C gfx/tests run`, `make -C gfx/tests run-m3`,
-`make -C gfx/tex/tests run`, the tool tests (`for t in tools/tests/t_*.py; do python -I "$t"; done` in the venv), `verify/regress.sh --fuzz`,
+Check a working copy with `tools/test.py` (every C test: host, graphics on Metal 4 and Metal 3, textures; `-k NAME` for some), the tool tests
+(`for t in tools/tests/t_*.py; do python -I "$t"; done` in the venv), `verify/regress.sh --fuzz`,
 `tools/audit_public.py`, then a Mac run (README, Getting started) and `ios/run.sh build`. For Android (plan item 301): `make -C android
 GAME=manosaba`, `apk` and `test` (NDK r30; the APK's checks in `tools/tests/t_apk.py`), and with the test phone connected `make -C android
 run-tests`, a headless run of manosaba under adb (`work/scripts/android_smoke.sh <dir> <seconds>`: the RomFS and system font pushed once to
@@ -48,13 +48,12 @@ phone without touching it, `work/scripts/android_live.sh start [<save dir>]` (DM
 through its command channel (DM_CMD, host/front/cmdchan.c) with a test save of its own (a copy of the given save; HyperOS's pocket mode takes
 touches while the phone's top is covered, the channel's keys are not touches).
 
-**How a change is made.** One plan item at a time, each with a unit test and a broken version of the change that must fail it. A batch of
-items ends with the gfx tests (Metal 4 and Metal 3), the texture tests, the host tests and their sanitizer run, the public audit and the tool
-tests; `verify/regress.sh --fuzz` when the rewriter, a game's rules or `verify/equiv.py` changed; both IPAs (`ios/run.sh ipa`, `DM_IOS_M3=1
-ios/run.sh ipa`); the Android host and its tests, on the phone when it is connected, with a 40 s headless run; a short Mac run of the game
-(its prologue, and the first trial's debate from a save) against the previous batch's screenshots and red lines; then one commit whose subject
-starts with "Plan batch N". A change to `tools/patch_nso.py` or a game's `rules.py` changes the rewriter stamp in the products, so they are built again.
-The repository is public: `tools/audit_public.py` checks the git index before every push.
+**How a change is made.** One plan item at a time, each with a unit test. That the test can fail is shown while writing it, by breaking the code
+once; the broken version is not kept. A batch ends with `tools/test.py`, the tool tests, the public audit, `verify/regress.sh --fuzz` when the
+rewriter or the rules changed, both IPAs, the Android host and its tests (on the phone when it is connected), and a run of the game (the
+prologue, the first trial) whose pictures match the batch before; then one commit whose subject starts with "Plan batch N". A change to
+`tools/patch_nso.py` or `rules.py` changes the rewriter stamp, so the products are built again. The repository is public:
+`tools/audit_public.py` checks the git index before every push.
 
 **How the plan is kept.** A batch's record is its commit message: what changed, the measurements, the test results. The documents keep only
 the outcome. [docs/plan.md](docs/plan.md) holds what is left, at most three lines an item, and an item leaves it when nothing is left;

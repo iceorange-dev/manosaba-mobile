@@ -1,3 +1,6 @@
+// link: @metal
+// run: MTL_DEBUG_LAYER=1
+// run: -- off
 // BC1 kept as ASTC 4x4 on GPUs without BC (plan item 62c; gfx/tex/nvn_bc1astc.c, the kernel b1a in nvn_mtl.m). Random BC1 blocks of each kind,
 // transcoded on the CPU and decoded by Metal's own ASTC decoder, against bcdec's decode of the BC1 block (nvn_bc_decode):
 //   four colours (c0 > c1): every channel within 2 (the palette is ASTC's 2-bit weight set; bcdec rounds a 5-bit 3 to 25 where ASTC's bit

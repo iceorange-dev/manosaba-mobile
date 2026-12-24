@@ -1,3 +1,4 @@
+// link: @core
 // Pass planning without a GPU (gfx/nvn/core/pass.c, plan item 264), on synthetic command streams with the backend's lookups faked as in
 // t_core_store_index.c. The replay cursor: through calls back to the caller, jumps, then the submission's remaining handles; ops run early
 // skipped, and taken when the replay reaches them; the next segment after a list's end. The clear-only hoist: groups of new targets and full
@@ -87,8 +88,8 @@ int main(void) {
     int ng = hoist_at(f, G);
     check("draws, new targets cleared in full, this pass's targets again: one group run early, its two ops skipped", 1, ng == 1 && G[0].rt_op == g0 && G[0].nops == 1 && G[0].ops[0] == g1 && G[0].clear_c[0] && g_hoist_n == 2);
     check("... not planned again while they are pending", 0, hoist_at(f, G)); g_hoist_n = 0;
-    S.tex[1][0] = B.serial; check("the cleared texture on a slot: none [-DDM_TEST_HOIST_BOUND_OK]", 0, hoist_at(f, G)); S.tex[1][0] = 0; g_hoist_n = 0;
-    g_shared = B.serial; check("the cleared texture's storage another object's too: none [-DDM_TEST_SHARED_NOT_SEEN]", 0, hoist_at(f, G)); g_shared = 0; g_hoist_n = 0;
+    S.tex[1][0] = B.serial; check("the cleared texture on a slot: none", 0, hoist_at(f, G)); S.tex[1][0] = 0; g_hoist_n = 0;
+    g_shared = B.serial; check("the cleared texture's storage another object's too: none", 0, hoist_at(f, G)); g_shared = 0; g_hoist_n = 0;
     check("... and planned again without it", 1, hoist_at(f, G)); g_hoist_n = 0;
     reset(); f = draw(); set_rt(&B, NULL); scissor(32, 32); clear(0); set_rt(&A, NULL); draw(); end();
     check("a clear under a partial scissor: none", 0, hoist_at(f, G));
@@ -108,7 +109,7 @@ int main(void) {
     reset(); ds_off(); f = draw(); draw(); end(); S.ds.dw = 1;
     check("the opening draw writes depth, nothing after it: depth (1)", 1, need_at(f)); ds_off();
     reset(); ds_off(); f = draw(); clear_ds(1, 0); draw(); end();
-    check("a clear inside the pass: both (3) [-DDM_TEST_DS_CLEAR_FREE]", 3, need_at(f));
+    check("a clear inside the pass: both (3)", 3, need_at(f));
     reset(); g_cur = 1; ds_state(1, 0, 0); draw(); end(); g_cur = 0; f = draw(); end();
     rest[0] = (uint64_t)(uintptr_t)g_mem[1]; nvn_exec_rest(rest, 1); ds_off();
     check("a remaining handle's draw tests depth: depth (1)", 1, need_at(f));
@@ -130,14 +131,14 @@ int main(void) {
     check("... the ledger: 3 decided, 2 not stored, 3000 bytes off the stores", 1, g_sd_n_all == 3 && g_sd_n_dead == 2 && g_sd_dead_bytes == 3000 && g_bw_store == 3000);
     {   // 219: A's storage held by another live object too: a read through that one is under another serial
         att(0, &A, 0, 0, 1, 1); att(1, &D, 1, -1, 1, 1); g_nsd = 2; g_shared = A.serial; uint64_t sh0 = g_sd_n_shared; sd_decide(store); g_shared = 0;
-        check("A's storage another object's too: A written back (7), D's depth still not [-DDM_TEST_SHARED_NOT_SEEN]", 1, store[0] && g_sd[0].why == 7 && !store[1] && g_sd_n_shared == sh0 + 1);
+        check("A's storage another object's too: A written back (7), D's depth still not", 1, store[0] && g_sd[0].why == 7 && !store[1] && g_sd_n_shared == sh0 + 1);
         check("... what the lookahead left unstored is marked lost, what it stored is not", 1, !g_sd[0].lost && g_sd[1].lost);
     }
     {   // 280: D's texture has no memory (a depth target made so): its planes are not stored though a later draw loads the stencil
         att(0, &A, 0, 0, 1, 1); att(1, &D, 1, -1, 0, 1); att(2, &D, 2, -1, 0, 1); g_sd[1].nomem = g_sd[2].nomem = 1; g_nsd = 3; uint64_t b0 = (g_bw_store = 6000); sd_decide(store);
-        check("a target without memory: its depth and stencil not stored, off the stores' bytes [-DDM_TEST_NOMEM_STORED]", 1, !store[1] && !store[2] && g_bw_store == b0 - 6000);
+        check("a target without memory: its depth and stencil not stored, off the stores' bytes", 1, !store[1] && !store[2] && g_bw_store == b0 - 6000);
         int t0 = g_tbdr; g_tbdr = 0; att(0, &A, 0, 0, 0, 1); att(1, &D, 1, -1, 0, 1); g_sd[1].nomem = 1; g_nsd = 2; uint8_t s2[SD_MAX] = {9, 9}; sd_decide(s2); g_tbdr = t0;
-        check("... with the rewrites off too, the colour stored as before [-DDM_TEST_NOMEM_STORED]", 1, s2[0] == 1 && s2[1] == 0);
+        check("... with the rewrites off too, the colour stored as before", 1, s2[0] == 1 && s2[1] == 0);
     }
     att(0, &A, 0, 0, 1, 1); g_nsd = 1; g_tbdr_off = TBP_STORE;
     store[0] = 9; sd_decide(store); check("the store part off: stored", 1, store[0]);
@@ -148,12 +149,12 @@ int main(void) {
     {   // 315a: the TBDR rewrites off (Tears of the Kingdom's default)
         int t0 = g_tbdr; g_tbdr = 0; att(0, &A, 0, 0, 1, 0); att(1, &A, 0, 1, 1, 1); att(2, &D, 1, -1, 0, 0); g_nsd = 3;
         uint64_t s0 = g_udc_saved_bytes; uint8_t st[SD_MAX] = {0}; sd_decide(st);
-        check("rewrites off: loaded and not written not stored, written stored, not loaded stored, 1000 bytes saved [-DDM_TEST_UDC_TBDR_ONLY]", 1, !st[0] && st[1] && st[2] && g_udc_saved_bytes == s0 + 1000);
+        check("rewrites off: loaded and not written not stored, written stored, not loaded stored, 1000 bytes saved", 1, !st[0] && st[1] && st[2] && g_udc_saved_bytes == s0 + 1000);
         int u0 = g_udc_ab; g_udc_ab = 0; att(0, &A, 0, 0, 1, 0); g_nsd = 1; sd_decide(st);
         check("... DM_NVN_UNWRITTEN_DC=0: stored", 1, st[0] == 1);
         g_udc_ab = u0; g_tbdr = t0;
     }
-    // a full pass: 8 colours, the depth and the stencil are 10 records (the old 9 overflowed g_sd and the store arrays) [-DDM_TEST_SD_MAX=9]
+    // a full pass: 8 colours, the depth and the stencil are 10 records (the old 9 overflowed g_sd and the store arrays)
     check("the store records hold 8 colours, the depth and the stencil", 1, (int)(sizeof g_sd / sizeof g_sd[0]) >= 10);
     if ((int)(sizeof g_sd / sizeof g_sd[0]) >= 10) {   // (not run in the broken variant: it would write past the arrays)
         for (int k = 0; k < 8; k++) att(k, &A, 0, k, 1, 1);

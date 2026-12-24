@@ -20,7 +20,7 @@ int main(void) {
     memcpy(bad, a, sizeof bad); bad[0] ^= 0x55;
     size_t na = bfttf_decrypt(a, sizeof a), nb = bfttf_decrypt(b, sizeof b), nbad = bfttf_decrypt(bad, sizeof bad);
     check("the files we had (magic 0x18029a7f): 64 bytes, the font's", na == 64 && !memcmp(a, font, 64));
-    check("words byte-swapped (magic 0x7f9a0218, LASRecomp issue #48): the same 64 bytes [-DDM_TEST_BFTTF_ONE_ORDER: refused]", nb == 64 && !memcmp(b, font, 64));
+    check("words byte-swapped (magic 0x7f9a0218, LASRecomp issue #48): the same 64 bytes", nb == 64 && !memcmp(b, font, 64));
     check("a wrong magic: refused", nbad == 0);
     printf("t_bfttf: %d checks, %d failed\n", n, fail); return fail != 0;
 }

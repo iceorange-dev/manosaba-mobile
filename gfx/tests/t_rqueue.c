@@ -1,3 +1,4 @@
+// link: @metal
 // The queue's contract (plan item 61a; the cases of LASRecomp hjqcan c404f1d tools/test_render_queue.c, MIT, written anew for this replay: there
 // they run against a render queue, here against the submit call). Through the public NVN calls:
 //   nested lists kept: a parent calls a child recorded in game memory (an event +1 and a fence) and a child that overflows into a host segment
@@ -14,6 +15,7 @@
 // Completion is held only after QueueFinish: the submit waits for one of the four occlusion-count buffers (nvn_mtl.m g_vis_ring), so five
 // submissions not done stop the fifth. Built as t_nvn (make -C gfx/tests t_rqueue). The nested fence given the last submission's fence (-DDM_TEST_FENCE_SYNC_LAST): 5 fail.
 #include "../nvn/hle_nvn.c"
+#include "nvn_names.h"
 const dm_game_profile dm_game = { .id = "test", .nvn_api_major = 55, .nvn_api_minor = 15, .nvn_c2 = {0x168, 128, 0x568, 128, 0x120, 8}, .nvn_depth_mode = 1 };
 uint64_t g_t0_ns;
 void dm_touch_screen(int w, int h) { (void)w; (void)h; }
@@ -28,8 +30,8 @@ uint64_t mtl_test_done_to(uint64_t f);
 static int g_fail, g_n;
 #define EXPECT(name, want, got) do { long long w_ = (long long)(want), g_ = (long long)(got); g_n++;                 \
     printf("%-96s expected %-6lld → got %-6lld %s\n", name, w_, g_, w_ == g_ ? "✓" : "✗"); if (w_ != g_) g_fail++; } while (0)
-#define P(name) ((NVNT_##name)proc(#name))
-static PFNNVNDEVICEGETPROCADDRESSPROC gpa; static NVNdevice dev;
+#define P(name) ((__typeof__(&h_##name))proc(#name))
+static __typeof__(&h_nvnDeviceGetProcAddress) gpa; static NVNdevice dev;
 static void *proc(const char *n) { void *p = (void *)gpa(&dev, n); if (!p) { printf("address lookup failed %s\n", n); exit(1); } return p; }
 
 static NVNmemoryPool pool; static uint8_t poolmem[1 << 20] __attribute__((aligned(4096)));
@@ -49,7 +51,7 @@ static void *waiter(void *a) { waiter_t *w = a; w->result = P(nvnSyncWait)(w->s,
 static void *release_later(void *a) { (void)a; usleep(150000); mtl_test_done_hold(0); return NULL; }
 
 int main(void) {
-    gpa = (PFNNVNDEVICEGETPROCADDRESSPROC)((PFNNVNBOOTSTRAPLOADERPROC)h_nvnBootstrapLoader)("nvnDeviceGetProcAddress");
+    gpa = (__typeof__(gpa))h_nvnBootstrapLoader("nvnDeviceGetProcAddress");
     NVNdeviceBuilder db; P(nvnDeviceBuilderSetDefaults)(&db); P(nvnDeviceBuilderSetFlags)(&db, 0); P(nvnDeviceInitialize)(&dev, &db);
     NVNmemoryPoolBuilder pb; P(nvnMemoryPoolBuilderSetDevice)(&pb, &dev); P(nvnMemoryPoolBuilderSetDefaults)(&pb);
     P(nvnMemoryPoolBuilderSetStorage)(&pb, poolmem, sizeof poolmem); P(nvnMemoryPoolBuilderSetFlags)(&pb, 0x24); P(nvnMemoryPoolInitialize)(&pool, &pb);

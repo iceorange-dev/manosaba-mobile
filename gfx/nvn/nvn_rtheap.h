@@ -17,9 +17,6 @@ static inline int rt_heap_place(uint64_t off, uint64_t size, double scale, uint6
     if (!align) align = 1;
     uint64_t p = ((uint64_t)ceil((double)off * scale) + align - 1) / align * align;
     uint64_t limit = (uint64_t)floor((double)(off + size) * scale);
-#ifdef DM_TEST_RTHEAP_NO_LIMIT   // negative control of t_rtheap only: a target may run past its guest range × scale
-    limit = heap;
-#endif
     if (p + need > limit || p + need > heap) return 0;
     *place = p;
     return 1;

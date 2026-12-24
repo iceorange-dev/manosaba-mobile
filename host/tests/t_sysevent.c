@@ -1,3 +1,4 @@
+// link: t_condvar_stub.c host/hle/hle_thread.c host/runtime/plat_apple.c
 // SystemEvents of the service layer (hle_thread.c hle_bind_system_event / hle_signal_system_event, nxnative 8530042): a SystemEvent destroyed (both
 // handles closed) and bound again at the same address gets a new kernel event although a decoy event took the freed handle numbers (the handle table
 // hands out the lowest free slot): the signal reaches the new event, not the decoy; the same for 2,000 rounds. The binding used to outlive its handle:

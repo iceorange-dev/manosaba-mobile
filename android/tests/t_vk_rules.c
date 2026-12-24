@@ -18,7 +18,7 @@ int main(void) {
     // 308a: three attachments, the shader writes locations 0 and 2; attachment 2 an integer format; blending on for all; channel masks f, 3, f
     uint8_t m[8], b[8]; vk_color_rules(3, 0xf3f, 0x7, 0x5, 0x4, m, b);
     CHECK(m[0] == 0xf && b[0] == 1, "308a: a written float target keeps its channel mask and blends");
-    CHECK(m[1] == 0 && b[1] == 0, "308a: an attachment the shader does not write: no writes, no blending [-DDM_TEST_VK_MASK_CHMASK_ONLY]");
+    CHECK(m[1] == 0 && b[1] == 0, "308a: an attachment the shader does not write: no writes, no blending");
     CHECK(m[2] == 0xf && b[2] == 0, "308a: an integer target written: its mask, never blended");
     // 308b
     VkComponentSwizzle rgba[4] = {VK_COMPONENT_SWIZZLE_R, VK_COMPONENT_SWIZZLE_G, VK_COMPONENT_SWIZZLE_B, VK_COMPONENT_SWIZZLE_A}, rgbx[4] = {VK_COMPONENT_SWIZZLE_R, VK_COMPONENT_SWIZZLE_G, VK_COMPONENT_SWIZZLE_B, VK_COMPONENT_SWIZZLE_ONE};
@@ -26,7 +26,7 @@ int main(void) {
     const uint8_t rrrr[4] = {2, 2, 2, 2}, ggg1[4] = {3, 3, 3, 1}, none[4] = {0};
     vk_swz_rules(rgba, 1, rrrr, 1, ggg1, o);
     CHECK(o[0] == VK_COMPONENT_SWIZZLE_G && o[1] == VK_COMPONENT_SWIZZLE_G && o[2] == VK_COMPONENT_SWIZZLE_G && o[3] == VK_COMPONENT_SWIZZLE_ONE,
-          "308b: texture R R R R, view G G G 1: the view's replaces it (G G G one) [-DDM_TEST_VK_SWZ_COMPOSE]");
+          "308b: texture R R R R, view G G G 1: the view's replaces it (G G G one)");
     vk_swz_rules(rgbx, 0, none, 0, none, o);
     int ok = o[0] == VK_COMPONENT_SWIZZLE_R && o[3] == VK_COMPONENT_SWIZZLE_ONE;
     vk_swz_rules(bgr, 1, (const uint8_t[4]){2, 3, 4, 5}, 0, none, o);
@@ -36,7 +36,7 @@ int main(void) {
     samp_par p; memset(&p, 0, sizeof p); p.minf = NVN_MIN_FILTER_LINEAR_MIPMAP_LINEAR; p.magf = NVN_MAG_FILTER_LINEAR; p.aniso = 8; samp_par q = p;
     vk_filter_rules(0, &p); vk_filter_rules(1, &q);
     CHECK(p.magf == NVN_MAG_FILTER_NEAREST && p.minf == NVN_MIN_FILTER_NEAREST_MIPMAP_NEAREST && p.aniso == 1,
-          "308h: a format not filtered linearly: nearest filters, mip levels kept, no anisotropy [-DDM_TEST_VK_FILTER_ANY]");
+          "308h: a format not filtered linearly: nearest filters, mip levels kept, no anisotropy");
     CHECK(q.magf == NVN_MAG_FILTER_LINEAR && q.minf == NVN_MIN_FILTER_LINEAR_MIPMAP_LINEAR && q.aniso == 8, "308h: a filterable format: the sampler as the game set it");
     // 308e
     uint8_t uuid[VK_UUID_SIZE], h[64]; for (int i = 0; i < VK_UUID_SIZE; i++) uuid[i] = (uint8_t)(i * 7 + 1);
@@ -45,7 +45,7 @@ int main(void) {
     uint8_t other[64]; memcpy(other, h, 64); other[20] ^= 1; int ouuid = vk_pcache_ok(other, 64, 0x5143, 0x44050001, uuid);
     int odev = vk_pcache_ok(h, 64, 0x5143, 0x44050002, uuid), oven = vk_pcache_ok(h, 64, 0x13b5, 0x44050001, uuid);
     CHECK(own && !shrt, "308e: this device's cache taken; a file shorter than its header not");
-    CHECK(!ouuid && !odev && !oven, "308e: another pipeline cache UUID, device or vendor: started empty [-DDM_TEST_VK_PCACHE_ANY]");
+    CHECK(!ouuid && !odev && !oven, "308e: another pipeline cache UUID, device or vendor: started empty");
     // 309
     vk_rate_vote v = {0}; int first = 0, at = 0;
     for (int i = 1; i <= 100; i++) { int r = vk_rate_rules(&v, 60); if (r && !first) { first = r; at = i; } }
@@ -53,7 +53,7 @@ int main(void) {
     int flap = 0; for (int i = 0; i < 10; i++) flap |= vk_rate_rules(&v, i & 1 ? 60 : 30);   // back and forth: no vote
     int later = 0, lat = 0; for (int i = 1; i <= 70; i++) { int r = vk_rate_rules(&v, 30); if (r && !later) { later = r; lat = i; } }
     CHECK(first == 60 && at == 60 && !again, "309: 60 fps voted at the 60th present, not again while it holds");
-    CHECK(!flap && later == 30 && lat == 60, "309: back and forth: no vote; a change to 30 voted after its own 60 presents [-DDM_TEST_VK_VOTE_EVERY]");
+    CHECK(!flap && later == 30 && lat == 60, "309: back and forth: no vote; a change to 30 voted after its own 60 presents");
     printf("t_vk_rules: %d checks, %d failed\n", n, fail);
     return fail != 0;
 }

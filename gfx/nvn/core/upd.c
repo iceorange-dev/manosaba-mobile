@@ -30,11 +30,7 @@ static struct { const upd_list *l; uint64_t ver, lo, hi, seq; } g_ul_seqc[256];
 uint64_t ul_seq(const upd_list *l, uint64_t lo, uint64_t hi) {
     if (!l->n || hi <= l->lo || lo >= l->hi) return 0;
     unsigned k = (unsigned)(((lo >> 4) ^ (hi >> 9) ^ ((uintptr_t)l >> 5)) & 255);
-#ifndef DM_TEST_UL_SEQ_STALE   // negative control of t_ubren only: an answer kept after the list changed
     if (g_ul_seqc[k].l == l && g_ul_seqc[k].ver == l->ver && g_ul_seqc[k].lo == lo && g_ul_seqc[k].hi == hi) return g_ul_seqc[k].seq;
-#else
-    if (g_ul_seqc[k].l == l && g_ul_seqc[k].lo == lo && g_ul_seqc[k].hi == hi) return g_ul_seqc[k].seq;
-#endif
     int a = 0, b = l->n; while (a < b) { int m = (a + b) / 2; if (l->e[m].lo < hi) a = m + 1; else b = m; }   // [0, a) start below hi
     uint64_t last = 0;
     for (int i = a - 1; i >= 0 && l->maxhi[i] > lo; i--) if (l->e[i].hi > lo && l->e[i].seq > last) last = l->e[i].seq;
@@ -51,14 +47,8 @@ void ul_apply(const upd_list *l, uint64_t lo, uint8_t *out, uint64_t n, uint64_t
     // The walk went from the newest start down, and updates of one start sit in the log oldest first: reversed, the list is runs already in order,
     // which the insertion sort below passes in about k steps. Tears of the Kingdom's frame applies ~90 updates of a few ranges per private copy, ~360
     // copies a frame: sorted from the walk's order that was ~4,000 moves a copy, 18 % of the replay's thread on the M5 (plan item 225)
-#ifndef DM_TEST_UL_NO_REVERSE   // negative control of t_nvn only: sorted from the walk's order (the result is the same, the time is not)
     for (int i = 0, j = k - 1; i < j; i++, j--) { int t = g_upd_idx[i]; g_upd_idx[i] = g_upd_idx[j]; g_upd_idx[j] = t; }
-#endif
-#ifndef DM_TEST_UB_NEWEST_FIRST   // negative control of t_nvn 5a2 only: the newest applied first, an older one over it
     for (int i = 1; i < k; i++) { int x = g_upd_idx[i], j = i - 1; while (j >= 0 && l->e[g_upd_idx[j]].seq > l->e[x].seq) { g_upd_idx[j + 1] = g_upd_idx[j]; j--; g_ren.ul_moves++; } g_upd_idx[j + 1] = x; }
-#else
-    for (int i = 1; i < k; i++) { int x = g_upd_idx[i], j = i - 1; while (j >= 0 && l->e[g_upd_idx[j]].seq < l->e[x].seq) { g_upd_idx[j + 1] = g_upd_idx[j]; j--; g_ren.ul_moves++; } g_upd_idx[j + 1] = x; }
-#endif
     for (int i = 0; i < k; i++) { const upd_ent *e = &l->e[g_upd_idx[i]]; uint64_t s0 = lo > e->lo ? lo : e->lo, e0 = hi < e->hi ? hi : e->hi; memcpy(out + (s0 - lo), e->data + (s0 - e->lo), e0 - s0); }
 }
 const int *ul_by_seq(const upd_list *l, int i, int j) {
@@ -78,11 +68,7 @@ void upd_sub_end(void) { ul_clear(&g_uh); }
 // the Kingdom's cave meshes then decoded their vertices with the constants another mesh had at the submit call and were drawn where that mesh is,
 // and a cave wall came and went with the culling of the mesh drawn in its place (plan item 62k)
 int upd_any(void) {
-#ifndef DM_TEST_UB_FLUSHED_SNAPSHOT   // negative control of t_nvn 5a3 only: private copies only while updates are unwritten, as before
     return g_uh.n > 0;
-#else
-    return g_nupd > 0;
-#endif
 }
 uint64_t upd_overlap_seq(uint64_t lo, uint64_t hi) { return ul_seq(&g_upd, lo, hi); }
 void upd_apply(uint64_t lo, uint8_t *out, uint64_t n) { ul_apply(&g_uh, lo, out, n, 0); }
@@ -97,11 +83,7 @@ static ub_shadow g_shadow[UB_SHADOW_N];
 uint64_t upd_shadow_at(uint64_t lo, uint64_t size, void **buf, uint64_t sub, uint64_t need) {
     uint64_t seq = size ? ul_seq(&g_uh, lo, lo + size) : 0;
     if (!seq) return 0;
-#ifndef DM_TEST_UBSH_WHOLE   // negative control of t_core_upd only: the whole range copied whatever is read of it, as before
     if (!need || need > size) need = size;
-#else
-    need = size;
-#endif
     const us_ent *sc = us_find(lo, size);
     int pending = ul_seq(&g_upd, lo, lo + size) != 0;
     if (!sc && !pending) return 0;   // no snapshot (a GPU write of this submission reached it) and its updates written: memory on the GPU timeline is right
@@ -109,18 +91,10 @@ uint64_t upd_shadow_at(uint64_t lo, uint64_t size, void **buf, uint64_t sub, uin
     if (e->lo == lo && e->size == size && e->seq == seq && e->gpu && e->ext >= need) { *buf = e->buf; g_ren.reuse++; return e->gpu; }   // seq only grows: an entry of an earlier submission never matches
     uint64_t pad = lo & 255, incr0 = g_ren.incr; (void)incr0; uint8_t *cpu; uint64_t gpu; void *ab; nvn_be_arena((size_t)(size + pad), &cpu, &gpu, &ab); cpu += pad; gpu += pad;   // same offset modulo 256 as the original (as the snapshots)
     if (sc) {
-#ifndef DM_TEST_UBSH_ANY_SUB   // negative control of t_ubren only: a copy of an earlier submission taken as the base
         int same = e->sub == sub;
-#else
-        int same = 1;
-#endif
         // From the range's previous copy of this submission as far as that one goes, with the updates after it; what the reader reads past it
         // from the snapshot with all of them (a reader of little made the copy before: the vertex stage's 560 bytes, then the fragment stage's 2 KB)
-#ifndef DM_TEST_UBSH_BASE_FULL   // negative control of t_core_upd only: a copy of fewer bytes is no base at all (every such copy from the snapshot)
         uint64_t have = e->lo == lo && e->size == size && same && e->cpu && e->seq <= seq ? (e->ext < need ? e->ext : need) : 0;
-#else
-        uint64_t have = e->lo == lo && e->size == size && same && e->cpu && e->seq < seq && e->ext >= need ? need : 0;
-#endif
         if (have) { memcpy(cpu, e->cpu, (size_t)have); if (e->seq < seq) ul_apply(&g_uh, lo, cpu, have, e->seq); g_ren.incr++; }
         if (have < need) { memcpy(cpu + have, sc->cpu + (lo - sc->lo) + have, (size_t)(need - have)); upd_apply(lo + have, cpu + have, need - have); }
     } else {   // no snapshot and updates not written (upd_guard_draw could not write them first): memory with the pending writes, the updates among them
@@ -128,9 +102,6 @@ uint64_t upd_shadow_at(uint64_t lo, uint64_t size, void **buf, uint64_t sub, uin
         if (!pend_read_x(lo, cpu, need, g_pend.n, 0)) { g_ren.unknown++; RED_ONCE(90, "renamed uniform update: range %#llx+%llu has no snapshot and a GPU write of unknown content (first case): its copy may be stale", (unsigned long long)lo, (unsigned long long)size); }
     }
     *e = (ub_shadow){lo, size, seq, gpu, sub, ab, sc ? cpu : NULL, need}; *buf = e->buf; g_ren.shadows++;
-#ifdef DM_TEST_UB_COPIED_FULL_ONLY   // negative control of t_ubren only: a copy from the range's previous copy not counted
-    if (g_ren.incr == incr0)
-#endif
     g_ren.copied += need;
     if (need > g_ren.copy_max) g_ren.copy_max = need;
     return e->gpu;

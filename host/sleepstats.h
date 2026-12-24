@@ -14,11 +14,7 @@ typedef struct { sleep_site s[SLEEP_SITES]; int ns; uint64_t t0, dropped; } slee
 typedef struct { uint64_t lr, lr2, nsvc, end_ns, run_t0; } sleep_run;   // a thread's last short sleep (lr 0: none)
 // How long the run a short sleep starting now continues has lasted (from its first sleep's start), or -1 when it starts a run of its own
 static inline int64_t sleep_run_age(const sleep_run *r, uint64_t lr, uint64_t lr2, uint64_t nsvc, uint64_t start_ns) {
-#ifndef DM_TEST_SLEEP_RUN_ANY_SVC   // negative control of t_sleepstats only: other system calls between two sleeps do not end a run
     int cont = r->lr == lr && r->lr2 == lr2 && nsvc == r->nsvc + 1 && start_ns >= r->end_ns && start_ns - r->end_ns <= 20000;
-#else
-    int cont = r->lr == lr && r->lr2 == lr2 && start_ns >= r->end_ns && start_ns - r->end_ns <= 20000;
-#endif
     return cont ? (int64_t)(start_ns - r->run_t0) : -1;
 }
 static inline int64_t sleep_run_update(sleep_run *r, uint64_t lr, uint64_t lr2, uint64_t nsvc, uint64_t start_ns, uint64_t end_ns, uint64_t asked_ns) {
@@ -33,11 +29,7 @@ static inline int64_t sleep_run_update(sleep_run *r, uint64_t lr, uint64_t lr2, 
 // their run, became 12,300, the wakeups 19,500-20,600 a second 13,600-15,700, CPU 0.13 -> 0.10 W and 0.30 -> 0.27 W in its busier windows,
 // frame time p95 16.9-17.1 against 17.0-18.3 ms, the shots the same; Tears of the Kingdom's short sleeps are never in a run (it is not touched)
 static inline uint64_t sleep_backoff_parse(const char *e) {   // the cap in ns from DM_SLEEP_BACKOFF's value (NULL: not set)
-#ifndef DM_TEST_SLEEP_BACKOFF_DEFAULT_OFF   // negative control of t_sleepstats only: off unless asked, as before
     if (!e) return 100000;
-#else
-    if (!e) return 0;
-#endif
     long long v = atoll(e); return v > 0 ? (uint64_t)v * 1000 : 0;
 }
 static inline uint64_t sleep_backoff_ns(int64_t age, uint64_t asked_ns, uint64_t cap_ns) {

@@ -1,3 +1,4 @@
+// link: host/runtime/plat_apple.c
 // AudioOut's release handoff to its notifier thread (host/hle/hle_audio.c notify_arm / notify_disarm; seedds/nxnative c76a424, MIT), as a
 // store-buffering litmus: the notifier armed, then in each round, at the same moment, the notifier disarms and looks at `pending` while a
 // release publishes `pending` and arms. The lost wakeup is both seeing the other's old value: the release not posting (armed still 1) and the

@@ -1,3 +1,5 @@
+// link: @metal
+// run: MTL_DEBUG_LAYER=1
 // FlushTexels as a CPU write of the region's storage (plan item 64j). An 8x8 RGBA8 texture in a CPU-cached pool that the GPU has written
 // (tex_gpu_write: its MTLTexture is the content):
 //   WriteTexels red over all of it, then FlushTexels of all of it: still red (its storage, zeros, is not taken: ours wrote the MTLTexture)

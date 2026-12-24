@@ -1,3 +1,5 @@
+// link: @metal
+// run: MTL_DEBUG_LAYER=1
 // Render targets of virtual pools in a heap (nvn_rtheap.h rt_heap_place, nvn_mtl.m rt_heap_texture; plan item 138, totk-mobile's placement rule,
 // Apache-2.0, written anew). The rule, on 20,000 random pairs of targets in a 64 MiB pool with Metal sizes 0.8-1.6 times their guest size: no two
 // targets disjoint in guest memory overlap in the heap; a target fitting its guest range × 1.25 is placed at its offset × 1.25, one that does not is

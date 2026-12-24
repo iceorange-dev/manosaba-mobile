@@ -5,14 +5,12 @@ static id<MTLFunction> g_draw_fz_fn;   // Specialized fragment function for this
 static int draw_admit(const p_draw *dw, const p_draw_idx *di, NvProg *__unsafe_unretained *out) {
     if (exec_draw_dropped()) return 0;   // rendering off, no program, depth bounds that admit no depth (gfx/nvn/core/exec.c)
     __unsafe_unretained NvProg *pr = prog_get(S.prog); *out = pr;
-#ifndef DM_TEST_DISCARD_DRAWN   // negative control of gfx/tests t_nvn64d only: drawn, as before
     if (S.raster_discard) {   // rasterizer discard (plan item 64d): nothing reaches the targets; a vertex stage that may write memory is reported, its writes lost
         __unsafe_unretained NvShader *vs = pr ? pr->sh[0] : nil;
         for (int i = 0; vs && i < vs->rf.nb; i++) if (vs->rf.b[i].kind == NVN_RB_IMG || vs->rf.b[i].kind == NVN_RB_SBUFP || vs->rf.b[i].kind == NVN_RB_SBUFU) {
             RED_ONCE(108, "rasterizer discard with a vertex shader that may write memory (%.16s): left out, its writes lost (first case)", vs->key); break; }
         return 0;
     }
-#endif
     if (g_nupd && !g_defer_replaying) upd_guard_draw(pr, di);   // before its render pass is opened
     if (g_ruler_truth == 0) {   // Ruler negative control (DM_NVN_RULER_NEG=<fragment key>): in the mode under test drop this shader's draws, and the ruler must report non-equivalence
         static const char *neg; static int ng = -1; if (ng < 0) { neg = getenv("DM_NVN_RULER_NEG"); ng = neg && *neg; }
@@ -95,9 +93,6 @@ static void vb_past_note(__unsafe_unretained NvShader *vs, const p_draw *dw) {
         int s_ = S.attr[a].stream; if (s_ >= 16 || !S.vbuf[s_].address || !S.vbuf[s_].size) continue;
         uint64_t st = S.stream[s_].stride, inst = dw->instances > 1 ? (uint64_t)dw->instances : 1;
         uint64_t el = !st ? 0 : S.stream[s_].divisor ? (uint64_t)dw->base_instance + (inst - 1) / S.stream[s_].divisor : (uint64_t)dw->first + (uint64_t)dw->count - 1;
-#ifdef DM_TEST_VB_PAST_FIRST   // negative control of t_argbind only: the first vertex taken for the last
-        if (!S.stream[s_].divisor) el = (uint64_t)dw->first;
-#endif
         uint64_t end = el * st + S.attr[a].offset + (uint64_t)attr_bytes(S.attr[a].fmt);
         if (end > S.vbuf[s_].size) {
             if (!g_vb_past++) MLOG("[red] a draw reads past vertex stream %d's bound size: attribute %d to byte %llu of %llu (stride %llu, %d vertices; Maxwell reads zeros there, "
@@ -121,11 +116,7 @@ static void key_watch_check(__unsafe_unretained NvShader *sh, int stage) {
                          (unsigned long long)atomic_load(&g_cur_frame), g_stat_pass, g_stat_draw, (unsigned long)g_pass.tw, (unsigned long)g_pass.th); }
 }
 static int draw_encode(id<MTLRenderCommandEncoder> en, __unsafe_unretained NvProg *pr, const p_draw *dw, const p_draw_idx *di) {
-#ifndef DM_TEST_KEY_WATCH_VERTEX_ONLY   // negative control of t_key_watch only: the fragment stage not looked at
     if (__builtin_expect(key_watch_n != 0, 0)) { key_watch_check(pr->sh[0], 0); key_watch_check(pr->sh[1], 1); }
-#else
-    if (__builtin_expect(key_watch_n != 0, 0)) key_watch_check(pr->sh[0], 0);
-#endif
     // The pipeline depends only on (program, render pass targets, blend / color / write mask / multisample state, vertex layout): if these did not change, reuse the previous one
     static id<MTLRenderPipelineState> cur_ps; static NvProg *cur_pr; static uint64_t cur_ps_pass;
     if (g_fz.active && !g_defer_replaying) { g_pso_lmap = g_fz.phase == 1 ? g_fz.lmap1 : g_fz.lmap2; g_pso_fsfn = g_fz.phase == 1 ? nil : g_draw_fz_fn; g_pso_fz = g_fz.phase == 1 ? (pso_fz_desc){0} : g_fz_desc; g_pso_dirty = 1; }
@@ -169,11 +160,7 @@ static int draw_encode(id<MTLRenderCommandEncoder> en, __unsafe_unretained NvPro
         if (!S.vbuf[s_].address) continue;
         void *mb; uint64_t mo;
         uint64_t gpu;
-#ifndef DM_TEST_VB_ELIDE_ANY   // negative control of t_vbelide only: a stream bound on this encoder is not set again whatever its address
         int same = g_es.vb[s_] == S.vbuf[s_].address;
-#else
-        int same = g_es.vb[s_] != 0;
-#endif
         if (same) { g_vb_skips++; use_rec("buf", S.vbuf[s_].address, S.vbuf[s_].size, 0, NULL); gw_note(&(p_bind_buf){-1, s_, S.vbuf[s_].address, S.vbuf[s_].size}, 0); continue; }
         if (mtl_gpu_addr(S.vbuf[s_].address, 1, &mb, &mo, &gpu)) { enc_r_vbuf(en, 16 + s_, gpu); g_vb_sets++; use_rec("buf", S.vbuf[s_].address, S.vbuf[s_].size, 0, NULL);
             g_es.vb[s_] = s_ == 14 ? 0 : S.vbuf[s_].address; if (s_ == 14) g_es.vb_zero = 0;   // (index 30: set again for every draw, then the zero buffer over it)
@@ -189,9 +176,7 @@ static int draw_encode(id<MTLRenderCommandEncoder> en, __unsafe_unretained NvPro
     // Binding them can end the pass: a texture bound through a view of another format is made again with format views allowed and copied there on
     // a blit encoder (tex_upgrade_pfv), which ends the render pass first. Encoded on that ended encoder, the draw crashed in the driver (seedds/nxnative
     // 81ccacf, MIT: Need for Speed: Hot Pursuit Remastered); it is begun again in a new pass, where the texture is the upgraded one (plan item 296)
-#ifndef DM_TEST_DRAW_ON_ENDED   // negative control of t_argbind only: encoded on as before
     if ((__bridge void *)g_enc != (__bridge void *)en) return 0;
-#endif
     // Parameter binding captures the actual resources under the registry lock; if the version changed between the eligibility check and the binding, split and retry before any GPU draw.
     int prim = dw ? dw->prim : di->prim;
     MTLPrimitiveType mp;

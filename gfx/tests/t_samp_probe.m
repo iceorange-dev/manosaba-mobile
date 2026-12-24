@@ -13,7 +13,7 @@ int main(void) { @autoreleasepool {
     printf("%s (Apple10 %s): LOD bias %s, min reduction %s, max reduction %s\n", dev.name.UTF8String, a10 ? "yes" : "no", r[0] ? "applied" : "ignored", r[1] ? "applied" : "ignored", r[2] ? "applied" : "ignored");
     check("the probe ran", rc == 0);
     check("... its control (no bias) read mip 0, level(1) mip 1", !r[3] && r[4]);
-    if (a10) { check("an Apple10 GPU applies the LOD bias [-DDM_TEST_SAMP_PROBE_NO_BIAS]", r[0]); check("... and the min and max reductions", r[1] && r[2]); }
+    if (a10) { check("an Apple10 GPU applies the LOD bias", r[0]); check("... and the min and max reductions", r[1] && r[2]); }
     printf("SAMP_PROBE %s %d/%d\n", fail ? "FAIL" : "OK", total - fail, total);
     return fail != 0;
 } }

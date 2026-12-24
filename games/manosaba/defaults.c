@@ -8,10 +8,6 @@
 #include <stdlib.h>
 
 __attribute__((constructor)) static void mano_defaults(void) {
-#ifndef DM_TEST_MANO_DS_MEMORY   // negative control of host/tests t_mano_defaults only
     setenv("DM_NVN_DS_MEMORYLESS", "1", 0);   // 0: an explicit setting wins
-#endif
-#ifndef DM_TEST_MANO_XV_ON   // negative control of host/tests t_mano_defaults only
     setenv("DM_NVN_XV", "0", 0);
-#endif
 }

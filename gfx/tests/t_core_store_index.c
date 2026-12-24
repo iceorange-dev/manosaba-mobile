@@ -1,3 +1,4 @@
+// link: @core
 // The store lookahead index without a GPU (gfx/nvn/core/store_index.c, plan item 264): synthetic command streams, the backend's two lookups faked
 // (a handle is the texture serial; a program's shaders come from a table by their stage keys), the replay's order fed through sdx_seq, and the
 // decision read at the operation that ends a render pass. Covered: a later read, copy or texture clear makes the write-back needed; a full clear

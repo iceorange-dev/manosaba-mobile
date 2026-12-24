@@ -1,3 +1,10 @@
+// link: @metal
+// run: MTL_DEBUG_LAYER=1
+// run: -- --no-chunks
+// run: MTL_DEBUG_LAYER=1 -- --tbdr-nomerge
+// run: MTL_DEBUG_LAYER=1 -- --tbdr-all
+// run: MTL_DEBUG_LAYER=1 -- --busy
+// run: DM_NVN_CHUNK_BUSY=0 -- --busy
 // Mid-submission commits (nvn_mtl.m chunk_maybe_split / mtl_sub_split; MacNativeGames): with the TBDR rewrites off, a submission of 4 passes × 50
 // additive draws is committed in parts once 60 draws went in, and the picture is the same as in one command buffer (each draw adds 1 / 255 to red:
 // 200). With DM_NVN_CHUNK_DRAWS=0 (negative control) it is one command buffer. --tbdr-nomerge (plan item 228): the TBDR rewrites on but those that
@@ -57,9 +64,9 @@ int main(int argc, char **argv) { @autoreleasepool {
         const char *e = getenv("DM_NVN_CHUNK_BUSY"); int always = e && !atoi(e); uint64_t st0[2], st1[2], st2[2];
         mtl_chunk_stats(st0); g_busy = 1; atomic_fetch_add(&g_inflight, 1); int red = run(); atomic_fetch_sub(&g_inflight, 1); g_busy = 0; mtl_chunk_stats(st1);
         EXPECT("GPU busy: 200 additive draws, red 200", 200, red);
-        EXPECT(always ? "GPU busy, DM_NVN_CHUNK_BUSY=0: committed in parts all the same" : "GPU busy: no mid-submission commit [-DDM_TEST_CHUNK_BUSY_IGNORED: committed]",
+        EXPECT(always ? "GPU busy, DM_NVN_CHUNK_BUSY=0: committed in parts all the same" : "GPU busy: no mid-submission commit",
                always ? 1 : 0, (long long)(st1[0] > st0[0]));
-        EXPECT(always ? "... no boundary held one" : "... the due commit held at the boundaries after it [-DDM_TEST_CHUNK_BUSY_IGNORED: none]", always ? 0 : 1, (long long)(st1[1] > st0[1]));
+        EXPECT(always ? "... no boundary held one" : "... the due commit held at the boundaries after it", always ? 0 : 1, (long long)(st1[1] > st0[1]));
         red = run(); mtl_chunk_stats(st2);
         EXPECT("then the GPU idle: red 200", 200, red);
         EXPECT("... committed in parts (the first due commit at once)", 1, (long long)(st2[0] > st1[0]));
@@ -68,7 +75,7 @@ int main(int argc, char **argv) { @autoreleasepool {
     }
     uint64_t c0 = mtl_chunk_commits(); int red = run(); uint64_t parts = mtl_chunk_commits() - c0;
     if (g_alt) { EXPECT("two targets, 100 additive draws each: red 100 on the first", 100, red); EXPECT("... and 100 on the second", 100, g_red2);
-                 EXPECT(nomerge ? "TBDR rewrites without the merging ones: committed in parts [-DDM_TEST_CHUNK_ANY_TBDR: none]" : "every TBDR rewrite on: one command buffer", nomerge ? 1 : 0, (long long)(parts > 0)); }
+                 EXPECT(nomerge ? "TBDR rewrites without the merging ones: committed in parts" : "every TBDR rewrite on: one command buffer", nomerge ? 1 : 0, (long long)(parts > 0)); }
     else { EXPECT("200 additive draws: red 200", 200, red);
            EXPECT(nochunks ? "DM_NVN_CHUNK_DRAWS=0: no mid-submission commit" : "committed in parts (at least one mid-submission commit)", nochunks ? 0 : 1, nochunks ? (long long)parts : parts > 0); }
     EXPECT("no command buffer error", 0, mtl_last_commit_error());

@@ -1,3 +1,4 @@
+// link: gfx/tex/nvn_deswizzle.c gfx/tex/nvn_deswizzle_gpu.m gfx/nvn/nvn_tex.c
 #import <Metal/Metal.h>
 #include <stdio.h>
 #include <stdlib.h>

@@ -1,3 +1,4 @@
+// link: gfx/nvn/nvn_refl.m
 // Reflection json → nvn_refl (nvn_refl.m): the binding kinds dmsh_build.py writes. sbuf_ubo = a storage buffer whose address the shader reads from a
 // uniform buffer (uniform slot reg, byte off): kind, slot, offset and the no-reuse flag; a missing, odd or out-of-range offset and a missing slot are refused.
 // The projected fetch proof's two halves: a fetch call's "proj" and a vertex shader's "screen_locn" (-DDM_TEST_REFL_NO_SCREEN, leaving both unread, fails 2).
@@ -34,7 +35,7 @@ int main(void) { @autoreleasepool {
                 @{@"kind": @"cbuf", @"reg": @3, @"arg_id": @1, @"msl_name": @"vp_c6"},
                 @{@"kind": @"cbuf", @"reg": @4, @"arg_id": @2, @"msl_name": @"vp_c7", @"cb_slots": [NSNull null]}], &o, err);
     EXPECT("cb_slots: two ranges parse, the others' slots not known", 1, !r && o.b[0].ncr == 2 && o.b[0].cr[1][0] == 30 && o.b[0].cr[1][1] == 31 && !o.b[1].ncr && !o.b[2].ncr);
-    EXPECT("... read through slot 31 and the 48 bytes after it: 560 bytes [-DDM_TEST_REFL_NO_CRN]", 560, o.b[0].crn);
+    EXPECT("... read through slot 31 and the 48 bytes after it: 560 bytes", 560, o.b[0].crn);
     EXPECT("... not known: 0 (all of the block)", 0, o.b[1].crn + o.b[2].crn);
     EXPECT("sbuf_ubo without an offset is refused", 1, parse(@[@{@"kind": @"sbuf_ubo", @"reg": @1, @"arg_id": @0, @"msl_name": @"vp_s0"}], &o, err));
     EXPECT("sbuf_ubo with an unaligned offset is refused", 1, parse(@[@{@"kind": @"sbuf_ubo", @"reg": @1, @"off": @0x42, @"arg_id": @0, @"msl_name": @"vp_s0"}], &o, err));
@@ -53,7 +54,7 @@ int main(void) { @autoreleasepool {
         EXPECT("screen_locn parses", 0, r);
         EXPECT("scr_locn: outputs 1 and 6", (1 << 1) | (1 << 6), o.scr_locn);
         EXPECT("no screen_locn: nothing proven", 0, (parse(@[], &o, err), o.scr_locn));
-        // the readable-tile version's outputs (plan item 326): up to eight, in order; nine refused [-DDM_TEST_REFL_FOUR_OUTPUTS: five refused]
+        // the readable-tile version's outputs (plan item 326): up to eight, in order; nine refused
         NSMutableArray *outs = [NSMutableArray array];
         for (NSNumber *c in @[@0, @1, @3, @5, @7]) [outs addObject:@{@"color": c, @"type": @"float4"}];
         NSMutableDictionary *oj = [fj mutableCopy]; NSMutableDictionary *fe = [fj[@"fetch"] mutableCopy]; fe[@"outputs"] = outs; oj[@"fetch"] = fe;

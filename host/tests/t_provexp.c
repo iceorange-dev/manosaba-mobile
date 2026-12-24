@@ -11,7 +11,7 @@ int main(void) {
     static const char prof[] = "\x30\x82\x0f\x00\x06\x09junk\0\x01<?xml version=\"1.0\"?><plist><dict><key>AppIDName</key><string>x</string>"
                                "<key>ExpirationDate</key>\n\t<date>2026-11-15T10:20:30Z</date><key>Name</key><string>y</string></dict></plist>\x01\x02";
     long long t = 0; int ok = dm_prov_expiry(prof, sizeof prof - 1, &t);
-    check("ExpirationDate 2026-11-15T10:20:30Z read as 1794738030, UTC [-DDM_TEST_PROVEXP_LOCAL: 8 hours off]", ok && t == 1794738030LL);
+    check("ExpirationDate 2026-11-15T10:20:30Z read as 1794738030, UTC", ok && t == 1794738030LL);
     static const char none[] = "<plist><dict><key>Name</key><string>y</string></dict></plist>";
     static const char bad[] = "<plist><dict><key>ExpirationDate</key><date>tomorrow</date></dict></plist>";
     long long u = 0; check("no ExpirationDate: none", !dm_prov_expiry(none, sizeof none - 1, &u));

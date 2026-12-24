@@ -1,3 +1,4 @@
+// link: host/game/game_slot.c
 // One game at a time (game_slot.c), with processes as the host has them: a second start waits until the holder exits (here a child holding the slot
 // for 400 ms); a start for the player stops an agent's run that holds the slot (SIGTERM) and takes it at once; a dead holder blocks nobody; DM_SLOT=0
 // skips the slot (the negative control: it does not wait).

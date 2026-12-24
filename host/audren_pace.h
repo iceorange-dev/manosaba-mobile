@@ -11,13 +11,9 @@
 // tests/t_audren_pace.c
 typedef struct { uint64_t next; } audren_pace;
 static inline uint64_t pace_wait(audren_pace *p, uint64_t now, uint64_t period, int queued) {
-#ifndef DM_TEST_AUDREN_PACE_OUTPUT   // negative control of t_audren_pace only: as soon as a buffer is free (the output's pacing)
     if (!p->next || now > p->next + 2 * period) p->next = now;   // first frame, or after a stall: from now, no burst
     if (!queued || now >= p->next) { p->next += period; if (p->next < now) p->next = now; return 0; }
     return p->next - now;
-#else
-    (void)p; (void)now; (void)period; (void)queued; return 0;
-#endif
 }
 
 // The silent sink's pacing (hle_audio.c null_sink; plan item 122): one pull every period on a deadline that advances by the period. After a stall
@@ -25,11 +21,7 @@ static inline uint64_t pace_wait(audren_pace *p, uint64_t now, uint64_t period, 
 // from now: it kept adding 5 ms to a deadline seconds old, and the sink pulled back to back until it caught up, a burst that emptied the game's
 // queue. Returns how long to wait before this pull (0 = now); *resyncs counts the restarts. Unit test tests/t_audren_pace.c
 static inline uint64_t sink_step(uint64_t *t, uint64_t now, uint64_t period, uint64_t resync, unsigned *resyncs) {
-#ifndef DM_TEST_SINK_NO_RESYNC   // negative control of t_audren_pace only: never restarted, as before
     if (now > *t + resync) { *t = now; if (resyncs) ++*resyncs; }
-#else
-    (void)resync; (void)resyncs;
-#endif
     *t += period;
     return *t > now ? *t - now : 0;
 }

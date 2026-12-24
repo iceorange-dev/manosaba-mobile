@@ -1,7 +1,8 @@
+// link: host/runtime/crash.c host/runtime/plat_apple.c
 // A pool destroyed while its pages are being protected (gfx/nvn/nvn_dirty.c nvn_dirty_protect; seedds/nxnative af616f5 and MacNativeGames
 // 9505582, MIT): the destruction is staged right after protection's lookup. Under the slot mutex it waits for the protection to finish and then
 // makes the pages writable again, so the returned memory takes a host read(); without the mutex the protection lands on memory no range owns any
-// more and read() fails with EFAULT [-DDM_TEST_DIRTY_PROTECT_NOLOCK: 2 fail].
+// more and read() fails with EFAULT.
 static void after_lookup(void);
 #define DM_DIRTY_AFTER_LOOKUP() after_lookup()
 #include "../nvn/nvn_dirty.c"
@@ -41,7 +42,7 @@ int main(void) {
     int fd[2]; if (pipe(fd)) { perror("pipe"); return 2; }
     static const char msg[] = "returned memory"; write(fd[1], msg, sizeof msg);
     ssize_t n = read(fd[0], g_mem + g_pg, sizeof msg); int e = n < 0 ? errno : 0;   // the host reads a file into the memory the game got back
-    EXPECT("a host read() into the returned memory succeeds [-DDM_TEST_DIRTY_PROTECT_NOLOCK]", (long long)sizeof msg, n);
+    EXPECT("a host read() into the returned memory succeeds", (long long)sizeof msg, n);
     EXPECT("... no EFAULT", 0, e == EFAULT);
     printf("t_dirty_retire: %s\n", g_fail ? "failed" : "all passed"); return g_fail != 0;
 }

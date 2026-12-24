@@ -1,3 +1,6 @@
+// link: t_thread_exit_guest.S host/hle/hle_thread.c host/runtime/thread.c host/runtime/entry.S host/runtime/hstack.S host/runtime/hstack.c host/runtime/plat_apple.c
+// run: 
+// run: DM_HSTACK=0
 // ExitThread must leave the guest stack before the exit becomes visible to waiters (deterministic, no sleeps). From TommyLau/botw-mobile 4a9b641
 // (MIT), adapted to this host: the publication is observed through now_ns (its first call records the exit time) instead of a game tick hook.
 // The SDK's nn::os::WaitThread unmaps the alias stack as soon as the kernel wait on the thread handle returns, so the exit publication and the
@@ -71,6 +74,7 @@ void *guest_sym(const char *name) { (void)name; return NULL; }
 module_t *module_of(const void *p) { (void)p; return NULL; }
 void dm_prof_add(int id, uint64_t ns, uint64_t bytes) { (void)id; (void)ns; (void)bytes; }
 #include <mach/mach_time.h>
+void (*dm_test_cv_after_release)(void);
 // The exit publication starts with exit_ns = now_ns(): a call on an exiting thread marks where the publication runs
 uint64_t now_ns(void) {
     rec_t *r = pthread_getspecific(g_dkey);

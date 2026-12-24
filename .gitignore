@@ -21,3 +21,5 @@ __pycache__/
 /tools/game_extract/bin/
 /third_party/ryujinx/**/obj/
 /third_party/ryujinx/**/bin/
+
+/build/

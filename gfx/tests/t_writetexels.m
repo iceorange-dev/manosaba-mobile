@@ -1,3 +1,4 @@
+// link: @metal
 // WriteTexels on textures in CPU-visible memory (nvn_mtl.m mtl_write_texels, the deswizzle - patch - swizzle path; plan item 128), with totk-mobile's
 // tests/test_nvn_objects.c regions (Apache-2.0, as data): a 4x1 RGBA8 row reads back; a 4x4 cube's six faces written at once each read back; a
 // 2x1 region at (1, 2) of face 3 lands there and leaves its neighbours (bytes 35 and 44 of the face still 4); a BC4 region of 8x6 texels at (4, 4),

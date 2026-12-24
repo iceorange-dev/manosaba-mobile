@@ -97,13 +97,9 @@ static void cmd_run(const dm_cmd *c) {
 
 // At the end of the file: 1 when path now names another file (*fd reopened on it) or one shorter than what was read (rewound)
 static int cmd_reopen(int *fd, const char *path) {
-#ifndef DM_TEST_CMD_NO_REOPEN   // negative control of t_cmdchan only: the first file followed for good
     struct stat now, open_; if (!path || stat(path, &now) || fstat(*fd, &open_)) return 0;
     if (now.st_ino != open_.st_ino || now.st_dev != open_.st_dev) { int nfd = open(path, O_RDONLY); if (nfd < 0) return 0; close(*fd); *fd = nfd; return 1; }
     if (now.st_size < lseek(*fd, 0, SEEK_CUR)) { lseek(*fd, 0, SEEK_SET); return 1; }
-#else
-    (void)fd; (void)path;
-#endif
     return 0;
 }
 // Follows fd (path: to notice a replaced file, NULL not to) until a quit; returns the number of lines run (the unit test reads it); closes fd
@@ -115,9 +111,6 @@ static long cmd_loop(int fd, const char *path) {
         if (r < 0) { LOG("[red] command channel: read failed (%s), stopping", strerror(errno)); close(fd); return ran; }
         if (r == 0 && cmd_reopen(&fd, path)) { LOG("[cmd] the file was replaced or cut short: following it from its start"); n = 0; skip = 0; continue; }
         if (r == 0) {
-#ifdef DM_TEST_CMD_PARTIAL   // negative control of t_cmdchan only: a line is run as far as it was written, newline or not
-            if (n) { buf[n] = 0; dm_cmd c; const char *why; if (!cmd_parse(buf, &c, &why) && c.kind) { cmd_run(&c); ran++; if (c.kind == CMD_QUIT) { close(fd); return ran; } } else if (why) LOG("[red] command channel: %s: %s", why, buf); n = 0; }
-#endif
             usleep(50000); continue;
         }
         n += (size_t)r;

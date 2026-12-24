@@ -1,3 +1,5 @@
+// link: @metal
+// run: MTL_DEBUG_LAYER=1
 // GPU textures sharing one storage (nvn_mtl.m stor_*; MacNativeGames, MIT): two live objects describing the same GPU-only memory with the same layout
 // and format get one MTLTexture, so what is rendered through one is sampled through the other; another format or a CPU-filled texture keeps its own.
 // The first object's release leaves the texture resident for the second (validation layer: no fault); objects re-initialized at the storage within
@@ -98,7 +100,7 @@ int main(void) { @autoreleasepool {
       tex_t g = tex_at(0, NVN_FORMAT_RGBA8, &p2); g.mem = m2 + 0x1000; render_clear(&g, 1, 1, 0); release(&g);
       mtl_pool_del(m2); uint64_t sw1 = g_stor_swept;
       for (int i = 0; i < STOR_GONE_IDLE + 2; i++) { chain e = {g_cm, 0}; memset(g_cm, 0, 64); submit(&e); }
-      EXPECT("280: its pool finalized, nobody holding it: retired within STOR_GONE_IDLE submissions [-DDM_TEST_STOR_KEEP_GONE]", 1, g_stor_swept > sw1);
+      EXPECT("280: its pool finalized, nobody holding it: retired within STOR_GONE_IDLE submissions", 1, g_stor_swept > sw1);
       uint8_t *m3; if (posix_memalign((void **)&m3, getpagesize(), 1 << 20)) abort(); memset(m3, 0, 1 << 20); mtl_pool_add(m3, 1 << 20);
       static pool_t p3; p3 = g_gpu_pool; p3.mem = m3;
       tex_t h = tex_at(0, NVN_FORMAT_RGBA8, &p3); h.mem = m3 + 0x1000; render_clear(&h, 0, 1, 1); id<MTLTexture> th = tex_mtl(&h); release(&h);
@@ -113,7 +115,7 @@ int main(void) { @autoreleasepool {
       view_t vw; memset(&vw, 0, sizeof vw); vw.set_swz = 1; vw.swz_r = 4; vw.swz_g = 3; vw.swz_b = 2; vw.swz_a = 5;   // B G R A
       mtl_reg_tex(31, &va, &vw); pthread_mutex_lock(&g_rmu); id<MTLTexture> v1 = tex_by_id(31); pthread_mutex_unlock(&g_rmu);
       uint64_t made0 = g_view_made; mtl_reg_tex(31, &vb, &vw); pthread_mutex_lock(&g_rmu); id<MTLTexture> v2 = tex_by_id(31); pthread_mutex_unlock(&g_rmu);
-      EXPECT("271: the ID registered again with another object of the storage, the same view: the view made before [-DDM_TEST_VIEW_NOCACHE]", 1, v1 && v1 == v2 && g_view_made == made0);
+      EXPECT("271: the ID registered again with another object of the storage, the same view: the view made before", 1, v1 && v1 == v2 && g_view_made == made0);
       uint32_t n0 = g_views.n; mtl_reg_tex(31, NULL, NULL);
       for (int i = 0; i < VIEW_IDLE + 2; i++) { chain e = {g_cm, 0}; memset(g_cm, 0, 64); submit(&e); }
       EXPECT("271: ... unused for VIEW_IDLE submissions: let go", 1, n0 > 0 && g_views.n < n0); }

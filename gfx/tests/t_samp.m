@@ -1,3 +1,5 @@
+// link: @metal
+// run: MTL_DEBUG_LAYER=1
 // Samplers as the replay builds them (samp_by_id from a registered samp_par): the LOD bias reaches the sampler (a two-level texture sampled at a
 // level-0 footprint with bias 1 reads level 1) and min / max reduction filters (a linear sample midway between two texels gives the smaller or
 // the larger one, averaging gives the mean). The old code applied neither: bias 1 read level 0, min and max both read the mean.

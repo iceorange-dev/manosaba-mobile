@@ -52,9 +52,6 @@ static inline void args_dirty_all(void) { memset(g_args_dirty, 1, sizeof g_args_
 static uint64_t g_args_ser_seen;
 static inline void args_sync_dirty(void) {
     uint64_t reg = g_reg_gen, dirty = nvn_dirty_now(), ser = atomic_load_explicit(&g_ser_gen, memory_order_acquire);
-#ifdef DM_TEST_ARGS_SER_IGNORED   // negative control of t_argbind only: the serial table's changes not followed, as before
-    ser = g_args_ser_seen;
-#endif
     if (reg != g_args_reg_seen || dirty != g_args_dirty_seen || ser != g_args_ser_seen) {
         g_args_reg_seen = reg; g_args_dirty_seen = dirty; g_args_ser_seen = ser; args_dirty_all();
     }

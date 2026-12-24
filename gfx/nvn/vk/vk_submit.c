@@ -46,13 +46,11 @@ static void *completion(void *unused) {
         VkResult r = vkWaitSemaphores(V.dev, &wi, UINT64_MAX);
         if (r != VK_SUCCESS) VDIE("waiting for submission %llu: %d (device lost?)", (unsigned long long)next, (int)r);
         slot_t *s = &g_slot[next % NSLOT];
-#ifndef DM_TEST_VK_TS_NONE   // negative control of t_vk_be only: no GPU time handed on
         if (s->timed) {
             uint64_t t[2] = {0, 0}; uint32_t q = 2 * (uint32_t)(s - g_slot);
             if (vkGetQueryPoolResults(V.dev, g_qp, q, 2, sizeof t, t, 8, VK_QUERY_RESULT_64_BIT | VK_QUERY_RESULT_WAIT_BIT) != VK_SUCCESS) t[0] = t[1] = 0;
             gpu_tag_done(s->gpu_f, (double)(t[0] & g_ts_mask) * g_ts_s, (double)(t[1] & g_ts_mask) * g_ts_s);
         }
-#endif
         s->timed = 0; vk_ptime_done((int)(s - g_slot));
         for (int i = 0; i < s->npost; i++) land(&s->post[i]);
         s->npost = 0;
@@ -92,11 +90,7 @@ void mtl_sub_begin(void) {
     uint64_t done = g_done; pthread_mutex_unlock(&g_mu);
     VK(vkResetCommandPool(V.dev, s->pool, 0));
     s->begun = 0; s->npost = 0; g_cur = s;
-#ifndef DM_TEST_VK_PEND_KEPT   // negative control of t_vk_be only: the pending writes never retired (the table fills, then overflows for good)
     pend_begin(done);   // the writes of completed submissions are in memory now (core/pend.h)
-#else
-    (void)done;
-#endif
 }
 VkCommandBuffer vk_cb(void) {
     if (!g_cur) VDIE("a command recorded outside a submission");
@@ -113,9 +107,6 @@ int vk_cur_slot(void) { return g_cur ? (int)(g_cur - g_slot) : 0; }
 uint64_t vk_cur_fence(void) { pthread_mutex_lock(&g_mu); uint64_t f = g_fence + 1; pthread_mutex_unlock(&g_mu); return f; }
 void vk_post_add(vk_post p) {
     slot_t *s = g_cur; if (!s) VDIE("a completion effect outside a submission");
-#ifdef DM_TEST_VK_EVENT_EARLY   // negative control of android/tests/t_vk_be.c only: landed when recorded
-    land(&p); return;
-#endif
     if (s->npost == s->postcap) { s->postcap = s->postcap ? 2 * s->postcap : 64; s->post = realloc(s->post, (size_t)s->postcap * sizeof *s->post); if (!s->post) VDIE("posts"); }
     s->post[s->npost++] = p;
 }
@@ -129,9 +120,7 @@ uint64_t mtl_sub_commit(void) {
         s->gpu_f = atomic_load(&g_cur_frame); gpu_tag_begin(s->gpu_f); s->timed = 1;
     }
     if (s->begun) {
-#ifndef DM_TEST_VK_NO_HOST_BARRIER   // negative control of t_vk_be only: no barrier to host reads, as before
         vk_barrier_host(s->cb);
-#endif
         VK(vkEndCommandBuffer(s->cb));
     }
     pthread_mutex_lock(&g_mu); uint64_t f = g_fence + 1; pthread_mutex_unlock(&g_mu);

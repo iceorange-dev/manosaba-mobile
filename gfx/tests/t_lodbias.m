@@ -1,3 +1,5 @@
+// link: @metal
+// run: MTL_DEBUG_LAYER=1
 // Sampler LOD bias carried by the shader (gfx/nvn/mtl/lod_bias.m lb_src / lb_variant / lb_rebind, descriptors.inc lb_emu; plan item 318) on the
 // GPU, with DM_SAMP_LB_EMU=1 (as on a GPU that ignores the sampler's): a 4x4 texture with mips red 4x4, green 2x2, blue 1x1 and a nearest
 // sampler registered with LOD bias 1 through the production path. The sampler is made without its bias (a plain level(0) read gives red); each
@@ -105,7 +107,7 @@ int main(void) { @autoreleasepool {
         id<MTLTexture> was = g_t; g_t = dt;
         CHECK(runk(@DKERNEL(", level(0.0)"), cs, o) && o[0] == 0.f, "sample_compare, plain level(0): mip 0's 0.25 fails the compare (%g)", o[0]);
         NSString *ck = rw(@DKERNEL(", level(0.0)"), 1.0f, 0, &cnt, &left);
-        CHECK(cnt == 1 && !left && runk(ck, cs, o) && o[0] == 1.f, "... level(0) → level((0) + 1): mip 1's 0.75 passes (%g, %d call) [-DDM_TEST_LB_COMPARE_LEFT: left]", o[0], cnt);
+        CHECK(cnt == 1 && !left && runk(ck, cs, o) && o[0] == 1.f, "... level(0) → level((0) + 1): mip 1's 0.75 passes (%g, %d call)", o[0], cnt);
         NSString *cf = rw(@DFRAG, 1.0f, 1, &cnt, &left);
         CHECK(cnt == 1 && [cf containsString:@"uv, 0.5, bias(float("] && runf(cf, cs, o) && o[0] == 1.f, "... a fragment shader's, no option → bias(1) after the compare value: passes (%g)", o[0]);
         g_t = was;
@@ -127,7 +129,7 @@ int main(void) { @autoreleasepool {
     sh->rf.b[0] = (nvn_rbind){.kind = NVN_RB_TEX, .reg = 0, .aid = 0}; sh->rf.b[1] = (nvn_rbind){.kind = NVN_RB_SAMPT, .reg = 0, .aid = 1};
     uint64_t h7 = (uint64_t)(7 - g_samp_ns) << 20, h8 = (uint64_t)(8 - g_samp_ns) << 20;
     S.tex[5][0] = h7; NvShader *v = lb_variant(sh, 5);
-    CHECK(v != sh && runk_fn(v->fn, s, o) && !strcmp(col(o), "green"), "lb_variant: a variant for the sampler with bias 1 bound, it reads mip 1 (%s) [-DDM_TEST_LB_VARIANT_OFF: the plain shader]", v != sh ? col(o) : "no variant");
+    CHECK(v != sh && runk_fn(v->fn, s, o) && !strcmp(col(o), "green"), "lb_variant: a variant for the sampler with bias 1 bound, it reads mip 1 (%s)", v != sh ? col(o) : "no variant");
     CHECK(lb_variant(sh, 5) == v, "... the same variant at the next call");
     S.tex[5][0] = h8; CHECK(lb_variant(sh, 5) == sh, "the sampler without a bias bound: the shader itself");
     S.lb_bound[1] = 0; lb_rebind(1, &h7, 1); int on = S.lb_bound[1]; S.tex[1][0] = h8; lb_rebind(1, &h8, 1);

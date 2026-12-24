@@ -22,12 +22,8 @@ static inline int procon_imu(const uint8_t *rep, long len, float acc[3], float g
         const uint8_t *v = rep + 13 + 12 * f;
         for (int i = 0; i < 3; i++) { ra[i] += (int16_t)(v[2 * i] | v[2 * i + 1] << 8) / 3.0; rg[i] += (int16_t)(v[6 + 2 * i] | v[7 + 2 * i] << 8) / 3.0; }
     }
-#ifndef DM_TEST_PROCON_RAW_AXES   // negative control of t_procon only: the raw axes as they come
     acc[0] = (float)(ra[1] / 4096); acc[1] = (float)(-ra[0] / 4096); acc[2] = (float)(-ra[2] / 4096);
     gyro_rps[0] = (float)(-rg[1] / 16.384 / 360); gyro_rps[1] = (float)(rg[0] / 16.384 / 360); gyro_rps[2] = (float)(rg[2] / 16.384 / 360);
-#else
-    for (int i = 0; i < 3; i++) { acc[i] = (float)(ra[i] / 4096); gyro_rps[i] = (float)(rg[i] / 16.384 / 360); }
-#endif
     return 1;
 }
 static inline int procon_amp_code(float a) {

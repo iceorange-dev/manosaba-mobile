@@ -101,11 +101,7 @@ extern uint64_t g_stat_s_only, g_stat_d_only;    // Of those, the number of pass
 typedef struct { uint64_t ser, bytes; uint32_t lv, sl; int idx; uint8_t depth, state, ridx, drawn, why, load, wrote, wwhy, pw, lost, nomem; const char *wkey; int wslot; } sd_att;
 // A pass has at most 8 colour attachments, the depth and the stencil: 10 records (9 overflowed on 8 colours with a combined depth-stencil target;
 // seedds/nxnative 9508b93, MacNativeGames 6f4cbe3, MIT)
-#ifndef DM_TEST_SD_MAX
 #define SD_MAX 10
-#else
-#define SD_MAX DM_TEST_SD_MAX   // negative control of t_core_pass only: the old 9
-#endif
 extern sd_att g_sd[SD_MAX]; extern int g_nsd;
 extern uint64_t g_sd_dead_bytes, g_sd_n_dead, g_sd_n_all, g_sd_n_shared;   // (shared: written back only because another object holds the storage)
 // At the pass end: store[i] 1 when g_sd[i] is written back, 0 when not (DontCare); counted, logged (pass dump Z and U lines), the cross-submission

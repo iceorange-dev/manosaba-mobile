@@ -35,11 +35,7 @@ static void exec_clear_color(const p_clear_color *c) {
     if (g_rc_on_pending) g_rc_pend_draws++;
     if (g_rt_merged || nvn_be_layered()) nvn_be_pass_end();   // A clear arrived in a continued (or layered) render pass: end it here, and the clear is attached to the start of the next render pass as usual
     if (c->index < 0 || c->index >= R.rt.n || !R.rt.color[c->index]) { RED_ONCE(5, "color clear target %d invalid", c->index); return; }
-#ifndef DM_TEST_EXEC_CLEAR_IN_PASS   // negative control of t_core_exec only: a clear inside an open pass taken as the next pass's load action
     if (nvn_be_pass_mode() >= 0 || c->mask != 0xf || !scissor_full_of(&R.sc, R.has_sc, R.rt.color[c->index], &R.rt.cview[c->index], R.rt.has_cview[c->index])) { nvn_be_clear_quad(c); return; }
-#else
-    if (c->mask != 0xf || !scissor_full_of(&R.sc, R.has_sc, R.rt.color[c->index], &R.rt.cview[c->index], R.rt.has_cview[c->index])) { nvn_be_clear_quad(c); return; }
-#endif
     R.clear_c[c->index] = 1; R.cc[c->index] = nvn_rgba_make(c->rgba[0], c->rgba[1], c->rgba[2], c->rgba[3]);
 }
 // ClearDepthStencil: the same. A load action clears the whole plane: inside a pass, under a partial scissor or with a partial stencil mask it is a
@@ -59,9 +55,7 @@ int exec_draw_dropped(void) {
     if (g_render_off) return 1;   // SetRenderEnable(false)
     if (g_rc_on_pending) g_rc_pend_draws++;
     if (!S.prog) { RED_ONCE(18, "no program bound before draw"); return 1; }
-#ifndef DM_TEST_DBOUNDS_EMPTY_DRAWN   // negative control of gfx/tests t_dbounds only: drawn with the bounds as they are
     if (S.db_en && (S.db_lo > S.db_hi || S.db_lo > 1 || S.db_hi < 0)) return 1;   // depth bounds that admit no stored depth (plan item 64c): Metal takes only 0 <= lo <= hi <= 1
-#endif
     return 0;
 }
 void nvn_exec(const uint8_t *p) {
@@ -92,20 +86,12 @@ void nvn_exec(const uint8_t *p) {
             case OP_JUMP: { const uint8_t *t; memcpy(&t, a, 8); p = t; continue; }
             case OP_CALL: { uint64_t t; memcpy(&t, a, 8);
                 if (g_ret_n >= 64) { RED_ONCE(106, "a CALL 64 lists deep (a call cycle?): not followed (first case)"); break; }   // (plan item 64b; it recursed until the stack ran out)
-#ifndef DM_TEST_EXEC_RET_AT_CALL   // negative control of t_core_exec only: the call itself pushed for the caller instead of the op after it
                 if (g_ret_n < 16) g_ret[g_ret_n] = p + h.size; g_ret_n++;   // Return stack for lookahead: after a sub-list ends, continue looking at the caller
-#else
-                if (g_ret_n < 16) g_ret[g_ret_n] = p; g_ret_n++;
-#endif
                 nvn_exec((const uint8_t *)t); g_ret_n--; break; }
             case OP_SIGNAL_EVENT: { volatile uint32_t *val; uint32_t m, v; memcpy(&val, a, 8); memcpy(&m, (const uint8_t *)a + 8, 4); memcpy(&v, (const uint8_t *)a + 12, 4);
                 PD("Y signal_event cmd=%p dst=%p mode=%u value=%u", p, val, m, v); nvn_be_signal_event(val, m, v); break; }
             case OP_FENCE_SYNC: { sync_t *sy; memcpy(&sy, a, 8);   // this submission commits with fence nvn_be_sub_fence()
-#ifndef DM_TEST_FENCE_SYNC_LAST   // negative control of t_rqueue only: the last submission's fence, as a fence read before its own is published
                 sync_fence_store(sy, nvn_be_sub_fence());
-#else
-                sync_fence_store(sy, nvn_be_sub_fence() - 1);
-#endif
                 break; }
             case OP_REPORT_COUNTER: nvn_be_report_counter(p, a); break;
             case OP_RESET_COUNTER: nvn_be_reset_counter(p, a); break;

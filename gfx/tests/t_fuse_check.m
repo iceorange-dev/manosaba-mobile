@@ -1,3 +1,4 @@
+// link: @metal
 // In-run double-render regression: goes directly through production fz_end / fz_check_run, with real 16×16 Metal attachments.
 // The later pass's logical c0 is at physical c3 of the union; the expected red and blue values are defined by constants, not computed via the implementation under test.
 #include "../nvn/nvn_mtl.m"

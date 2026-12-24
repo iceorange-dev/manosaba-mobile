@@ -1,11 +1,6 @@
-# Checks on every push to main and every pull request (after GirlNet's nxnative fork, mac-host.yml of bfc0376, and LASRecomp's ci.yml, both MIT):
-# the Mac host builds for every game in games/ (the Metal 4 host and the Metal 3 one), and the tests that need no
-# game files, no keys and no GPU run: the host unit tests (host/tests), the parsers of outside input again under the undefined-behavior sanitizer
-# (make -C host/tests run-ubsan) and the tool tests (tools/tests; t_rewriter_synth.py runs the rewriter, verify/structck.py and verify/equiv.py on a
-# synthetic module, so lz4 and unicorn are installed too); every tracked file passes the public-content audit (tools/audit_public.py: no
-# game data, keys or binaries; the repository is public). The graphics tests (gfx/tests, Metal 4 and Metal 3 on a real GPU) and the game runs stay
-# local (DEVELOPMENT.md); the Metal 3 ones can also run by hand on the runner's virtual GPU (job gfx-m3, plan item 176: it has no residency sets,
-# so the graphics layer takes the Metal 3 path's declarations, as GirlNet's d2r-mobile CI run 39352965249 does). Nothing is uploaded or published.
+# Checks on every push to main and every pull request: the Mac host builds (Metal 4 and Metal 3), the tests that need no game files, keys or GPU run
+# (tools/test.py host tex; tools/tests), and every tracked file passes the public-content audit. Graphics tests and game runs stay local; the Metal 3
+# ones can run by hand on the runner's virtual GPU (job gfx-m3). Nothing is uploaded or published.
 name: CI
 on:
   push:
@@ -33,10 +28,8 @@ jobs:
             [ -f "games/$g/game.json" ] || continue
             echo "=== $g"; make -j"$(sysctl -n hw.ncpu)" -C host GAME="$g" dmhost dmhost_m3
           done
-      - name: Host unit tests
-        run: make -j"$(sysctl -n hw.ncpu)" -C host/tests run
-      - name: Parsers under the undefined-behavior sanitizer
-        run: make -C host/tests run-ubsan
+      - name: Host and texture tests
+        run: python3 -I tools/test.py host tex
       - name: Tool tests
         run: |
           python3 -m venv "$RUNNER_TEMP/venv"
@@ -52,4 +45,4 @@ jobs:
       - name: Metal device
         run: system_profiler SPDisplaysDataType | sed -n '1,20p'
       - name: Metal 3 graphics tests on the virtual GPU
-        run: make -j"$(sysctl -n hw.ncpu)" -C gfx/tests run-m3
+        run: python3 -I tools/test.py gfx-m3

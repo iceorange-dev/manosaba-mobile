@@ -1,3 +1,4 @@
+// link: @metal
 // Textures whose storage the game took back after the submission that reads them (plan item 290; core/guard.h): with the host's crash handler
 // installed, in a pool the Metal backend was not given (so its storage is read on the CPU):
 //   a 64x64 RGBA8 texture with the game's layout uploaded, its storage written and then made inaccessible: the next submission's re-upload faults, is caught, and the texture keeps
@@ -50,10 +51,10 @@ int main(void) { @autoreleasepool {
     mprotect(bm, 16384, PROT_READ | PROT_WRITE);
     id<MTLTexture> b3 = use(80);
     check("the big one's storage back: uploaded again", b3 != nil && b3 != b1 && guard_faults() - f0 == 3);
-    // an ID's cached view when the ID has no texture any more (nxnative 0e4480d) [-DDM_TEST_VIEW_NIL_KEEPS]
+    // an ID's cached view when the ID has no texture any more (nxnative 0e4480d)
     id<MTLTexture> vw = [b3 newTextureViewWithPixelFormat:b3.pixelFormat], other = l1;
     check("a cached view: kept for its own texture or its parent, dropped for another texture", view_still_good(b3, b3) && view_still_good(b3, vw) && !view_still_good(other, vw));
-    check("... and dropped when the ID has no texture (nil), the base texture itself included [-DDM_TEST_VIEW_NIL_KEEPS]", !view_still_good(nil, b3) && !view_still_good(nil, vw));
+    check("... and dropped when the ID has no texture (nil), the base texture itself included", !view_still_good(nil, b3) && !view_still_good(nil, vw));
     printf("== %d checks, %d failed ==\n", n, fail);
     return fail != 0;
 } }

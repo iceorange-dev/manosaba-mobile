@@ -76,7 +76,7 @@ void dm_diag_export(UIViewController *vc, void (^done)(void)) {
     [NSFileManager.defaultManager createDirectoryAtPath:dir withIntermediateDirectories:YES attributes:nil error:nil];
     NSString *path = [dir stringByAppendingPathComponent:[NSString stringWithFormat:@"%s-diagnostics-%@Z.txt", dm_game.id, [df stringFromDate:NSDate.date]]];
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
-        const char *logs[] = {curName.UTF8String, "boot.previous.txt", RUNDIAG_KEPT, "perf.txt"};
+        const char *logs[] = {curName.UTF8String, "boot.previous.txt", RUNDIAG_KEPT};
         int rc = rundiag_report(path.fileSystemRepresentation, head.UTF8String, docs.fileSystemRepresentation, logs, 4, 8 << 20), err = errno;
         dispatch_async(dispatch_get_main_queue(), ^{
             busy = NO;

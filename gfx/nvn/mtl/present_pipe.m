@@ -89,11 +89,7 @@ int present_encode(id<MTLCommandBuffer> cb, id<MTLTexture> src0, id<MTLTexture> 
 MTLViewport present_vp(double dw, double dh, double cw, double ch) {
     double s = fmin(dw / cw, dh / ch);
     if (fabs((dw / dh) / (cw / ch) - 1) < 0.01) return (MTLViewport){0, 0, dw, dh, 0, 1};
-#ifndef DM_TEST_PRESENT_VP_OLD   // negative control of t_present_vp only: centred before rounding, as before
     double w = fmin(round(cw * s), dw), h = fmin(round(ch * s), dh);
     return (MTLViewport){floor((dw - w) / 2), floor((dh - h) / 2), w, h, 0, 1};
-#else
-    return (MTLViewport){floor((dw - cw * s) / 2), floor((dh - ch * s) / 2), round(cw * s), round(ch * s), 0, 1};
-#endif
 }
 #pragma clang attribute pop

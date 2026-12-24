@@ -1,3 +1,4 @@
+// link: gfx/nvn/null/null.c
 // gfx/nvn/null/null.c, the null backend (plan item 301c): a submission completes when it is committed; its event writes (set and add) and counter
 // reports land then and not before (a timestamp report's counter half at once, its timestamp half from the guest clock at commit; samples passed
 // {0, timestamp}); a reset drops what the replay had queued; the fence and its waits; the pool registry and the arena. No screen.

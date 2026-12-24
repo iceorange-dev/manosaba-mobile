@@ -11,11 +11,7 @@ static int shader_cache_rm1_(const char *p, const struct stat *st, int flag, str
 static inline int shader_cache_clear(const char *dir) {
     static const char *const names[] = {"com.apple.metal", "com.apple.gpuarchiver", "com.apple.metalfe"};
     int n = 0, bad = 0;
-#ifndef DM_TEST_SHADERCACHE_METAL_ONLY   // negative control of t_shadercache only: com.apple.metal alone
     for (int i = 0; i < 3; i++) {
-#else
-    for (int i = 0; i < 1; i++) {
-#endif
         char p[1024]; struct stat st; snprintf(p, sizeof p, "%s/%s", dir, names[i]);
         if (lstat(p, &st)) continue;
         if (nftw(p, shader_cache_rm1_, 16, FTW_DEPTH | FTW_PHYS)) bad = 1; else n++;

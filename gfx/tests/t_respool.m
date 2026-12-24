@@ -1,3 +1,4 @@
+// link: @metal
 // The residency set's add and remove in their own autorelease pool (nvn_mtl.m res_add / res_remove, plan item 282; nxnative 7d368c4, MIT): on a
 // thread with no pool of its own, as a guest thread, a texture added, removed and committed out of the set, and no longer referenced, is destroyed
 // while the thread still runs (its implicit pool drains only when it exits); one never in the set as well.
@@ -40,7 +41,7 @@ static int destroyed_while_running(int add) {
 }
 int main(void) { @autoreleasepool {
     setvbuf(stdout, NULL, _IONBF, 0); mtl_init();
-    EXPECT("added, removed and committed on a thread with no pool: destroyed while the thread runs [-DDM_TEST_RES_NO_POOL]", 1, destroyed_while_running(1));
+    EXPECT("added, removed and committed on a thread with no pool: destroyed while the thread runs", 1, destroyed_while_running(1));
     EXPECT("removed (never in the set) on such a thread: destroyed while it runs", 1, destroyed_while_running(0));
     printf("== %d checks, %d failed ==\n", count, fail); return fail != 0;
 } }

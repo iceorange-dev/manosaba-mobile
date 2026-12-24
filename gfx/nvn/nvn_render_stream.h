@@ -38,9 +38,6 @@ static int enc_label_on(void);   // (tbdr_on: core/tbdr.h)
 // 87.9 against 76.9 / 78.1 fps, and the process's CPU energy 1.22 / 1.20 against 1.39 / 1.31 W: under the phone's power split two threads at lower
 // clocks do the frame for less than one at a higher clock (230). Off by default elsewhere (the M5 above). DM_NVN_RENDER_STREAM=0 / 1 chooses
 static inline int rs_default_on(const char *env, int ios) {
-#ifdef DM_TEST_RS_DEFAULT_OFF   // negative control of t_rstream only: off unless asked, everywhere, as before
-    ios = 0;
-#endif
     return env ? atoi(env) != 0 : ios;
 }
 static int rs_enabled(void) {

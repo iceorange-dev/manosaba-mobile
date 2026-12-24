@@ -1,3 +1,5 @@
+// link: @metal
+// run: DM_NVN_LIB_COPY=1
 // A metallib loaded with its contents copied into memory (nvn_mtl.m lib_from_file, iOS; DM_NVN_LIB_COPY=1 here): the library works and no memory
 // region maps the file once it is loaded, so it holds no vnode (MacNativeGames e099353: kept mappings filled an iPad's vnode table). The mapping
 // path (the Mac's default, run without the switch: the broken variant for iOS) keeps the file mapped: 1 fails. Needs xcrun metal.

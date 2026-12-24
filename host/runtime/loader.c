@@ -127,17 +127,11 @@ __attribute__((unused)) static uint64_t resolve_sym(module_t *m, const char *nam
 // both games ran the same with it (their sdk binds 801 / 782 relocations otherwise, all typeinfo, vtables and the like, to main's or subsdk0's
 // copies, as the console does); DM_RTLD=0 binds by ours
 static int rtld_rank(const module_t *m, int i) {
-#ifdef DM_TEST_RTLD_LOAD_ORDER   // negative control of host/tests t_rtld only: the profile's order
-    (void)m; return i;
-#endif
     return !strcmp(m->name, "main") ? 0 : !strncmp(m->name, "subsdk", 6) ? 1 + atoi(m->name + 6) : !strcmp(m->name, "sdk") ? 100 : 200 + i;
 }
 static int g_rtld = -1; static unsigned long g_rtld_diff;
 static uint64_t bind_sym(module_t *m, const Elf64_Sym *s, const char *nm) {
     if (g_rtld < 0) { const char *e = getenv("DM_RTLD"); g_rtld = !(e && !strcmp(e, "0"));
-#ifdef DM_TEST_RTLD_DEFAULT_OURS   // negative control of t_rtld only: ours unless DM_RTLD=1, as before
-                      g_rtld = e && !strcmp(e, "1");
-#endif
                       if (!g_rtld) LOG("DM_RTLD=0: symbols bound as before item 64h (a module's own definition first, then the profile's order)"); }
     uint64_t local = s->st_shndx ? (uint64_t)m->base + s->st_value : 0, cur = local, rt = 0;
     for (int i = 0; i < g_nmod && !cur; i++) { void *p = module_sym(&g_mod[i], nm); if (p) cur = (uint64_t)p; }
@@ -276,18 +270,12 @@ static uint64_t relr_walk(const module_t *m, const uint64_t *e, uint64_t n, void
     for (uint64_t i = 0; i < n; i++) {
         uint64_t w = e[i];
         if (!(w & 1)) {
-#ifndef DM_TEST_RELR_UNCHECKED   // negative control of t_relr only: no checks, as before
             if (w & 7 || w > m->size - 8) return i + 1;
-#endif
             if (fn) fn(m, w, ctx);
             at = w + 8; anchored = 1; continue;
         }
-#ifndef DM_TEST_RELR_UNCHECKED
         if (!anchored) return i + 1;
         for (uint64_t v = w >> 1, b = 0; v; v >>= 1, b++) if (v & 1 && (at + 8 * b < at || at + 8 * b > m->size - 8)) return i + 1;
-#else
-        (void)anchored;
-#endif
         if (fn) for (uint64_t v = w >> 1, b = 0; v; v >>= 1, b++) if (v & 1) fn(m, at + 8 * b, ctx);
         if (at > UINT64_MAX - 63 * 8) return i + 1;
         at += 63 * 8;

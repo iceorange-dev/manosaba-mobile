@@ -55,11 +55,7 @@ static const ent T[0x9D] = {
     // RGB family the same with red and blue swapped (Tears of the Kingdom's terrain, totk-mobile d3dd76c), and RGBA4 Metal's ABGR4 read in reverse
     // (SkyRecomp 81f6507, nxport 00e04bc, MIT; seedds/nxnative 230fe53 saw Super Mario RPG's shadow mask right with it; t_fmt_swz). Substitutes:
     // a swizzle only reads, so as a render target they would be written crossed (hle_nvn.c SetRenderTargets reports it)
-#ifndef DM_TEST_RGBA4_AS_ABGR4   // negative control of t_fmt_swz only: RGBA4 read as Metal's ABGR4 in its own order, as before
     [0x39] = SV(ABGR4Unorm),
-#else
-    [0x39] = S(ABGR4Unorm),
-#endif
     [0x3A] = SXR(BGR5A1Unorm), SR(BGR5A1Unorm), SR(B5G6R5Unorm),
     [0x3D] = E(RGB10A2Unorm), E(RGB10A2Uint), E(RG11B10Float), E(RGB9E5Float),
     // DXT / RGTC / BPTC = BC1–7; RGB_DXT1 has no alpha

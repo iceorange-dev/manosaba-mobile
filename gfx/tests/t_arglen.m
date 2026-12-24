@@ -1,3 +1,4 @@
+// link: @metal
 // The argument buffer's length from the reflection (gfx/nvn/mtl/shaders.inc shader_arg_len, plan item 314b; S2Arm 4c0bec5, Apache-2.0, written
 // anew): a function Metal gives no argument buffer (as after S2Arm's killed compiler service), reflection ids 0..3, gets 32 bytes without asking
 // Metal, so the load goes on; DM_NVN_ARGCHECK=1 asks Metal: a real argument buffer of four ids agrees (32), the function without one stops the
@@ -38,7 +39,7 @@ int main(int argc, char **argv) { @autoreleasepool {
         return n == 32 ? 0 : 3;
     }
     int a = child(argv[0], "none", 0), b = child(argv[0], "real", 1), c = child(argv[0], "none", 1);
-    CHECK(a == 0, "a function Metal gives no argument buffer, reflection ids 0..3: 32 bytes, Metal not asked, the load goes on (child: %d) [-DDM_TEST_ARGLEN_FROM_METAL]", a);
+    CHECK(a == 0, "a function Metal gives no argument buffer, reflection ids 0..3: 32 bytes, Metal not asked, the load goes on (child: %d)", a);
     CHECK(b == 0, "DM_NVN_ARGCHECK=1, a real argument buffer of four ids: Metal agrees (child: %d)", b);
     CHECK(c == 128 + SIGABRT, "DM_NVN_ARGCHECK=1, the function without one: stopped (child: %d)", c);
     printf("t_arglen: %d checks, %d failed\n", count, fail); return fail != 0;

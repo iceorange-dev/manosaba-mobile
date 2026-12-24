@@ -1,3 +1,4 @@
+// link: @core
 // The replay loop without a GPU (gfx/nvn/core/exec.c, plan item 264), the backend faked by recording what it is handed (gfx/nvn/nvn_backend.h).
 // A list with a state command, a draw, a call, a buffer copy and a jump: the backend handed the draws, the clear, the copy and the dispatch in
 // command order; a draw sees the op after it as the lookahead's start, and inside the called list the caller's next op on the return stack; the
@@ -80,7 +81,7 @@ int main(void) {
           strcmp(joined(), "state draw clear_tex draw_idx copy_b2b dispatch"));
     op_hdr h0; memcpy(&h0, d0, 8);
     check("a draw sees the op after it as the lookahead's start; NULL after it", 1, g_draw_next[0] == d0 + h0.size && g_exec_next == NULL);
-    check("inside the called list the caller's next op is on the return stack [-DDM_TEST_EXEC_RET_AT_CALL]", 1, g_draw_retn[1] == 1 && g_draw_ret0[1] == after_call);
+    check("inside the called list the caller's next op is on the return stack", 1, g_draw_retn[1] == 1 && g_draw_ret0[1] == after_call);
     check("... and off it after the call", 0, g_ret_n);
     check("the scissor applied to R, the backend told it is a state command", 1, R.has_sc && R.sc.w == 3 && (g_last_c & ST_STATE));
     check("the work counted: two draws, a texture clear, a copy, a dispatch", 5, g_sub_work);
@@ -123,7 +124,7 @@ int main(void) {
     defer_release_one(d); memset(&R.clear_c, 0, sizeof R.clear_c);
     p_clear_color cfull = {0, 0xf, {1, 0, 0, 1}}, cpart = {0, 0x7, {1, 0, 0, 1}};
     g_mode = -1; ONE(OP_CLEAR_COLOR, cfull); check("a full colour clear, no pass open: the next pass's load action", 1, g_nlog == 0 && R.clear_c[0] && R.cc[0].red == 1);
-    R.clear_c[0] = 0; g_mode = 0; ONE(OP_CLEAR_COLOR, cfull); check("... inside an open pass: drawn [-DDM_TEST_EXEC_CLEAR_IN_PASS]", 1, !strcmp(joined(), "clear_quad") && !R.clear_c[0]);
+    R.clear_c[0] = 0; g_mode = 0; ONE(OP_CLEAR_COLOR, cfull); check("... inside an open pass: drawn", 1, !strcmp(joined(), "clear_quad") && !R.clear_c[0]);
     g_mode = -1; ONE(OP_CLEAR_COLOR, cpart); check("three channels: drawn", 0, strcmp(joined(), "clear_quad"));
     g_mode = 0; g_rt_merged = 1; ONE(OP_CLEAR_COLOR, cfull); check("a clear in a continued pass: it ends first, the clear is the next pass's", 1, !strcmp(joined(), "end") && R.clear_c[0]); g_rt_merged = 0; R.clear_c[0] = 0;
     p_render_enable roff = {0, 0}, ron = {1, 0};
@@ -138,7 +139,7 @@ int main(void) {
     check("rendering off: dropped, counted under a conditional on a pending result", 1, exec_draw_dropped() && g_rc_pend_draws == pd0); g_render_off = 0;
     check("... with rendering on under it, the draw counted", 1, !exec_draw_dropped() && g_rc_pend_draws == pd0 + 1); g_rc_on_pending = 0;
     S.prog = NULL; check("no program: dropped", 1, exec_draw_dropped()); S.prog = &pg;
-    S.db_en = 1; S.db_lo = 0.7f; S.db_hi = 0.3f; check("depth bounds that admit no depth: dropped [t_dbounds's -DDM_TEST_DBOUNDS_EMPTY_DRAWN]", 1, exec_draw_dropped());
+    S.db_en = 1; S.db_lo = 0.7f; S.db_hi = 0.3f; check("depth bounds that admit no depth: dropped", 1, exec_draw_dropped());
     S.db_lo = 0.2f; S.db_hi = 0.8f; check("... bounds that admit some: not", 0, exec_draw_dropped()); S.db_en = 0;
     printf("== %d checks, %d failed ==\n", n, fail);
     return fail != 0;

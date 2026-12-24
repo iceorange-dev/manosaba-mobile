@@ -1,3 +1,6 @@
+// run: -- 1920 1080
+// run: DM_DISPLAY_SIZE=2241x1261 -- 2240 1260
+// run: DM_DISPLAY_SIZE=wide -- 1920 1080
 // manosaba's display size host call (games/manosaba/graphics.c hc_display_size, the cut of main+0x90c990 / +0x99bcc0 in rules.py): the size it
 // writes through the guest's two pointers, for the DM_DISPLAY_SIZE the run gives: t_mano_display <want width> <want height>. The Makefile runs it
 // unset (1920x1080, the constant it replaces), with 2241x1261 (2240x1260: even), and with a malformed value (1920x1080).

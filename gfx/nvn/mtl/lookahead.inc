@@ -27,17 +27,13 @@ static int attr_read(int a, const p_draw *dw, const p_draw_idx *di, float P[64][
     MTLVertexFormat vf = vfmt(at.fmt); int nc = vf == MTLVertexFormatFloat2 ? 2 : vf == MTLVertexFormatFloat3 ? 3 : vf == MTLVertexFormatFloat4 ? 4 : 0;
     if (!nc || !sm.stride || sm.divisor || !vb.address) return 8;
     const uint8_t *ib = NULL; int isz = di ? (di->itype == 1 ? 2 : 4) : 0;
-#ifndef DM_TEST_ATTR_READ_NO_PEND   // negative control of t_pend only: read from memory whatever is pending, as before
     if (di && pend_hits(di->ibuf, (uint64_t)n * isz)) return 12;
-#endif
     if (di) { void *m; uint64_t o; if (!mtl_addr(di->ibuf, (uint64_t)n * isz, &m, &o) || !(ib = [(__bridge id<MTLBuffer>)m contents])) return 10; ib += o; }
     for (int k = 0; k < n; k++) {
         int64_t vid = dw ? (int64_t)dw->first + k : (isz == 2 ? (int64_t)((const uint16_t *)ib)[k] : (int64_t)((const uint32_t *)ib)[k]) + di->base_vertex;
         uint64_t off = (uint64_t)vid * sm.stride + at.offset;
         if (vid < 0 || off + 4 * nc > vb.size) return 9;
-#ifndef DM_TEST_ATTR_READ_NO_PEND
         if (pend_hits(vb.address + off, 4 * (uint64_t)nc)) return 12;
-#endif
         void *mb; uint64_t mo; const uint8_t *base;
         if (!mtl_addr(vb.address + off, 4 * nc, &mb, &mo) || !(base = [(__bridge id<MTLBuffer>)mb contents])) return 10;
         float v[4] = {0, 0, 0, 1}; memcpy(v, base + mo, 4 * nc); memcpy(P[k], v, sizeof v);
@@ -89,10 +85,8 @@ static int pp_variant_ok(int v, uint32_t dfull, uint32_t sfull, const ds_st *ds)
     const uint32_t dv[4] = {dfull, 0, 0, dfull}, sv[4] = {sfull, 0, sfull, 0};
     if (v && dv[v] == dv[0] && sv[v] == sv[0]) return 0;
     if ((v == 2 && !sfull) || (v == 3 && (!dfull || !sfull))) return 0;
-#ifndef DM_TEST_GUESS_ALL_DS   // negative control of t_ppred only: every mode guessed whatever the draw uses, as before
     if (dfull && !dv[v] && (ds->dt || ds->dw)) return 0;
     if (sfull && !sv[v] && ds->st) return 0;
-#endif
     return 1;
 }
 static void pso_predict_rest(void) {
@@ -118,9 +112,7 @@ static void pso_predict_rest(void) {
             MTLPixelFormat dpf = MTLPixelFormatInvalid; NSUInteger dsc = 1, dw_ = 0, dh_ = 0; int dt = 0;
             if (r->depth) { if (dsml_on() && nvn_fmt_ds(r->depth->d.format)) dt = tex_peek(r->depth, &dpf, &dsc, &dw_, &dh_);
                             else { id<MTLTexture> dm = tex_mtl(r->depth); if (dm) { dpf = dm.pixelFormat; dsc = dm.sampleCount; dt = 1; } } }
-#ifndef DM_TEST_PREDICT_ANY_DEPTH   // negative control of t_mtlguard only: any format predicted as depth, as before (Metal aborts in the background compile)
             if (dt && !pf_is_depth_stencil(dpf)) dt = 0;   // not attached at the replay either (rp_begin_ex, 64m)
-#endif
             if (dt) { MTLPixelFormat f = dpf; samples = (uint32_t)dsc;
                 dfull = f != MTLPixelFormatStencil8 ? (uint32_t)f : 0; sfull = (f == MTLPixelFormatStencil8 || f == MTLPixelFormatDepth32Float_Stencil8) ? (uint32_t)f : 0; }
             df = dfull; sf = sfull; continue;
@@ -218,22 +210,12 @@ static void lp_finish(void) {
             else MLOG("load-elision probe: pass %llu c%d ser=%llu lv%lu sl%lu %lux%lu fully covered (0 sentinel left)", pass, idx, ser, (unsigned long)lv, (unsigned long)sl, (unsigned long)W, (unsigned long)H);
             res_remove(ref); res_remove(bt); res_remove(br);
         };
-#ifndef DM_TEST_LP_OWN_CB
         enc_r_end(enc_r_begin(pd));
         id b = enc_b_begin(g_cb);
         enc_b_copy_texture_buffer(b, t, sl, lv, MTLOriginMake(0, 0, 0), MTLSizeMake(W, H, 1), bt, 0, W * bpp, W * H * bpp);
         enc_b_copy_texture_buffer(b, ref, 0, 0, MTLOriginMake(0, 0, 0), MTLSizeMake(1, 1, 1), br, 0, bpp, bpp);
         enc_b_end(b);
         [g_commit_blocks addObject:done];
-#else   // negative control of t_xv only: a command buffer of its own on the other queue, committed here, as before
-        id<MTLCommandBuffer> dcb = q_cb(); MTLRenderPassDescriptor *opd = [MTLRenderPassDescriptor renderPassDescriptor];
-        opd.colorAttachments[0].texture = ref; opd.colorAttachments[0].loadAction = MTLLoadActionClear; opd.colorAttachments[0].storeAction = MTLStoreActionStore; opd.colorAttachments[0].clearColor = pd.colorAttachments[0].clearColor;
-        [[dcb renderCommandEncoderWithDescriptor:opd] endEncoding];
-        id<MTLBlitCommandEncoder> ob = [dcb blitCommandEncoder];
-        [ob copyFromTexture:t sourceSlice:sl sourceLevel:lv sourceOrigin:MTLOriginMake(0, 0, 0) sourceSize:MTLSizeMake(W, H, 1) toBuffer:bt destinationOffset:0 destinationBytesPerRow:W * bpp destinationBytesPerImage:W * H * bpp];
-        [ob copyFromTexture:ref sourceSlice:0 sourceLevel:0 sourceOrigin:MTLOriginMake(0, 0, 0) sourceSize:MTLSizeMake(1, 1, 1) toBuffer:br destinationOffset:0 destinationBytesPerRow:bpp destinationBytesPerImage:bpp];
-        [ob endEncoding]; [dcb addCompletedHandler:^(id<MTLCommandBuffer> c_) { (void)c_; done(); }]; [dcb commit]; [dcb waitUntilCompleted];
-#endif
     }
 }
 static int draw_samples_rt(NvProg *pr) {   // Sampled attachments keep the original conservative ser-level guard, not split by level/layer

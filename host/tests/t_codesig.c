@@ -1,3 +1,5 @@
+// before: for v in true false; do cp "$TEST" signed_$v; printf '<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0"><dict><key>com.apple.developer.kernel.increased-memory-limit</key><%s/></dict></plist>\n' $v > $v.plist; codesign -s - -f --entitlements $v.plist signed_$v; done; cp "$TEST" signed_none
+// run: -- $TMPDIR/signed_true $TMPDIR/signed_false $TMPDIR/signed_none
 // The entitlements a signer left in a code signature (ios/Sources/codesig.h, read by the iOS app at boot): three copies of a binary, signed ad hoc
 // with the increased memory limit true, with it false, and the linker's own signature without entitlements, read from their files.
 // -DDM_TEST_CODESIG_ANY_VALUE (the key's presence taken as true): the false copy reads as true, 1 fails.

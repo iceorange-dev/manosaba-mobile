@@ -1,3 +1,5 @@
+// link: @metal
+// run: MTL_DEBUG_LAYER=1
 // Pairs noted at bind time (nvn_mtl.m pair_note, plan item 137), through the replay's own pipeline builder pso_get with DM_SHDUMP set to a
 // fresh directory: a vertex shader writing location 0 with a pixel shader reading it builds, and its pair is written to pairs.tsv as
 // ProgramSetShaders writes it (two 16-digit keys and a tab: what dmsh_build.py reads); the same pipeline again (cached) and the same pair under

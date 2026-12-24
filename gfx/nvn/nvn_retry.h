@@ -16,12 +16,8 @@ static inline id mtl_retry(id (^make)(NSError **), NSError **err, int *gave_up) 
     NSError *e = nil; id o = nil; *gave_up = 0;
     for (int attempt = 1; attempt <= 4; attempt++) {
         e = nil; o = make(&e);
-#ifndef DM_TEST_RETRY_NONE   // negative control of t_retry only: one attempt, as before
         if (o || !mtl_interrupted(e)) break;
         if (attempt < 4) { fprintf(stderr, "[dm] [nvn-mtl] [red] the shader compiler service was interrupted (attempt %d): again in %d ms\n", attempt, attempt * 100); usleep((useconds_t)attempt * 100000); }
-#else
-        break;
-#endif
     }
     if (!o) *gave_up = mtl_interrupted(e);
     if (err) *err = e;

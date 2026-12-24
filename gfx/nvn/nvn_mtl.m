@@ -45,10 +45,6 @@ static _Atomic int g_up_pending;
 static pthread_mutex_t g_up_mu = PTHREAD_MUTEX_INITIALIZER; static pthread_cond_t g_up_cv = PTHREAD_COND_INITIALIZER;
 static void up_notify(void) { pthread_mutex_lock(&g_up_mu); pthread_cond_broadcast(&g_up_cv); pthread_mutex_unlock(&g_up_mu); }
 static void up_wait_zero(_Atomic int *v) {
-#ifdef DM_TEST_UPWAIT_POLL   // negative control of t_upwait only: the polling these waits replaced
-    while (atomic_load(v)) usleep(1000);
-    return;
-#endif
     pthread_mutex_lock(&g_up_mu);
     while (atomic_load(v)) { struct timespec ts; clock_gettime(CLOCK_REALTIME, &ts); ts.tv_nsec += 50000000; if (ts.tv_nsec >= 1000000000) { ts.tv_sec++; ts.tv_nsec -= 1000000000; } pthread_cond_timedwait(&g_up_cv, &g_up_mu, &ts); }
     pthread_mutex_unlock(&g_up_mu);
@@ -80,11 +76,7 @@ static uint64_t g_res_noop;   // res_add / res_remove calls that changed nothing
 // Both run in their own autorelease pool (plan item 282; nxnative 7d368c4, MIT, written anew): containsObject: / removeObject: on the weak table
 // autorelease the object, and on a guest thread, whose implicit pool never drains, that kept retired textures alive (nxnative: Ghost Trick's GPU
 // allocation 8.3 GB against 1.7 GB with the pools)
-#ifndef DM_TEST_RES_NO_POOL   // negative control of t_respool only: no pool of their own, as before
 #define RES_POOL @autoreleasepool
-#else
-#define RES_POOL
-#endif
 void res_add(id<MTLResource> r) { RES_POOL {
     if (!r) return;
     pthread_mutex_lock(&g_res_mu);

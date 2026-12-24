@@ -1,3 +1,4 @@
+// link: @metal
 // Released textures' views (nvn_mtl.m fin_drain → treg_drop_views): every texture ID that names a released texture drops its view and is marked
 // finalized, and only those. All the serials released at one submission are looked up in one walk of the registrations; one walk per serial cost
 // Tears of the Kingdom 0.28 ms a submission (30 releases × 33,000 registrations). A serial between two released ones must stay (a set, not a range).

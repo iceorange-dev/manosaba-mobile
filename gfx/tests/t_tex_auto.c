@@ -1,3 +1,4 @@
+// link: gfx/nvn/nvn_tex.c gfx/tex/nvn_deswizzle.c
 // Automatic block height of block-linear textures (nvn_tex.c): NVN truncates height in blocks × 1.5 to whole GOB rows before it picks the power of
 // two; deko3d's heuristic, which this followed, rounds up. The 40 sizes and block heights below are the original SDK's CPU queries (storage size
 // and block height of every mip) for RGBA8 and BC3 boundary cases, as MacNativeGames recorded them (cd85f5b, MIT; no game data); 16 of them

@@ -181,11 +181,7 @@ void vk_tex_ready(vk_img *im, VkCommandBuffer cb) {
         total += (uint64_t)((w + bw - 1) / bw) * bpb * ((h + bh - 1) / bh) * z * im->layers; }
     uint8_t *cpu; staging *s = staging_new(total, &cpu);
     fill_t c = {im, src, cpu, bw, bh, bpb, linear, calloc((size_t)im->levels * im->layers + 1, sizeof(VkBufferImageCopy)), 0};
-#ifndef DM_TEST_VK_UPLOAD_UNGUARDED   // negative control of t_vk_be only: read as before (the test's child dies)
     int ok = guard_run(src, im->t.size, fill, &c);
-#else
-    fill(&c); int ok = 1;
-#endif
     if (!ok) {   // the storage taken back mid-read (the game unmapped it after the submission): nothing copied, tried again at the next use
         static int said; if (!said++) VLOG("[red] texture storage %p + %#x unreadable after its submission (the game took the memory back): not uploaded", (const void *)src, im->t.size);
         free(c.rg); staging_free(s); im->uploaded = 0; return;

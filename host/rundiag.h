@@ -44,10 +44,8 @@ static inline int rundiag_launch(const char *dir, char *what, size_t n) {
     if (!*b || strchr(b, '/') || !strcmp(b, "..")) { snprintf(what, n, "the marker names no log file of this folder (\"%s\")", b); return -1; }
     snprintf(what, n, "%s from %s", b, tab ? tab : "?"); for (char *c = what; *c; c++) if (*c == '\t') *c = ' ';
     char src[1024], dst[1024]; snprintf(src, sizeof src, "%s/%s", dir, b); snprintf(dst, sizeof dst, "%s/" RUNDIAG_KEPT, dir);
-#ifndef DM_TEST_RUNDIAG_NO_KEEP
     unlink(dst);
     if (copyfile(src, dst, NULL, COPYFILE_CLONE)) { size_t l = strlen(what); snprintf(what + l, n - l, " (its log could not be kept: %s)", strerror(errno)); return -1; }
-#endif
     return 1;
 }
 
@@ -60,15 +58,12 @@ static inline int rundiag_uuid(const char *p, size_t left) {   // 8-4-4-4-12 hex
         && p[23] == '-' && rundiag_hex(p + 24, 12) && (left == 36 || !isxdigit((unsigned char)p[36]));
 }
 static inline size_t rundiag_redact_line(const char *in, size_t n, char *out, size_t cap) {
-#ifndef DM_TEST_RUNDIAG_NO_REDACT
     static const struct { const char *pre, *ph; } cont[] = {{"/private/var/mobile/Containers/Data/Application/", "<app data>"}, {"/var/mobile/Containers/Data/Application/", "<app data>"},
         {"/private/var/containers/Bundle/Application/", "<app bundle>"}, {"/var/containers/Bundle/Application/", "<app bundle>"}};
-#endif
     size_t o = 0, i = 0;
 #define RD_PUT(str) do { size_t l_ = strlen(str); if (o + l_ < cap) { memcpy(out + o, str, l_); o += l_; } } while (0)
     while (i < n) {
         int done = 0;
-#ifndef DM_TEST_RUNDIAG_NO_REDACT   // negative control of t_rundiag only: copied as it is
         for (size_t k = 0; k < sizeof cont / sizeof *cont && !done; k++) { size_t pl = strlen(cont[k].pre);
             if (n - i >= pl + 36 && !memcmp(in + i, cont[k].pre, pl) && rundiag_uuid(in + i + pl, n - i - pl)) { RD_PUT(cont[k].ph); i += pl + 36; done = 1; } }
         if (!done && n - i > 7 && !memcmp(in + i, "/Users/", 7) && (i == 0 || !isalnum((unsigned char)in[i - 1]))) {
@@ -83,10 +78,8 @@ static inline size_t rundiag_redact_line(const char *in, size_t n, char *out, si
             while (parts < 4 && ok) { int v = 0, d = 0; while (j < n && isdigit((unsigned char)in[j]) && d < 4) { v = v * 10 + in[j++] - '0'; d++; }
                 ok = d >= 1 && d <= 3 && v <= 255; parts++; if (parts < 4) { if (ok && j < n && in[j] == '.') j++; else ok = 0; } }
             if (ok && parts == 4 && (j == n || (!isalnum((unsigned char)in[j]) && !(in[j] == '.' && j + 1 < n && isdigit((unsigned char)in[j + 1]))))) { RD_PUT("<ip>"); i = j; done = 1; } }
-#endif
         if (!done) { if (o + 1 < cap) out[o++] = in[i]; i++; }
     }
-#ifndef DM_TEST_RUNDIAG_NO_REDACT
     for (size_t a = 0; a < o; a++) if (out[a] == '@') {   // e-mail: name@domain.tld, done on the output (the parts above leave addresses as they were)
         size_t l = a, r = a + 1, dot = 0;
         while (l > 0 && (isalnum((unsigned char)out[l - 1]) || strchr("._+-", out[l - 1]))) l--;
@@ -96,7 +89,6 @@ static inline size_t rundiag_redact_line(const char *in, size_t n, char *out, si
             const char *ph = "<email>"; size_t pl = strlen(ph), tail = o - r;
             if (l + pl + tail < cap) { memmove(out + l + pl, out + r, tail); memcpy(out + l, ph, pl); o = l + pl + tail; a = l + pl - 1; } }
     }
-#endif
 #undef RD_PUT
     return o;
 }
@@ -120,11 +112,7 @@ static inline int rundiag_tail(FILE *out, const char *path, const char *label, o
     if (fd < 0) { fprintf(out, "(none: %s)\n", strerror(errno)); return 0; }
     if (fstat(fd, &st) || !S_ISREG(st.st_mode)) { close(fd); fprintf(out, "(not a regular file)\n"); return 0; }
     off_t left = st.st_size, at = 0;
-#ifndef DM_TEST_RUNDIAG_HEAD
     if (left > limit) { fprintf(out, "(the last %lld of %lld bytes)\n", (long long)limit, (long long)left); at = left - limit; left = limit; }
-#else
-    if (left > limit) left = limit;   // broken variant: the start of a long log, not its end
-#endif
     static char buf[65536 * 2]; size_t have = 0;   // whole lines go to the redaction; a part line waits for the next read
     while (left > 0) {
         ssize_t r = pread(fd, buf + have, (size_t)(left < (off_t)(sizeof buf - have) ? left : (off_t)(sizeof buf - have)), at);

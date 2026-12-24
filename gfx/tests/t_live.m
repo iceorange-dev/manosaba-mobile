@@ -1,3 +1,4 @@
+// link: @metal
 // A texture ID whose texture was finalized follows its storage to the texture initialized there since (nvn_mtl.m tex_by_id, mtl_tex_live;
 // MacNativeGames' live_put): Tears of the Kingdom re-initializes transient render targets at the same storage every frame without registering
 // their IDs again, and the IDs read the old texture, then a blank one. Not followed: a replacement of another shape, a texture still alive.

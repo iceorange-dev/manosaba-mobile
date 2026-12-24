@@ -1,3 +1,5 @@
+// link: @metal
+// run: MTL_DEBUG_LAYER=1
 // Vertex fetch on the GPU (nvn_mtl.m vfmt / vfmt_for_float_input, the formats pso_desc gives Metal; plan item 128): a vertex shader passes its
 // attribute's bits to the fragment shader, which writes them to an RGBA32Uint target. dr3-mobile tests/test_vertex_fetch.m's vectors (MIT, as data):
 // NVN RGBA8 (normalized) {0, 64, 128, 255} reads {0, 0x3e808081, 0x3f008081, 0x3f800000}; RGBA32F keeps NaN payloads and -0 bit for bit. Ours too:

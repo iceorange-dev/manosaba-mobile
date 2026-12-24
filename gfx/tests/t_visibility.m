@@ -1,3 +1,5 @@
+// link: @metal
+// run: MTL_DEBUG_LAYER=1
 // Occlusion counts (NVN_COUNTER_TYPE_SAMPLES_PASSED) through real NVN recording and the production Metal replay, on the GPU: a full-screen triangle
 // on an 8x8 target passes 64 samples, with a scissor of 8xN 8N. Reports within a submission (passes, draws in one pass, a reset in a pass), a
 // count spanning submissions without a reset (64, then 32 → 96; then 8 → 104; an empty scissor keeps 104; a reset clears what was kept), four
@@ -7,6 +9,7 @@
 // buffer stay listed) fails the counts across submissions.
 #include "../nvn/nvn_mtl.m"
 #include "../nvn/hle_nvn.c"
+#include "nvn_names.h"
 const dm_game_profile dm_game = { .id = "test", .nvn_api_major = 55, .nvn_api_minor = 15, .nvn_c2 = {0x168, 128, 0x568, 128, 0x120, 8}, .nvn_depth_mode = 1 };
 uint64_t g_t0_ns;
 void dm_touch_screen(int w, int h) { (void)w; (void)h; }

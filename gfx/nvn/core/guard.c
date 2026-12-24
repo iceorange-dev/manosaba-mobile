@@ -11,12 +11,7 @@ static __thread struct { sigjmp_buf jb; uintptr_t lo, hi; int armed; } t_g;
 static _Atomic uint64_t g_faults;
 static int g_fault(void *addr, int is_write, void *uc) {
     (void)is_write; (void)uc; uintptr_t a = (uintptr_t)addr;
-#ifndef DM_TEST_GUARD_ANY_ADDR   // negative control of t_core_guard only: a fault anywhere taken
     if (!t_g.armed || a < t_g.lo || a >= t_g.hi) return 0;
-#else
-    if (!t_g.armed) return 0;
-    (void)a;
-#endif
     t_g.armed = 0; siglongjmp(t_g.jb, 1);
 }
 static pthread_once_t g_once = PTHREAD_ONCE_INIT;

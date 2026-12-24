@@ -1,3 +1,4 @@
+// run: MTL_DEBUG_LAYER=1
 // Unit tests for the compatible texture views of tex_fit (nvn_tex_fit.h): which pairs get a view and how many slices, worked out by hand; then on
 // the GPU, a kernel that declares the shader's type reads the view and must see the right slice: 2D array (3 layers) as 2D reads layer 0, 2D as
 // a 2D array reads it, 2D array (8 layers) as a cube reads face 3 = layer 3, 2D array (13 layers) as a cube array reads cube 1 face 2 = layer 8,

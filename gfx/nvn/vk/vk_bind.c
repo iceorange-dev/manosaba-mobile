@@ -156,9 +156,7 @@ static void drv_fill(uint8_t *d, int bank, int stage) {
         int base = stage == 0 ? 0x110 : stage == 5 ? 0x310 : 0x510;
         for (int r = 0; r < 16; r++) { uint64_t a = S.ssbo[stage][r].addr; uint32_t n = (uint32_t)S.ssbo[stage][r].size; memcpy(d + base + 16 * r, &a, 8); memcpy(d + base + 16 * r + 8, &n, 4); }
         if (stage == 5) {
-#ifndef DM_TEST_VK_GRID_ZERO   // negative control of t_vk_be only: no workgroup counts (nxnative 9579030's bug: a zero count multiplied in)
             memcpy(d + 0x200, g_grid, sizeof g_grid);
-#endif
             for (int r = 0; r < 16; r++) { uint64_t a = S.ubo[5][r].addr; uint32_t n = (uint32_t)S.ubo[5][r].size; memcpy(d + 0x210 + 16 * r, &a, 8); memcpy(d + 0x210 + 16 * r + 8, &n, 4); }
         } else { const float point_max = 2047.9375f; memcpy(d + 0x610, &point_max, sizeof point_max); }
     } else {
@@ -170,12 +168,10 @@ static void drv_fill(uint8_t *d, int bank, int stage) {
 // one, else the pool; 64 KB or to the end of what holds it
 static int ubo_at(uint64_t addr, uint64_t size, VkBuffer *b, VkDeviceSize *off, VkDeviceSize *range) {
     if (!addr) return 0;
-#ifndef DM_TEST_VK_UB_NO_SHADOW   // negative control of t_vk_be only: no private copies (the snapshot or memory as before the updates)
     if (upd_any()) {
         void *rb; uint64_t g = upd_shadow_at(addr, size ? size : 16, &rb, vk_cur_fence(), 0);
         if (g) { *b = (VkBuffer)(uintptr_t)rb; *off = g; uint64_t left = vk_arena_size() - g; *range = left < 65536 ? left : 65536; return 1; }
     }
-#endif
     const us_ent *c = us_find(addr, 16);
     if (c && c->buf) { *b = (VkBuffer)(uintptr_t)c->buf; *off = c->gpu + (addr - c->lo); uint64_t left = c->hi - addr; *range = left < 65536 ? left : 65536; return 1; }
     uint64_t span; if (!vk_addr_span(addr, b, off, &span)) return 0;
@@ -204,9 +200,6 @@ static VkDescriptorPool g_dpool;
 static void pool_free(void *a) { vkDestroyDescriptorPool(V.dev, (VkDescriptorPool)(uintptr_t)a, NULL); }
 static VkDescriptorSet set_new(VkDescriptorSetLayout sl, int *fresh) {
     *fresh = 1;
-#ifdef DM_TEST_VK_SET_STALE   // negative control of t_vk_be only: the first set used again unwritten (as a set kept past its draw would be)
-    static VkDescriptorSet first; if (first) { *fresh = 0; return first; }
-#endif
     for (int k = 0; k < 2; k++) {
         if (!g_dpool) {
             VkDescriptorPoolSize ps[] = {{VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 8192}, {VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 4096}, {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 8192},
@@ -217,9 +210,6 @@ static VkDescriptorSet set_new(VkDescriptorSetLayout sl, int *fresh) {
         VkDescriptorSetAllocateInfo ai = {VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO, .descriptorPool = g_dpool, .descriptorSetCount = 1, .pSetLayouts = &sl};
         VkDescriptorSet s;
         if (vkAllocateDescriptorSets(V.dev, &ai, &s) == VK_SUCCESS) {
-#ifdef DM_TEST_VK_SET_STALE
-            first = s;
-#endif
             return s;
         }
         vk_after(vk_cur_fence(), pool_free, (void *)(uintptr_t)g_dpool); g_dpool = VK_NULL_HANDLE;

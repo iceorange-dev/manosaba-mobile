@@ -23,13 +23,8 @@ static inline const char *dm_lang_from_tag(const char *tag) {
     for (char *p = t; p && *p && np < 4;) { part[np++] = p; char *d = strchr(p, '-'); if (!d) break; *d = 0; p = d + 1; }
     const char *l = part[0];
 #define has(x) dm_lang_has(part, np, x)
-#ifdef DM_TEST_LANG_REGION_IGNORED   // negative control of t_lang only: the language alone
-    np = 1;
-#endif
     if (!strcasecmp(l, "zh") || !strcasecmp(l, "cmn") || !strcasecmp(l, "wuu") || !strcasecmp(l, "hak") || !strcasecmp(l, "nan")) {
-#ifndef DM_TEST_LANG_REGION_FIRST   // negative control of t_lang only: the region before the script, as before
         if (has("Hans")) return "zh-Hans";
-#endif
         return has("Hant") || has("TW") || has("HK") || has("MO") ? "zh-Hant" : "zh-Hans";
     }
     if (!strcasecmp(l, "yue")) return "zh-Hant";

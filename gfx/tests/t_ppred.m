@@ -1,3 +1,4 @@
+// link: @metal
 // The pipeline prediction table (nvn_mtl.m pso_pend_claim / pso_pend_reclaim / pso_pend_take): a guess no draw took is freed once its compile has
 // finished and more than two submissions have passed since it was kicked; a compile still running keeps its slot however old; a recent guess stays;
 // with every slot held the kick is refused and counted; a take frees its slot. CPU only: the slots' compiles are marked finished by hand (no
@@ -46,12 +47,12 @@ int main(void) { @autoreleasepool {
     g_pp_submit_mark = 0; g_pp_more = 0;
     // 307: the attach modes guessed for a draw on a pass with depth and stencil (D32S8): all four for a draw that uses neither; a draw that tests
     // depth keeps the depth (only "as attached" and "depth only"), one that writes depth the same, one that tests stencil keeps the stencil
-    // ("as attached" and "stencil only"), one that uses both only "as attached" [-DDM_TEST_GUESS_ALL_DS]; no stencil target: no stencil-only mode
+    // ("as attached" and "stencil only"), one that uses both only "as attached"; no stencil target: no stencil-only mode
     { uint32_t D = (uint32_t)MTLPixelFormatDepth32Float_Stencil8; ds_st none = {0}, dt = {0}, dw = {0}, st = {0}, both = {0}; dt.dt = 1; dw.dw = 1; st.st = 1; both.dt = both.st = 1;
       int m[5] = {0}; const ds_st *c[5] = {&none, &dt, &dw, &st, &both};
       for (int i = 0; i < 5; i++) for (int v = 0; v < 4; v++) m[i] |= pp_variant_ok(v, D, D, c[i]) << v;
       EXPECT("307: a draw using neither depth nor stencil: all four modes (mask)", 0xf, m[0]);
-      EXPECT("307: a draw testing depth: as attached and depth only [-DDM_TEST_GUESS_ALL_DS]", 0x9, m[1]);
+      EXPECT("307: a draw testing depth: as attached and depth only", 0x9, m[1]);
       EXPECT("307: a draw writing depth: as attached and depth only", 0x9, m[2]);
       EXPECT("307: a draw testing stencil: as attached and stencil only", 0x5, m[3]);
       EXPECT("307: a draw using both: as attached only", 0x1, m[4]);
@@ -81,8 +82,8 @@ int main(void) { @autoreleasepool {
       pso_pend_kick(&ks[6], vs, fs);   // behind the six
       id<MTLRenderPipelineState> p6 = pso_pend_take(&ks[6]);
       int all = 1; for (int i = 0; i < 6; i++) all &= pso_pend_take(&ks[i]) != nil;
-      EXPECT("283: seven guesses kicked at once: at most PP_WORKERS (2) compiling at a time [-DDM_TEST_PP_UNBOUNDED]", 1, g_pp_workers_max <= PP_WORKERS);
-      EXPECT("283: ... the last one, taken before a thread started it, compiled on the submit thread [-DDM_TEST_PP_UNBOUNDED]", 1, p6 != nil && g_pp_self - self0 == 1);
+      EXPECT("283: seven guesses kicked at once: at most PP_WORKERS (2) compiling at a time", 1, g_pp_workers_max <= PP_WORKERS);
+      EXPECT("283: ... the last one, taken before a thread started it, compiled on the submit thread", 1, p6 != nil && g_pp_self - self0 == 1);
       EXPECT("283: ... all compiled", 1, all); }
     printf("PPRED %s %d/%d\n", fail ? "FAIL" : "OK", count - fail, count);
     return fail != 0;

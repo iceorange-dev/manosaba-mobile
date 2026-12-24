@@ -67,9 +67,6 @@ void mtl_init(void) { @autoreleasepool {
     // the encoders' useResource declarations alone, as before iOS 18; Metal 4 has no such declarations and cannot run. DM_TEST_NO_RESIDENCY_SET=1
     // takes that path on any GPU (gfx/tests run-m3)
     int fam = [g_dev supportsFamily:MTLGPUFamilyApple6] && !(getenv("DM_TEST_NO_RESIDENCY_SET") && !strcmp(getenv("DM_TEST_NO_RESIDENCY_SET"), "1"));
-#ifdef DM_TEST_RES_IGNORE_FAMILY   // negative control of gfx/tests run-m3 only: the set made whatever the GPU, as before
-    fam = 1;
-#endif
     if (@available(iOS 18.0, macOS 15.0, *)) {   // (4ppp44's iOS 17 build compiles the set out; checked here, one Metal 3 binary keeps it from iOS 18 on)
       if (fam) {
         MTLResidencySetDescriptor *rd = [MTLResidencySetDescriptor new];
@@ -88,11 +85,9 @@ void mtl_init(void) { @autoreleasepool {
     { void crash_set_wait_dump(void (*fn)(void)); void mtl_wait_state_dump(void); crash_set_wait_dump(mtl_wait_state_dump); }
 #if !DM_NVN_M3
     dispatch_queue_attr_t feedback_attr = dispatch_queue_attr_make_with_qos_class(DISPATCH_QUEUE_SERIAL, QOS_CLASS_USER_INTERACTIVE, 0);
-#ifndef DM_TEST_FEEDBACK_NO_POOL   // negative control of t_feedback_pool only
     // The feedback handlers retire resources and may autorelease objects; a long-lived serial queue only drains its pool when the queue idles, so a
     // steady stream of completions kept them alive (plan item 159, lordran-native 6145d1d, MIT): a pool per work item. Checked by t_feedback_pool
     feedback_attr = dispatch_queue_attr_make_with_autorelease_frequency(feedback_attr, DISPATCH_AUTORELEASE_FREQUENCY_WORK_ITEM);
-#endif
     g_feedback_q = dispatch_queue_create("dm.nvn.mtl4-feedback", feedback_attr);
     MTL4CommandQueueDescriptor *q4d = [MTL4CommandQueueDescriptor new]; q4d.feedbackQueue = g_feedback_q;
     g_q4 = [g_dev newMTL4CommandQueueWithDescriptor:q4d error:&re];
@@ -219,13 +214,9 @@ static id<MTLBuffer> pool_nocopy(uintptr_t a, uintptr_t b, const void *mem, uint
     for (int k = 0; ; k++) {
         if (g_test_nocopy_fail > 0) { g_test_nocopy_fail--; buf = nil; }
         else buf = [g_dev newBufferWithBytesNoCopy:(void *)a length:b - a options:MTLResourceStorageModeShared deallocator:nil];
-#ifndef DM_TEST_POOL_NO_RETRY   // negative control of t_poolcheck only: no retry, as before
         if (buf || k == 8) break;
         MLOG("[red] memory pool %p+%#llx: the zero-copy buffer refused (attempt %d of 9), again in %d ms", mem, (unsigned long long)size, k + 1, 2 << k);
         usleep(2000u << k);
-#else
-        break;
-#endif
     }
     if (!buf) MDIE("memory pool %p+%#llx: failed to create zero-copy buffer", mem, (unsigned long long)size);
     return buf;
@@ -244,9 +235,7 @@ void mtl_pool_add(const void *mem, uint64_t size) { @autoreleasepool {
     if (!pool_range_ok(a, b, mem, size, &ro)) { g_pool_refused++; return; }
     id<MTLBuffer> buf = nil;
     for (int k = 0; ; k++) {
-#ifndef DM_TEST_POOL_RO_KEPT   // negative control of t_poolcheck only: the buffer made over the protected pages, as before
         if (ro) { dm_guest_write_prepare((void *)a, b - a); if (++g_pool_ro_writable <= 8) MLOG("memory pool %p+%#llx: read-only pages of its range (protected for another pool's textures) made writable before its buffer is made (attempt %d)", mem, (unsigned long long)size, k + 1); }
-#endif
         buf = pool_nocopy(a, b, mem, size);
         if (!(ro = range_ro(a, b)) || k == 3) break;
         buf = nil;

@@ -1,3 +1,4 @@
+// link: host/cloud/cloudsync.c host/game/game.c host/gen/manosaba/game_profile.c
 // The first iCloud listing from the main thread before any run loop (cloud.m listing_query, as the Mac app calls dm_cloud_boot from main.c): the
 // query must start before the call returns and the call must not wait for a block it sent to the main queue it is blocking. No iCloud account is
 // needed: an unsigned process's query fails to start or gathers nothing, and either way it has started (here it answered in 0.07 s; the time is

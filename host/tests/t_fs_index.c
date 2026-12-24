@@ -1,3 +1,4 @@
+// link: host/game/game.c host/gen/manosaba/game_profile.c host/runtime/plat_apple.c
 // RomFS name index and directory listing (hle_fs.c path_component / dir_index_get / ReadDirectory). opendir and getxattr are counted:
 //   (1) 2000 lookups in a 2000-entry RomFS directory open each directory once and read no xattr (the scan used to open the parent directory
 //       and read every entry's xattr for every lookup: 4000 opendir and millions of getxattr here);

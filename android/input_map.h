@@ -38,9 +38,7 @@ static inline uint64_t dm_and_key_bit(int32_t key, int by_position) {
 static inline int32_t dm_and_axis(float v, int flip) {   // flip: Android's downward Y → the Switch's upward
     if (!(v == v)) v = 0;
     if (v > 1) v = 1; if (v < -1) v = -1;
-#ifndef DM_TEST_INPUT_Y_DOWN   // negative control of t_input only: Y as Android gives it
     if (flip) v = -v;
-#endif
     return (int32_t)lroundf(v * DM_STICK_MAX);
 }
 // The hat and the triggers as buttons
@@ -69,9 +67,7 @@ static inline int dm_and_touch_norm(const float r[4], float x, float y, float *n
 // lifted again (*armed keeps that between the events); 1 when it opens now
 static inline int dm_and_three_tap(int32_t kind, size_t pointers, int *armed) {
     if (kind == AMOTION_EVENT_ACTION_UP || kind == AMOTION_EVENT_ACTION_CANCEL) { *armed = 0; return 0; }
-#ifndef DM_TEST_THREE_TAP_REPEAT   // negative control of tests/t_input.c only: every further finger opens it again
     if (*armed) return 0;
-#endif
     if (kind == AMOTION_EVENT_ACTION_POINTER_DOWN && pointers >= 3) { *armed = 1; return 1; }
     return 0;
 }

@@ -1,3 +1,4 @@
+// link: @core
 // The TBDR switches and the attachment validity ledger without a GPU (gfx/nvn/core/tbdr.c, plan item 264). Switches: all on by default;
 // DM_NVN_TBDR_OFF turns the parts it names off, "all" every part (read once); DM_NVN_TBDR=0 turns everything off; DM_NVN_RULER=1 starts with the reference run
 // (off) and measures once switched; DM_NVN_UNWRITTEN_DC=0 and the A/B mode of DM_NVN_UDC_AB; DM_NVN_XV=0. Ledger: a read of an invalid entry is a
@@ -103,7 +104,7 @@ int main(void) {
     xv_set(502, 0, 0, XV_INVALID, 0xf4); { tex_t C = tex(502); set_rt(&C, 0); draw(); clear(); submission(1); }
     check("... draws to it before clearing: the entry stays (the pass's load decides)", 1, xv_find(502, 0, 0) != NULL);
     g_xv.n = 0; xv_set(503, 0, 0, XV_INVALID, 0xf5); { tex_t D = tex(503); set_rt(&D, 1); clear(); submission(1); }
-    check("... clears another level of it: the entry stays [-DDM_TEST_XV_ANY_LEVEL]", 1, xv_find(503, 0, 0) != NULL);
+    check("... clears another level of it: the entry stays", 1, xv_find(503, 0, 0) != NULL);
     set_rt(&A, 0); draw(); g_xv.n = 0; xv_set(504, 0, 0, XV_INVALID, 0xf6); rec(OP_END, NULL, 0); g_len = 0;
     { static sdx_start st; uint64_t h = (uint64_t)(uintptr_t)g_mem; sdx_begin(1); sdx_build(&st, &h, 1); g_sdx.ok = 0; xv_forward(); }
     check("an index that is not available: the ledger emptied and blocked", 1, g_xv.n == 0 && g_xv.block == 1);

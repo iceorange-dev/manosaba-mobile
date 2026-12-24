@@ -9,9 +9,7 @@ void crash_thread_init(void) {}
 void guest_thread_init(void) {}
 void dm_thread_enter(uint64_t entry, uint64_t arg, uint64_t sp, uint64_t *top) { (void)entry; (void)arg; (void)sp; (void)top; abort(); }
 const uint64_t *dm_hstack_record(uint64_t tsd, uint64_t top) { (void)tsd; (void)top; return NULL; }
-#ifndef T_OWN_GUEST_SYM   // t_sysevent provides the SDK functions it needs
-void *guest_sym(const char *name) { (void)name; return NULL; }
-#endif
+__attribute__((weak)) void *guest_sym(const char *name) { (void)name; return NULL; }
 module_t *module_of(const void *p) { (void)p; return NULL; }
 void dm_prof_add(int id, uint64_t ns, uint64_t bytes) { (void)id; (void)ns; (void)bytes; }
 #include <mach/mach_time.h>

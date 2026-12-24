@@ -1,3 +1,4 @@
+// link: @metal
 // Upload batches bounded (nvn_mtl.m up_bound / up_retire; seedds/nxnative 7dc250e): with DM_NVN_UP_BATCH_MB=1, twelve 256 KiB uploads in one
 // submission go in three batches, and what they upload is right; in one submission, the one-off staging block of a committed batch is released
 // once that batch has completed, not after the submission's render fence. -DDM_TEST_UP_UNBOUNDED (one batch a submission, as before): 3 fail
@@ -34,7 +35,7 @@ int main(void) { @autoreleasepool {
     uint64_t b0 = g_up_batch_no;
     mtl_sub_begin(); for (int k = 0; k < 12; k++) @autoreleasepool { (void)tex_mtl(&t[k]); } mtl_wait(mtl_sub_commit(), 5000000000ull);
     while (atomic_load(&g_up_pending)) usleep(200);
-    EXPECT("twelve 256 KiB uploads in one submission, a 1 MiB bound: batches [-DDM_TEST_UP_UNBOUNDED]", 3, g_up_batch_no - b0);
+    EXPECT("twelve 256 KiB uploads in one submission, a 1 MiB bound: batches", 3, g_up_batch_no - b0);
     EXPECT("... the first texture right (texel 200,17)", 0x0a0b0c00u, texel(tex_mtl(&t[0]), 200, 17));
     EXPECT("... the last texture right (texel 3,250)", 0x0a0b0c0bu, texel(tex_mtl(&t[11]), 3, 250));
 
@@ -49,7 +50,7 @@ int main(void) { @autoreleasepool {
     for (int i = 0; i < 5000 && atomic_load(&g_up_done_batch) < n1; i++) usleep(1000);
     EXPECT("g1's batch completed on the GPU", 1, atomic_load(&g_up_done_batch) >= n1);
     @autoreleasepool { (void)tex_mtl(&g3); }   // the next batch begins: completed batches' staging released
-    EXPECT("... its 36 MiB one-off staging block released within the submission [-DDM_TEST_UP_RETIRE_AT_FENCE]", 1, w1 == nil);
+    EXPECT("... its 36 MiB one-off staging block released within the submission", 1, w1 == nil);
     mtl_wait(mtl_sub_commit(), 5000000000ull); while (atomic_load(&g_up_pending)) usleep(200);
     EXPECT("... g1 right (texel 4000,2000)", 0x11111111u, texel(tex_mtl(&g1), 4000, 2000));
     EXPECT("... g2 right (texel 17,9)", 0x22222222u, texel(tex_mtl(&g2), 17, 9));

@@ -12,7 +12,7 @@ static NSString *const kVertex = @"#include <metal_stdlib>\nusing namespace meta
     "vertex VOut vmain(uint vid [[vertex_id]]) { float2 p = float2(float((vid << 1) & 2), float(vid & 2)); VOut o; o.pos = float4(p * 2.0 - 1.0, 0.0, 1.0); return o; }\n";
 
 int main(int argc, char **argv) { @autoreleasepool {
-    if (argc != 2) { fprintf(stderr, "usage: t_xlate_run <list>\n"); return 2; }
+    if (argc != 2) { fprintf(stderr, "usage: xlate_run <list>\n"); return 2; }
     id<MTLDevice> dev = MTLCreateSystemDefaultDevice(); if (!dev) { fprintf(stderr, "no Metal device\n"); return 2; }
     id<MTLCommandQueue> q = [dev newCommandQueue];
     MTLCompileOptions *opt = [MTLCompileOptions new]; opt.mathMode = MTLMathModeSafe; opt.preserveInvariance = YES;

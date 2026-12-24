@@ -1,3 +1,4 @@
+// link: @metal
 // The shader map's fallback by functional key (nvn_mtl.m shmap_resolve, plan item 169): a key in the map is itself; a key not in it whose functional
 // key the map has gets that key's twin (the first key listed with it); without a functional key, or with one the map lacks: none. The map file is
 // read by shmap_load: its third column fills the functional key table, the first key of a functional key kept; programs' functional keys are
@@ -35,7 +36,7 @@ int main(void) { @autoreleasepool {
         CHECK(set && zero0 && !memcmp(got, fz, 8), "a program's functional keys by serial: stage 1's read back, stage 0 none, gone once the program is released"); }
     CHECK([msl_lib_path(@"2222222222222222_b.metallib") isEqual:[g_msl_dir stringByAppendingPathComponent:@"1111111111111111_b.metallib"]] &&
           [msl_lib_path(@"2222222222222222_bf.metallib") isEqual:[g_msl_dir stringByAppendingPathComponent:@"1111111111111111_bf.metallib"]],
-          "a library twins.tsv lists: opened as the one packed in its place [-DDM_TEST_TWINS_IGNORED]");
+          "a library twins.tsv lists: opened as the one packed in its place");
     CHECK([msl_lib_path(@"3333333333333333_b.metallib") isEqual:[g_msl_dir stringByAppendingPathComponent:@"3333333333333333_b.metallib"]] && g_twins.count == 2,
           "any other library as itself; the table's comment line left out (%lu rows)", (unsigned long)g_twins.count);
     unlink(twins); rmdir(chain); unlink(path); rmdir(dir);

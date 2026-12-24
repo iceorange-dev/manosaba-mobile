@@ -20,9 +20,6 @@ static int g_pgt = -1; static FILE *g_pgt_f;
 // MIT: on the iPhone the first minute runs on burst power, 230). A submission left out takes no heap and writes no row
 static uint64_t g_pgt_every = 1, g_pgt_frames; uint64_t g_pgt_from;
 static inline int pg_sampled(uint64_t sub, uint64_t frame, uint64_t every, uint64_t from, uint64_t frames) {
-#ifdef DM_TEST_PG_SAMPLE_ALL   // negative control of t_passgpu only: every submission timed, as before
-    (void)sub; (void)frame; (void)every; (void)from; (void)frames; return 1;
-#endif
     return (every <= 1 || sub % every == 0) && frame >= from && (!frames || frame < from + frames);
 }
 #if DM_NVN_M3
@@ -106,9 +103,6 @@ void pg_render(RPD *pd, NSUInteger nc) {   // before the render encoder opens: t
     MTLRenderPassSampleBufferAttachmentDescriptor *a = pd.sampleBufferAttachments[0];
     a.sampleBuffer = g_pgt_buf[g_pgt_b];
     a.startOfVertexSampleIndex = (NSUInteger)p->slot; a.endOfVertexSampleIndex = (NSUInteger)p->slot + 1; a.startOfFragmentSampleIndex = (NSUInteger)p->slot + 2; a.endOfFragmentSampleIndex = (NSUInteger)p->slot + 3;
-#ifdef DM_TEST_PG_NO_END
-    a.endOfVertexSampleIndex = a.endOfFragmentSampleIndex = MTLCounterDontSample;
-#endif
 #endif
     id<MTLTexture> t0 = nil; int k = 0;
     for (NSUInteger i = 0; i < nc && i < 8; i++) { id<MTLTexture> t = pd.colorAttachments[i].texture; if (!t) continue;
@@ -130,7 +124,7 @@ void pg_render_begin(id e) {   // the encoder just opened: the pass's start
 }
 void pg_render_end(id e) {   // before the encoder ends: the pass's end and its draws
     if (g_pgt_open < 0) return;
-#if !DM_NVN_M3 && !defined(DM_TEST_PG_NO_END)   // (negative control of t_passgpu: no end written)
+#if !DM_NVN_M3   // (negative control of t_passgpu: no end written)
     if ([e conformsToProtocol:@protocol(MTL4RenderCommandEncoder)])
         [(id<MTL4RenderCommandEncoder>)e writeTimestampWithGranularity:MTL4TimestampGranularityRelaxed afterStage:MTLRenderStageFragment intoHeap:g_pgt_buf[g_pgt_b] atIndex:(NSUInteger)g_pgt_pass[g_pgt_open].slot + 1];
 #else
@@ -145,11 +139,7 @@ MTLComputePassDescriptor *pg_compute_desc(void) {   // a dispatch's own encoder,
     MTLComputePassDescriptor *cd = [MTLComputePassDescriptor computePassDescriptor];
     cd.sampleBufferAttachments[0].sampleBuffer = g_pgt_buf[g_pgt_b];
     cd.sampleBufferAttachments[0].startOfEncoderSampleIndex = (NSUInteger)p->slot;
-#ifndef DM_TEST_PG_NO_END
     cd.sampleBufferAttachments[0].endOfEncoderSampleIndex = (NSUInteger)p->slot + 1;
-#else
-    cd.sampleBufferAttachments[0].endOfEncoderSampleIndex = MTLCounterDontSample;
-#endif
     return cd;
 }
 #else
@@ -160,11 +150,7 @@ int pg_dispatch_begin(CENC ce) {   // a dispatch in the shared encoder: precise 
     return p->slot + 1;
 }
 void pg_dispatch_end(CENC ce, int slot) {
-#ifndef DM_TEST_PG_NO_END
     if (slot >= 0) [ce writeTimestampWithGranularity:MTL4TimestampGranularityPrecise intoHeap:g_pgt_buf[g_pgt_b] atIndex:(NSUInteger)slot];
-#else
-    (void)ce; (void)slot;
-#endif
 }
 #endif
 void pg_commit(id fb) {   // the submission's rows go to its feedback (fb = FB_ON(o, g_cb)), which resolves the heap

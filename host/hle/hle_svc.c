@@ -41,11 +41,7 @@ size_t g_alias_calls;   // system calls alias_phys made (t_guest_mem)
 static void (*g_unmap_note)(void *addr, size_t len);
 void dm_guest_unmap_register(void (*fn)(void *addr, size_t len)) { g_unmap_note = fn; }
 static void unmap_note(void *a, size_t n) {
-#ifndef DM_TEST_UNMAP_UNNOTED   // negative control of t_guest_mem only: given back unannounced
     if (g_unmap_note) g_unmap_note(a, n);
-#else
-    (void)a; (void)n;
-#endif
 }
 // Host pages [*run, end) (in 4 KB pages) with no mapped subpage left replaced by fresh anonymous PROT_NONE memory in one call (later maps read zero)
 static void alias_fresh(size_t *run, size_t end) {
@@ -78,18 +74,11 @@ static int alias_phys(uint8_t *a, size_t size, int map, size_t limit_pages) {
         if (map) continue;
         if (used) { alias_fresh(&run, h); for (size_t k = h; k < h + sub; k++) if (k >= first && k < first + n) memset(g_alias + k * 0x1000, 0, 0x1000); }
         else if (run == SIZE_MAX) run = h;
-#ifdef DM_TEST_ALIAS_PER_PAGE   // negative control of t_guest_mem only: a call for each host page, as before
-        if (!used) alias_fresh(&run, h + sub);
-#endif
     }
     if (map) {
         size_t h1 = (first + n + sub - 1) / sub * sub;
-#ifndef DM_TEST_ALIAS_PER_PAGE
         if (mprotect(g_alias + h0 * 0x1000, (h1 - h0) * 0x1000, PROT_READ | PROT_WRITE)) die("MapPhysicalMemory mprotect %p errno=%d", g_alias + h0 * 0x1000, errno);
         g_alias_calls++;
-#else
-        for (size_t h = h0; h < h1; h += sub) { if (mprotect(g_alias + h * 0x1000, hp, PROT_READ | PROT_WRITE)) die("MapPhysicalMemory mprotect errno=%d", errno); g_alias_calls++; }
-#endif
     } else alias_fresh(&run, (first + n + sub - 1) / sub * sub);
     if (g_alias_mapped > peak) { peak = g_alias_mapped; if ((peak >> 15) > logged) { logged = peak >> 15;
         LOG("alias region peak use %zu MB (highest offset %zu MB, region %zu MB; host pages in use now %zu MB)", peak >> 8, top >> 8, g_alias_cap >> 20, g_alias_hpages * hp >> 20); } }
@@ -182,9 +171,6 @@ HLE_FORCE_OPT("_ZN2nn2os21AllocateAddressRegionEPmm", "the SDK's own, the highes
     static Result (*orig)(uint64_t *, size_t);
     if (!orig && !(orig = (Result (*)(uint64_t *, size_t))module_sym(mod_named("sdk"), "_ZN2nn2os21AllocateAddressRegionEPmm"))) die("nn::os::AllocateAddressRegion not found in sdk");
     Result r = orig(out, size);
-#ifdef DM_TEST_AR_UNLOGGED
-    if (r) return r;
-#endif
     uint64_t base = (uint64_t)(uintptr_t)g_alias;
     if (r) {
         if (atomic_fetch_add(&g_ar_refused, 1) < 8)
@@ -534,27 +520,17 @@ uint64_t svc_dispatch(int num, uint64_t *regs, uint64_t orig_addr) {
         // is mapped elsewhere (a MapMemory source: a thread's stack) InvalidCurrentMemory (0xD401); memory given back and taken again reads zeros
         // (it kept its old contents behind PROT_NONE)
         size_t size = regs[1];
-#ifndef DM_TEST_HEAP_OLD   // negative control of t_guest_mem only: as before
         if (size & 0x1fffff || size > 0x100000000ull) { regs[0] = 0xCA01; return 0; }
         if (size > g_heap_cap) { LOG("SetHeapSize: %#zx is above the heap region (%#zx)", size, g_heap_cap); regs[0] = 0xD001; return 0; }
-#else
-        if (size > g_heap_cap) { LOG("SetHeapSize OOM: req %#zx > cap %#zx", size, g_heap_cap); regs[0] = 0xD401; return 0; }
-#endif
         if (size + image_bytes() > app_pool()) { g_heap_rejects++; regs[0] = 0x10801; return 0; }   // exceeds the application memory pool: ResultLimitReached. At startup the game retries in 2 MB decrements until it fits (main+0x1b66184)
-#ifndef DM_TEST_HEAP_OLD
         if (size < g_heap_cur) { int busy = 0; pthread_mutex_lock(&g_map_lock);
             for (int i = 0; i < g_nmap && !busy; i++) busy = g_map[i].src && g_map[i].src < (uint64_t)(g_heap + g_heap_cur) && (uint64_t)(g_heap + size) < g_map[i].src + g_map[i].size;
             pthread_mutex_unlock(&g_map_lock);
             if (busy) { LOG("SetHeapSize: %#zx would free heap memory a MapMemory still holds (InvalidCurrentMemory)", size); regs[0] = 0xD401; return 0; } }
-#endif
         int rc = 0;
         if (size < g_heap_cur) unmap_note(g_heap + size, g_heap_cur - size);
         if (size > g_heap_cur) rc = mprotect(g_heap + g_heap_cur, size - g_heap_cur, PROT_READ | PROT_WRITE);
-#ifndef DM_TEST_HEAP_OLD
         else if (size < g_heap_cur) rc = mmap(g_heap + size, g_heap_cur - size, PROT_NONE, MAP_PRIVATE | MAP_ANON | MAP_FIXED, -1, 0) == MAP_FAILED;   // given back: fresh pages
-#else
-        else if (size < g_heap_cur) rc = mprotect(g_heap + size, g_heap_cur - size, PROT_NONE);
-#endif
         if (g_flag.svc) LOG("SetHeapSize %#zx -> base %p mprotect=%d errno=%d", size, g_heap, rc, errno);
         { static int said; if (!said && size) { said = 1; LOG("SetHeapSize: heap first set to %zu MB (application pool %llu MB − images %zu MB; %d refusals before)", size >> 20, (unsigned long long)(app_pool() >> 20), image_bytes() >> 20, g_heap_rejects); } }
         g_heap_cur = size;
@@ -632,17 +608,12 @@ uint64_t svc_dispatch(int num, uint64_t *regs, uint64_t orig_addr) {
     }
     case 0x2C: case 0x2D: {  // MapPhysicalMemory / UnmapPhysicalMemory(addr, size): only allowed inside the alias region (used by the SDK's VammManager)
         uint8_t *a = (uint8_t *)regs[0]; size_t size = regs[1];
-#ifndef DM_TEST_PHYS_OLD   // negative control of t_guest_mem only: as before
         // Horizon's results (switchbrew; plan item 128, totk-mobile's vectors): address not 4 KiB aligned InvalidAddress, size 0 or not aligned
         // InvalidSize, a range that wraps or leaves the alias region InvalidMemoryRegion (it said 0xD401, died on misalignment, and a wrapping range
         // passed the range check)
         if ((uintptr_t)a & 0xfff) { regs[0] = 0xCC01; return 0; }
         if (!size || size & 0xfff) { regs[0] = 0xCA01; return 0; }
         if (size > UINT64_MAX - (uint64_t)(uintptr_t)a || a < g_alias || a + size > g_alias + g_alias_cap) { LOG("SVC %#x outside the alias region %p+%#zx", num, a, size); regs[0] = 0xDC01; return 0; }
-#else
-        if (a < g_alias || a + size > g_alias + g_alias_cap) { LOG("SVC %#x outside the alias region %p+%#zx", num, a, size); regs[0] = 0xD401; return 0; }
-        if (((uintptr_t)a | size) & 0xfff) die("SVC %#x: address / size not 4 KB aligned %p+%#zx (the SDK never does this)", num, a, size);
-#endif
         // The physical memory the game may map: the application pool it is told about (GetInfo TotalMemory) less the images and the heap, as on the console
         size_t pool = (size_t)app_pool(), used = image_bytes() + g_heap_cur, limit = pool > used ? (pool - used) / 0x1000 : 0;
         if (num == 0x2D) unmap_note(a, size);
@@ -690,13 +661,9 @@ uint64_t svc_dispatch(int num, uint64_t *regs, uint64_t orig_addr) {
         case I_DebuggerAttached: v = 0; break;
         // Four values fixed for the process, handle 0 and subtypes 0-3 only (switchbrew; it drew a new value every call, with any arguments)
         case I_RandomEntropy: { static pthread_once_t once = PTHREAD_ONCE_INIT;
-#ifndef DM_TEST_HEAP_OLD
             if (regs[2]) { regs[0] = 0xE401; return 0; }
             if (regs[3] > 3) { regs[0] = 0xE801; return 0; }
             pthread_once(&once, entropy_init); v = g_entropy[regs[3]]; break; }   // drawn from a deterministic stream when DM_DETCLOCK is on (hle_os.c)
-#else
-            uint64_t dm_entropy64(void); (void)once; v = dm_entropy64(); break; }
-#endif
         case I_ProgramId: v = dm_game.program_id; break;
         case I_IsApplication: v = 1; break;
         // User exception context area (switchbrew SVC GetInfo 20, a process value): SDK 20's SetDyingMessageRegion writes the region at +0x1c0 (TotK
@@ -708,14 +675,10 @@ uint64_t svc_dispatch(int num, uint64_t *regs, uint64_t orig_addr) {
         case I_AliasExtraSize: v = 0; break;   // FW 18+: part of the alias region the kernel keeps for itself; none here
         default:   // an unknown type: InvalidEnumValue (0xF001), as Horizon's kernel answers (Atmosphère's GetInfo; Touchable 5cab3ac, MIT; plan item 160);
                    // it succeeded with 0. Red once per type with its caller, so a game that asks shows in the log
-#ifndef DM_TEST_GETINFO_OLD   // negative control of t_guest_mem only
             { static uint64_t seen[8]; static int nseen; int dup = 0; for (int i = 0; i < nseen; i++) dup |= seen[i] == id;
               if (!dup) { if (nseen < 8) seen[nseen++] = id; module_t *m = module_of((void *)orig_addr);
                   LOG("[red] GetInfo type %llu (subtype %llu) is not one Horizon has: InvalidEnumValue, from %s+%#llx", (unsigned long long)id, (unsigned long long)regs[3], m ? m->name : "?", m ? orig_addr - (uint64_t)m->base : orig_addr); } }
             regs[0] = 0xF001; regs[1] = 0; return 0;
-#else
-            v = 0; break;
-#endif
         }
         regs[0] = 0; regs[1] = v; return 0;
     }

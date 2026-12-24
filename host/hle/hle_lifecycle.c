@@ -18,11 +18,7 @@ static double quit_wait(double max_s, int *save, int *sec) {
     uint64_t t0 = clock_gettime_nsec_np(CLOCK_MONOTONIC), lim = (uint64_t)(max_s * 1e9);
     for (;;) {
         *save = dm_fs_save_pending();
-#ifndef DM_TEST_QUIT_NO_SECTION   // negative control of t_quitwait only: the save alone, as before
         *sec = dm_oe_exit_section();
-#else
-        *sec = 0;
-#endif
         if ((!*save && !*sec) || clock_gettime_nsec_np(CLOCK_MONOTONIC) - t0 >= lim) break;
         usleep(10000);
     }

@@ -1,3 +1,5 @@
+// link: @metal
+// run: MTL_DEBUG_LAYER=1
 // Render state filter (nvn_mtl.m enc_r_* with g_es): an unchanged state is not set again on the same encoder, a changed one is, and a new encoder
 // gets every state again (a cache kept across encoders would leave the second pass at Metal's default scissor: the whole target drawn).
 #include "../nvn/nvn_mtl.m"

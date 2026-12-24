@@ -42,11 +42,7 @@ void nvn_bc1_astc(const uint8_t *b, uint8_t *o, int rgba) {
     unsigned ix = (unsigned)b[4] | (unsigned)b[5] << 8 | (unsigned)b[6] << 16 | (unsigned)b[7] << 24;
     int p[4][3] = {{x5(c0 >> 11), x6(c0 >> 5 & 63), x5(c0 & 31)}, {x5(c1 >> 11), x6(c1 >> 5 & 63), x5(c1 & 31)}, {0, 0, 0}, {0, 0, 0}};
     for (int k = 0; k < 16; k++) { idx[k] = (int)(ix >> (2 * k) & 3); used |= 1 << idx[k]; }
-#ifndef DM_TEST_B1A_FOUR_ORDER   // negative control of t_bc1astc only: the four-colour palette taken in index order
     static const int four[4] = {0, 3, 1, 2};   // c0, c1, 2/3 c0 + 1/3 c1, 1/3 c0 + 2/3 c1 on the weights 0, 3, 1, 2
-#else
-    static const int four[4] = {0, 1, 2, 3};
-#endif
     static const int three[3] = {0, 2, 1};     // c0, c1, the midpoint on the trits 0, 2, 1
     int e0[4] = {p[0][0], p[0][1], p[0][2], 255}, e1[4] = {p[1][0], p[1][1], p[1][2], 255};
     if (c0 > c1 || !(used & 8)) {

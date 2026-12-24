@@ -1,3 +1,4 @@
+// link: @metal
 // GPU keep-alive (nvn_mtl.m keepalive_start): spin kernels run while the game submits and its own command buffers are not on the GPU, none while
 // one is in flight, and they stop 100 ms after the last submission. Forced on with DM_NVN_KEEPALIVE=1 (the tests have no window).
 #include "../nvn/nvn_mtl.m"

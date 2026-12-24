@@ -1,3 +1,4 @@
+// link: host/diag/memsnap.c host/runtime/plat_apple.c
 // Memory snapshots (memsnap.c): a fake guest address space of 64 pages, PROT_NONE but for a readable and writable part with a PROT_NONE hole, in which
 // some pages are touched and others not; a fake module whose text, data and key page are touched. The snapshot holds the touched readable pages of
 // the guest block and of the module's data with their bytes, and nothing else (no untouched page, no page behind PROT_NONE, no text, no key page);

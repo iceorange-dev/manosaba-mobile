@@ -9,14 +9,9 @@ NVN(nvnMemoryPoolInitialize, NVNboolean, NVNmemoryPool *p, const NVNmemoryPoolBu
     o->magic = MAGIC('P', 'O', 'O', 'L'); o->flags = s->flags; o->mem = s->mem; o->size = s->size;
     // An empty pool (storage but size 0; MacNativeGames d3407e2, #1367: Tears of the Kingdom 1.2.1 makes one) registers nothing: the backends refuse a
     // buffer of no bytes (Metal retried for a second, then the process died; Vulkan died at once) and it can hold no buffer or texture (t_pools)
-#ifndef DM_TEST_POOL_EMPTY_ADDED   // negative control of t_pools only: registered like any other, as before
     if (o->mem && o->size) { mtl_pool_add(o->mem, o->size); nvn_dirty_add_range(o->mem, o->size); }
     else if (o->mem) { static int seen; if (seen++ < 4) LOG("MemoryPoolInitialize: an empty pool at %p (flags %#x): nothing registered", o->mem, o->flags); }
-#else
-    if (o->mem) { mtl_pool_add(o->mem, o->size); nvn_dirty_add_range(o->mem, o->size); }
-#endif
     if (!o->mem && !(o->flags & 0x200)) LOG("[red] MemoryPoolInitialize: non-virtual pool has no storage flags=%#x size=%#llx", o->flags, o->size);
-    OLOG("MemoryPool %p mem=%p size=%#llx flags=%#x", (void *)p, (void *)o->mem, o->size, o->flags);
     return 1;
 }
 NVN(nvnMemoryPoolFinalize, void, NVNmemoryPool *p) {
@@ -73,7 +68,6 @@ NVN(nvnBufferInitialize, NVNboolean, NVNbuffer *b, const NVNbufferBuilder *bb) {
     if (!s->pool || !s->pool->mem) { LOG("[red] BufferInitialize: pool %p has no storage (virtual pools not supported) off=%#llx size=%#llx", (void *)s->pool, (long long)s->off, s->size); return 0; }
     if ((uint64_t)s->off + s->size > s->pool->size) { LOG("[red] BufferInitialize out of pool bounds: off=%#llx size=%#llx pool_size=%#llx", (long long)s->off, s->size, s->pool->size); return 0; }
     *o = (buf_t){MAGIC('B', 'U', 'F', 0), s->pool, s->off, s->size, s->pool->mem + s->off, nvn_new_serial()};
-    OLOG("Buffer %p pool=%p off=%#llx size=%#llx", (void *)b, (void *)s->pool, (long long)s->off, s->size);
     return 1;
 }
 NVN(nvnBufferFinalize, void, NVNbuffer *b) { ((buf_t *)b)->magic = 0; }
@@ -93,9 +87,6 @@ NVN(nvnBufferGetDebugID, uint64_t, const NVNbuffer *b) { return BF(b)->serial; }
 // pools shared one ID space and a second pool's IDs read the first's objects (pool_second's red line). The same memory initialized again keeps its
 // base (unless it grew)
 static int pool_ns(int kind, uintptr_t at, int n) {
-#ifdef DM_TEST_POOLS_ONE_SPACE   // negative control of gfx/tests t_pools only: one ID space, as before
-    (void)kind; (void)at; (void)n; return 0;
-#endif
     static struct { uintptr_t at; int base, n; } t[2][64]; static int nt[2], next[2]; static pthread_mutex_t mu = PTHREAD_MUTEX_INITIALIZER;
     if (n < 0) n = 0;
     pthread_mutex_lock(&mu); int base = -1, i = 0;
@@ -110,7 +101,7 @@ static int pool_ns(int kind, uintptr_t at, int n) {
 static uintptr_t pool_at(const NVNmemoryPool *p, ptrdiff_t off) { const pool_t *o = (const pool_t *)p; return o && o->mem ? (uintptr_t)o->mem + (uintptr_t)off : (uintptr_t)off; }
 NVN(nvnTexturePoolInitialize, NVNboolean, NVNtexturePool *tp, const NVNmemoryPool *p, ptrdiff_t off, int n) {
     int base = pool_ns(0, pool_at(p, off), n);
-    *(dpool_t *)tp = (dpool_t){(const pool_t *)p, off, n, base}; OLOG("TexturePool n=%d", n); if (!base) mtl_set_tex_pool_n(n); return 1;
+    *(dpool_t *)tp = (dpool_t){(const pool_t *)p, off, n, base}; if (!base) mtl_set_tex_pool_n(n); return 1;
 }
 static int pool_base(const void *p) { return p ? ((const dpool_t *)p)->base : 0; }
 NVN(nvnTexturePoolFinalize, void, NVNtexturePool *tp) { (void)tp; }
@@ -136,7 +127,7 @@ NVN(nvnTexturePoolRegisterImage, void, const NVNtexturePool *tp, int id, const N
     tex_reg_check("RegisterImage", id, t, DM_GUEST_RA()); mtl_reg_tex(pool_base(tp) + id, (const tex_t *)t, (const view_t *)v);
 }
 NVN(nvnSamplerPoolInitialize, NVNboolean, NVNsamplerPool *sp, const NVNmemoryPool *p, ptrdiff_t off, int n) {
-    *(dpool_t *)sp = (dpool_t){(const pool_t *)p, off, n, pool_ns(1, pool_at(p, off), n)}; OLOG("SamplerPool n=%d", n); return 1;
+    *(dpool_t *)sp = (dpool_t){(const pool_t *)p, off, n, pool_ns(1, pool_at(p, off), n)}; return 1;
 }
 NVN(nvnSamplerPoolFinalize, void, NVNsamplerPool *sp) { (void)sp; }
 NVN(nvnSamplerPoolRegisterSampler, void, const NVNsamplerPool *sp, int id, const NVNsampler *s) { mtl_reg_samp(pool_base(sp) + id, &((const samp_t *)s)->p); }

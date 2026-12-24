@@ -64,9 +64,6 @@ NSString *lb_src(NSString *src, NSArray<NSString *> *names, const float *bias, i
             for (NSUInteger k = 0; k < names.count; k++) { const char *nm = names[k].UTF8String; size_t l = strlen(nm);
                 if (e[0] - a[0] == strlen(pre) + l && !strncmp(s + a[0] + strlen(pre), nm, l)) { which = (int)k; break; } }
         if (which < 0) continue;
-#ifdef DM_TEST_LB_COMPARE_LEFT   // negative control of t_lodbias only: sample_compare left as it was, as before
-        if (cmp) { (*left)++; continue; }
-#endif
         float b = bias[which]; char B[48], E[48]; snprintf(B, sizeof B, "float(%a)", (double)b); snprintf(E, sizeof E, "float(%a)", exp2((double)b));
         int lod = -1, mlc = -1;
         for (int k = 2; k < n; k++) {
@@ -152,9 +149,6 @@ NvShader *lb_variant(NvShader *sh, int st) {
     id<MTLLibrary> lib = nil; NSError *e = nil;
     if (msl && cnt) { MTLCompileOptions *o = [MTLCompileOptions new]; o.mathMode = MTLMathModeSafe; o.preserveInvariance = YES; lib = [g_dev newLibraryWithSource:msl options:o error:&e]; }
     id<MTLFunction> fn = lib ? (st == 1 && sh->alib ? alpha_plain(lib, j[@"entry"]) : [lib newFunctionWithName:j[@"entry"]]) : nil;
-#ifdef DM_TEST_LB_VARIANT_OFF   // negative control of t_lodbias only: no variant, the sampler's bias lost as before the emulation
-    fn = nil; e = nil;
-#endif
     if (fn) {
         v = [NvShader new]; v->fn = fn; v->rf = sh->rf; v->ae = sh->ae; v->arg_len = sh->arg_len; v->stage = sh->stage;
         memcpy(v->key, sh->key, sizeof v->key); v->c1buf = sh->c1buf; v->c1_gpu = sh->c1_gpu; v->c1off = sh->c1off; v->msl = msl;

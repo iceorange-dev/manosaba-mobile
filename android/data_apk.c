@@ -14,9 +14,6 @@
 static int path_ok(const char *p) {
     if (!*p || *p == '/') return 0;
     for (const char *c = p; *c; c++) if ((unsigned char)*c < 0x20 || *c == '\\' || *c == 0x7f) return 0;
-#ifdef DM_TEST_DATA_IDX_ANY   // negative control of tests/t_data_idx.c only: any component taken
-    return 1;
-#endif
     for (const char *s = p;;) {   // no empty, "." or ".." component
         const char *e = strchr(s, '/'); size_t n = e ? (size_t)(e - s) : strlen(s);
         if (!n || (n == 1 && s[0] == '.') || (n == 2 && s[0] == '.' && s[1] == '.')) return 0;

@@ -42,11 +42,7 @@ HLE_FORCE("_ZN2nn4time14ToCalendarTimeEPNS0_12CalendarTimeEPNS0_22CalendarAdditi
 HLE_FORCE_OPT("_ZN2nn4time11ToPosixTimeEPiPNS0_9PosixTimeEiRKNS0_12CalendarTimeE", "device time zone conversion → host mktime / localtime_r",
               Result, h_time_ToPosixTime, int32_t *count, int64_t *out, int32_t max, const CalendarTime *ct) {
     int n = 0; int64_t r[2];
-#ifndef DM_TEST_TOPOSIX_ONE   // negative control of t_time only: standard time only (an hour repeated at the fall change gives one result)
     for (int dst = 0; dst <= 1; dst++) {
-#else
-    for (int dst = 0; dst <= 0; dst++) {
-#endif
         struct tm tm = {.tm_year = ct->year - 1900, .tm_mon = ct->month - 1, .tm_mday = ct->day, .tm_hour = ct->hour, .tm_min = ct->minute,
                         .tm_sec = ct->second, .tm_isdst = dst};
         time_t t = mktime(&tm); struct tm back;
@@ -175,18 +171,11 @@ HLE_FORCE_OPT("_ZN2nn4time23StandardUserSystemClock21GetSystemClockContextEPNS0_
     static pthread_mutex_t mu = PTHREAD_MUTEX_INITIALIZER; static SystemClockContext ctx; static int64_t drift; static int made;
     int64_t st = steady_s(), now = user_now(), d = now - st;
     pthread_mutex_lock(&mu);
-#ifndef DM_TEST_CTX_OLD   // negative control of t_time only: the old layout
     if (!made || (fixed_time() < 0 && llabs(d - drift) > 2)) {
         if (made) LOG("time: the host clock moved %+lld s against the guest clock, a new user clock context", (long long)(d - drift));
         ctx = (SystemClockContext){d, {st, {0}}}; drift = d; made = 1;
     }
     memcpy(out, &ctx, sizeof ctx);
-#else
-    (void)d; (void)drift; (void)made; (void)ctx; static int64_t reported = INT64_MIN; int64_t v = 0;
-    if (fixed_time() < 0) { struct timespec t; clock_gettime(CLOCK_REALTIME, &t); int64_t off = (int64_t)t.tv_sec * 1000000000ll + t.tv_nsec - (int64_t)guest_ns();
-        if (reported == INT64_MIN || llabs(off - reported) > 2000000000ll) reported = off; v = reported; }
-    memset(out, 0, 0x20); memcpy(out, &v, 8);
-#endif
     pthread_mutex_unlock(&mu);
     return RES_OK;
 }
@@ -202,13 +191,8 @@ HLE_FORCE_OPT("_ZN2nn4time26StandardNetworkSystemClock14GetCurrentTimeEPNS0_9Pos
 // correction on (Ryujinx CalculateStandardUserSystemClockDifferenceByUser)
 // It returns bool, true when the span was computed (the SDK reference; plan item 288, after seedds/nxnative 971d336, MIT): a Result's 0 read as false
 // told the game every span had failed. -DDM_TEST_SPAN_RESULT: the old Result answers (0 on success, TimeNotFound otherwise)
-#ifdef DM_TEST_SPAN_RESULT
-#define SPAN_OK 0
-#define SPAN_FAILED (116u | 200u << 9)   // time module 116, description 200 (Ryujinx Time ResultCode.TimeNotFound)
-#else
 #define SPAN_OK true
 #define SPAN_FAILED false
-#endif
 HLE_FORCE_OPT("_ZN2nn4time20CalculateSpanBetweenEPNS_8TimeSpanERKNS0_13ClockSnapshotES5_", "span between two snapshots", bool, h_time_SpanBetween, int64_t *out, const ClockSnapshot *a, const ClockSnapshot *b) {
     if (!memcmp(a->steady.source, b->steady.source, 16)) { *out = (b->steady.timepoint - a->steady.timepoint) * 1000000000ll; return SPAN_OK; }
     if (a->net_time && b->net_time) { *out = (b->net_time - a->net_time) * 1000000000ll; return SPAN_OK; }
@@ -242,12 +226,8 @@ HLE_FORCE_OPT("_ZN2nn4time16LoadTimeZoneRuleEPNS0_12TimeZoneRuleERKNS0_12Locatio
 HLE_FORCE_OPT("_ZN2nn4time14ToCalendarTimeEPNS0_12CalendarTimeEPNS0_22CalendarAdditionalInfoERKNS0_9PosixTimeERKNS0_12TimeZoneRuleE", "absolute → local time by a loaded rule",
               Result, h_time_ToCalRule, CalendarTime *ct, CalendarAdditionalInfo *ai, const int64_t *pt, const void *rule) {
     tz_t tz = rule_zone(rule);
-#ifndef DM_TEST_TZRULE_DEVICE   // negative control of t_tzrule only: the rule ignored, the device zone used
     int32_t off = zone_offset(tz, *pt); time_t lt = (time_t)(*pt + off); struct tm tm; gmtime_r(&lt, &tm);
     int dst = zone_dst(tz, *pt); char abbr[8]; zone_abbr(tz, *pt, abbr, sizeof abbr);
-#else
-    time_t t0 = (time_t)*pt; struct tm tm; localtime_r(&t0, &tm); int32_t off = (int32_t)tm.tm_gmtoff; int dst = tm.tm_isdst > 0; char abbr[8] = "UTC";
-#endif
     zone_close(tz);
     if (ct) *ct = (CalendarTime){(int16_t)(tm.tm_year + 1900), (int8_t)(tm.tm_mon + 1), (int8_t)tm.tm_mday, (int8_t)tm.tm_hour, (int8_t)tm.tm_min, (int8_t)tm.tm_sec, 0};
     if (ai) { memset(ai, 0, sizeof *ai); ai->wday = tm.tm_wday; ai->yday = tm.tm_yday; strlcpy(ai->tzname, abbr, sizeof ai->tzname); ai->dst = dst != 0; ai->offset = off; }

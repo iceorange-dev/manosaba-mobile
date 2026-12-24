@@ -1,3 +1,4 @@
+// link: t_condvar_stub.c host/hle/hle_thread.c host/runtime/plat_apple.c
 // svc 0x18 WaitSynchronization with a pending CancelSynchronization, in Horizon's order (KSynchronizationObject::Wait, checked against Atmosphère:
 // termination, a signaled object, timeout 0, then the cancel flag, which is cleared): a signaled handle returns its index and a poll returns
 // timed out, both keeping the flag, and only a wait that would block returns cancelled. A thread blocked in the wait when it is cancelled
@@ -82,7 +83,7 @@ int main(void) {
     { uint64_t r[8] = {0}; svc_thread(0x45, r); g_ec_w = (uint32_t)r[1]; g_ec_r = (uint32_t)r[2];
       pthread_t tc; pthread_create(&tc, NULL, waiter_c, NULL); while (!atomic_load(&g_blocked_c)) usleep(1000); usleep(30000);
       dm_test_sync_woken = clear_c; uint64_t sc[8] = {g_ec_w}; svc_thread(0x11, sc); pthread_join(tc, NULL);
-      EXPECT("signalled and cleared before the waiter ran: success [-DDM_TEST_SYNC_RESCAN]", 0, g_rc_c);
+      EXPECT("signalled and cleared before the waiter ran: success", 0, g_rc_c);
       EXPECT("... index 0", 0, g_idx_c); }
     printf("t_waitsync: %d checks, %d failed\n", n, fail); return fail != 0;
 }

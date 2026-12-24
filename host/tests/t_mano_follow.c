@@ -1,3 +1,5 @@
+// run: 
+// run: -- 720
 // manosaba's resolution following the screen (games/manosaba/graphics.c, plan item 302, the iPhone Duo with the setting "Native"): the window
 // textures made at the inner display's 2852x1604 (DM_DISPLAY_SIZE), started on the outer display (DM_RENDER_HEIGHT=1144), Screen.SetResolution's
 // four-argument overload replaced by a recorder, the main loop's step (observation gate 1) called by hand:

@@ -18,8 +18,8 @@ int main(void) {
     char line[1024]; sleep_report(&st, st.t0 + 1000000000ull, name, line, sizeof line); printf("%s\n", line);
     check("33 short sleeps a second from 2 places (the 2 ms one not counted)", strstr(line, "short sleeps 33/s from 2 places") != NULL);
     check("the first address: 32 a second, asked 100 µs, slept 105 µs", strstr(line, "lr0x1000 < lr0x9000 32/s asked 100 µs slept 105 µs") != NULL);
-    check("... 29 of 32 in a run: 91 % [-DDM_TEST_SLEEP_RUN_ANY_SVC: 94 %]", strstr(line, "slept 105 µs, 91% in a run") != NULL);
-    check("... 11 of 32 after 2 ms of it: 34 % [-DDM_TEST_SLEEP_RUN_ANY_SVC: 38 %]", strstr(line, "34% after 2 ms of it") != NULL);
+    check("... 29 of 32 in a run: 91 %", strstr(line, "slept 105 µs, 91% in a run") != NULL);
+    check("... 11 of 32 after 2 ms of it: 34 %", strstr(line, "34% after 2 ms of it") != NULL);
     check("the second address once, not in a run", strstr(line, "lr0x2000 < lr0x9000 1/s asked 250 µs slept 300 µs, 0% in a run, 0% after 2 ms of it") != NULL);
     char l2[256]; sleep_report(&st, st.t0 + 1000000000ull, name, l2, sizeof l2);
     check("cleared after a report", strstr(l2, "short sleeps 0/s from 0 places") != NULL);
@@ -27,7 +27,7 @@ int main(void) {
     check("back-off: 25 µs in a run of 1.5 ms stays 25 µs; at 2.4 ms becomes 100 µs (an eighth, capped); 150 µs asked stays 150; a new run stays",
           sleep_backoff_ns(1500000, 25000, 100000) == 25000 && sleep_backoff_ns(2400000, 25000, 100000) == 100000 && sleep_backoff_ns(2400000, 150000, 100000) == 150000 &&
           sleep_backoff_ns(-1, 25000, 100000) == 25000 && sleep_backoff_ns(4000000, 25000, 1000000) == 500000);
-    check("DM_SLEEP_BACKOFF: 100 µs when not set [-DDM_TEST_SLEEP_BACKOFF_DEFAULT_OFF: 0], 0 off, 250 is 250 µs",
+    check("DM_SLEEP_BACKOFF: 100 µs when not set, 0 off, 250 is 250 µs",
           sleep_backoff_parse(NULL) == 100000 && sleep_backoff_parse("0") == 0 && sleep_backoff_parse("250") == 250000);
     printf("t_sleepstats: %d checks, %d failed\n", n, fail); return fail != 0;
 }

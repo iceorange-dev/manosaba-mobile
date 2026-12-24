@@ -24,16 +24,10 @@ static const char *kv_get(const kv_t *k, const char *name) { for (int i = 0; i <
 // A switch's value: env.txt's when it has one, else the settings file's
 static const char *lookup(const char *name, const char **who) {
     const char *e = kv_get(&g_env, name), *s = kv_get(&g_set, name);
-#ifdef DM_TEST_SETTINGS_OVER_ENV   // negative control of tests/t_settings.c only: the settings file over env.txt
-    if (s) { *who = "settings"; return s; }
-#endif
     if (e) { *who = "env.txt"; return e; }
     *who = "settings"; return s;
 }
 static int settings_off(void) {   // DM_SETTINGS=0 in env.txt
-#ifdef DM_TEST_SETTINGS_ALWAYS   // negative control of tests/t_settings.c only: the settings file taken whatever env.txt says
-    return 0;
-#endif
     const char *off = kv_get(&g_env, "DM_SETTINGS"); return off && !strcmp(off, "0");
 }
 

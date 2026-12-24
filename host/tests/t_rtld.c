@@ -1,3 +1,4 @@
+// link: host/hle/hle.c
 // Symbol binding as Horizon's rtld (plan item 64h; the rules of the ISC-licensed oss-rtld reimplementation) beside ours, on synthetic modules in
 // Tears of the Kingdom's profile order (main, sdk, subsdk0):
 //   sdk refers to malloc, which both main and sdk define: ours sdk's own, rtld's main's (default visibility goes through the global list)

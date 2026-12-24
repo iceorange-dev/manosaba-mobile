@@ -1,3 +1,5 @@
+// link: @metal
+// run: MTL_DEBUG_LAYER=1
 // MetalFX upscaling of the presented picture (fx_apply + present_encode_m4): real Metal, no window, no game. Checks the result of upscaling the frame
 // committed just before on the same queue, the output size and colors, and the bilinear fallbacks. It does not prove the ordering (fx_commit_sync +
 // the fence): on an M5 the result was right even with fx_commit_sync left out, also with 40 serialized 4K clears as the frame (render passes ran in
@@ -5,6 +7,7 @@
 #include "../nvn/nvn_mtl.m"
 #include "../nvn/mtl/present.m"   // the presentation unit's statics, in this translation unit too
 #include "../nvn/hle_nvn.c"
+#include "nvn_names.h"
 const dm_game_profile dm_game = { .id = "test", .nvn_api_major = 55, .nvn_api_minor = 15, .nvn_c2 = {0x168, 128, 0x568, 128, 0x120, 8}, .nvn_depth_mode = 1 };   // hle_nvn.c reports the NVN API version and sets the c[2] layout from the profile
 uint64_t g_t0_ns;   // process start time from host main.c (used by hle_nvn's per-frame @t_s); unit test stub
 void dm_touch_screen(int w, int h) { (void)w; (void)h; }   // touch coordinate space from host hle_touch.c (called by hle_nvn WindowSetCrop); unit test stub

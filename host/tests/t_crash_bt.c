@@ -1,3 +1,4 @@
+// link: t_altstack_stub.c host/runtime/crash.c host/runtime/plat_apple.c
 // The crash report's backtrace with a corrupt frame chain (crash.c dm_backtrace, plan item 125): two frames on a mapped page, the second pointing
 // to a page just unmapped (a corrupt x29). The walk prints both return addresses, notes the unreadable frame and returns; the process goes on.
 // Read directly (-DDM_TEST_BT_UNGUARDED, as before): the walk faults on the unmapped frame (the child dies of SIGSEGV / SIGBUS): 2 fail.

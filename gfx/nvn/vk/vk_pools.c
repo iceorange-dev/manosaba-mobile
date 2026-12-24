@@ -51,9 +51,6 @@ static int pages_written(uintptr_t lo, uint64_t size, uint8_t **out, size_t *np,
     uint64_t *pm = malloc(*np * 8); uint8_t *w = malloc(*np);
     int ok = pm && w && pread(fd, pm, *np * 8, (off_t)(lo / (uintptr_t)ps * 8)) == (ssize_t)(*np * 8); close(fd);
     if (ok) for (size_t k = 0; k < *np; k++) w[k] = (pm[k] >> 62 & 3) != 0;
-#ifdef DM_TEST_VK_POOL_ALL_UNWRITTEN   // negative control of t_vk_be only: every page taken as never written
-    if (ok) memset(w, 0, *np);
-#endif
     free(pm); if (!ok) { free(w); return 0; }
     *out = w; return 1;
 }
@@ -97,9 +94,6 @@ static void gone_free(uintptr_t lo, uintptr_t hi, int discard) {
         vk_pool p = g_gone[i]; memmove(&g_gone[i], &g_gone[i + 1], (size_t)(g_ngone - i - 1) * sizeof *g_gone); g_ngone--; g_gone_bytes -= p.hi - p.lo;
         pthread_mutex_unlock(&g_mu);
         int whole = discard && lo <= p.lo && p.hi <= hi;
-#ifdef DM_TEST_VK_POOL_GONE_DISCARD_PART   // negative control of t_vk_be only: a pool gone given back without its content when only part of it goes
-        whole = discard;
-#endif
         pool_free(p, !whole);
     }
 }
@@ -170,7 +164,6 @@ void mtl_pool_del(const void *mem) {
     if (i == g_npool) { pthread_mutex_unlock(&g_mu); return; }
     vk_pool p = g_pools[i]; g_pools[i] = g_pools[--g_npool]; pool_find_reset(&g_pf); g_bytes -= p.hi - p.lo;
     g_ps.del++; g_ps.del_b += p.hi - p.lo;
-#ifndef DM_TEST_VK_POOL_GONE_COPY   // negative control of t_vk_be only: freed at once with its content, as before
     // kept placed (above); the oldest beyond the cap freed with its content
     if (g_ngone == g_gonecap) { g_gonecap = g_gonecap ? 2 * g_gonecap : 64; g_gone = realloc(g_gone, (size_t)g_gonecap * sizeof *g_gone); if (!g_gone) VDIE("gone pools"); }
     g_gone[g_ngone++] = p; g_gone_bytes += p.hi - p.lo;
@@ -183,10 +176,6 @@ void mtl_pool_del(const void *mem) {
         if (!old) break;
         pool_free(o, 1);
     }
-#else
-    (void)g_gonecap; pthread_mutex_unlock(&g_mu);
-    pool_free(p, 1);
-#endif
 }
 static int find_locked(uint64_t addr, uint64_t len) { return pool_find(&g_pf, g_pools, sizeof *g_pools, g_npool, addr, len ? len : 1); }
 int mtl_pool_has(uint64_t addr, uint64_t len) { pthread_mutex_lock(&g_mu); int i = find_locked(addr, len); pthread_mutex_unlock(&g_mu); return i >= 0; }
@@ -234,11 +223,7 @@ void nvn_be_arena(size_t n, uint8_t **cpu, uint64_t *gpu, void **buf) {
     if (g_ar.at + n > ARENA) g_ar.at = 0;
     size_t open = g_ar.at & ((1u << 20) - 1) ? g_ar.at >> 20 : SIZE_MAX;   // the block the last allocation ended in (none at a block's start)
     for (size_t k = g_ar.at >> 20; k <= (g_ar.at + n - 1) >> 20; k++) {
-#ifndef DM_TEST_VK_ARENA_WAIT_OPEN   // negative control of t_vk_be only: the open block waited for as well (as before batch 133)
         int enter = k != open;
-#else
-        int enter = 1; (void)open;
-#endif
         if (enter && g_ar.fence_at[k] && g_ar.fence_at[k] != vk_cur_fence() && !mtl_wait(g_ar.fence_at[k], 0)) mtl_wait(g_ar.fence_at[k], UINT64_MAX);
         g_ar.fence_at[k] = vk_cur_fence();
     }

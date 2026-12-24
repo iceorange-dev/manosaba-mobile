@@ -1,3 +1,4 @@
+// link: @metal
 // Replay lookups without the lock: the second mtl_addr / mtl_gpu_addr of a pool on a thread is a cache hit with the same answer; removing the pool
 // (or adding one) invalidates the cache, so an address in a removed pool is not found any more (a cache kept across the removal would hand out the
 // gone buffer); another thread's lookups have their own cache. A residency add of an object already in the set, or a removal of one that is not,

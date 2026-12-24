@@ -8,7 +8,6 @@
 #include "plat.h"
 #include <unistd.h>
 void probe_install(void); void hid_keys_init(void); void stubs_report(void); void crash_install(void); void guest_thread_init(void); uint32_t svc_thread_main_init(void);
-void crash_sample_self(void);
 typedef void (*fn0)(void); typedef void (*fn2)(uint64_t, uint64_t); typedef void (*fnp)(void *);
 static void *req(const char *n) { void *p = guest_sym(n); if (!p) die("missing symbol %s", n); return p; }
 
@@ -18,7 +17,6 @@ static char *g_argv[64]; static int g_argc = 1;
 
 static void guest_main(void) {
     guest_thread_init();
-    crash_sample_self();   // DM_SAMPLE sampling (diagnostics)
     uint32_t hmain = svc_thread_main_init();   // main thread handle: x0 of nnosInitialize (kept in an SDK global for ThreadManagerImplByHorizon)
     // The steps of nn::init::Start: _init_libc1 = __nnmusl_init_locks (makes the stdio etc. locks recursive; without it nested locking in putc deadlocks)
     // + __init_ssp. Of the three callbacks rtld passes: A only sets an rtld flag (skipped), B = each module's DT_INIT (before nnMain), C = destructors (not run)

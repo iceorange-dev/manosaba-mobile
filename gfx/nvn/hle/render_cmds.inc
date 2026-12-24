@@ -14,17 +14,8 @@ static void copy_view(view_t *dst, uint8_t *has, const NVNtextureView *v) { *has
 NVN(nvnCommandBufferSetRenderTargets, void, NVNcommandBuffer *c, int n, const NVNtexture *const *ct, const NVNtextureView *const *cv,
     const NVNtexture *dt, const NVNtextureView *dv) {
     if (n < 0 || n > 8) { LOG("[red] SetRenderTargets: count %d", n); n = n < 0 ? 0 : 8; }
-    { static int rl = -1; if (rl < 0) { const char *e = getenv("DM_RTLOG"); rl = e ? atoi(e) : 0; }   // Diagnostics: arguments of the first N SetRenderTargets calls
-      if (rl > 0) { rl--; char b[512]; int k = snprintf(b, sizeof b, "SetRT n=%d", n);
-        for (int i = 0; i < n && k < 400; i++) { const tex_t *t = ct ? (const tex_t *)ct[i] : NULL;
-            k += snprintf(b + k, sizeof b - k, " c%d=%p", i, (const void *)t); if (t) k += snprintf(b + k, sizeof b - k, "(ser %llu %ux%u fmt %#x mg %#x mem %p pool %p off %#llx)", t->serial, t->d.width, t->d.height, t->d.format, t->magic, (void *)t->mem, (void *)t->pool, (long long)t->off); }
-        const tex_t *d = (const tex_t *)dt; k += snprintf(b + k, sizeof b - k, " d=%p", (const void *)d); if (d) snprintf(b + k, sizeof b - k, "(ser %llu %ux%u fmt %#x)", d->serial, d->d.width, d->d.height, d->d.format);
-        LOG("[nvn] %s", b);
-        if (n > 0 && ct && ct[0] && !((const tex_t *)ct[0])->serial) { static int dumped; if (!dumped++) { const uint8_t *q = (const uint8_t *)ct[0]; char hx[0xC0 * 2 + 1];
-            for (int i = 0; i < 0xC0; i++) snprintf(hx + 2 * i, 3, "%02x", q[i]); LOG("[nvn] SetRT color object at index 0, 0xC0 bytes: %s", hx); } } } }
-
     for (int i = 0; i < n && ct; i++) if (ct[i]) {
-        const tex_t *t = (const tex_t *)ct[i]; uint8_t swz[4]; uint32_t pf = 0; tex_census(t, 1);
+        const tex_t *t = (const tex_t *)ct[i]; uint8_t swz[4]; uint32_t pf = 0;
         if (nvn_fmt_to_mtl(t->d.format, &pf, swz) && swz[0] != NVN_SWZ_R) { static int red; if (!red++) LOG("[red] SetRenderTargets: format %#x as a render target, which is sampled with R and B swapped (nvn_mtl.m tex_by_id): what the GPU renders into it reads crossed (first case)", t->d.format); }
     }
     p_set_rt *r = REC(c, OP_SET_RT, p_set_rt); r->n = n;
@@ -117,7 +108,6 @@ NVN(nvnCommandBufferBindVertexBuffers, void, NVNcommandBuffer *c, int first, int
     p_bind_vbuf *r = RECN(c, OP_BIND_VBUF, p_bind_vbuf, r, n); r->first = first; r->n = n; memcpy(r->r, rg, sizeof *rg * n);
 }
 NVN(nvnCommandBufferBindUniformBuffer, void, NVNcommandBuffer *c, NVNshaderStage st, int i, NVNbufferAddress a, size_t n) {
-    { static int dbg = -1; if (dbg < 0) dbg = getenv("DM_NVN_UBLOG") != NULL; if (dbg) LOG("[ub] BindUniformBuffer stage %d slot %d %#llx size %#zx", (int)st, i, (unsigned long long)a, n); }
     *REC(c, OP_BIND_UBO, p_bind_buf) = (p_bind_buf){st, i, a, n};
 }
 NVN(nvnCommandBufferBindUniformBuffers, void, NVNcommandBuffer *c, NVNshaderStage st, int first, int n, const NVNbufferRange *rg) {
@@ -138,9 +128,6 @@ static void bind_handles_at(NVNcommandBuffer *c, int op, int st, int first, int 
     if (n < 0 || first < 0 || first + n > lim) { LOG("[red] bind of %d handles from slot %d (op %d): past the %d slots", n, first, op, lim); return; }
     for (int i = 0; i == 0 || i < n; i += 32) {
         int k = n - i < 32 ? n - i : 32;
-#ifdef DM_TEST_BIND_NO_SPLIT   // negative control of t_bindfreeze only: more than 32 dropped, as before
-        if (n > 32) { LOG("[red] bind handle count %d", n); return; }
-#endif
         p_bind_handles *r = RECN(c, op, p_bind_handles, h, k); r->stage = st; r->first = first + i; r->n = k;
         r->defer = defer && h; r->src = defer && h ? (uint64_t)(uintptr_t)(h + i) : 0; if (h) memcpy(r->h, h + i, 8 * (size_t)k);
     }
@@ -151,7 +138,7 @@ static void bind_handles(NVNcommandBuffer *c, int op, int st, int first, int n, 
 // pointer the game got from GetProcAddress; nxnative found BotW's engine binds every texture so and fills / replaces the handle after recording (a copy taken
 // at recording gave texture 0 everywhere: the whole 3D picture black). The address is recorded and the replay reads it once a submission, at its start
 // (nvn_mtl.m bh_fresh, plan item 61b). From nxnative (seedds, MIT)
-NVN_NOPROTO(nvnCommandBufferBindTexturesDeferred, void, NVNcommandBuffer *c, NVNshaderStage st, int first, int n, const NVNtextureHandle *h) {
+NVN(nvnCommandBufferBindTexturesDeferred, void, NVNcommandBuffer *c, NVNshaderStage st, int first, int n, const NVNtextureHandle *h) {
     bind_handles_at(c, OP_BIND_TEX, st, first, n, (const uint64_t *)h, 1);
 }
 // Image (writable texture): handle = texture pool index (GetImageHandle returns it as-is; the game does not call RegisterImage, images and textures share registration)
@@ -171,18 +158,14 @@ NVN(nvnCommandBufferBindSeparateTexture, void, NVNcommandBuffer *c, NVNshaderSta
 NVN(nvnCommandBufferBindSeparateSampler, void, NVNcommandBuffer *c, NVNshaderStage st, int i, NVNseparateSamplerHandle h) {
     bind_handles(c, OP_BIND_SAMP, st, i, 1, &h.value);
 }
-#ifndef DM_TEST_DEFER_AT_RECORD   // negative control of gfx/tests t_nvn64a only: the new deferred binds read at recording
 #define DEFER_NEW 1
-#else
-#define DEFER_NEW 0
-#endif
 // More binds a next game may call (plan item 64a, bayonetta3-mobile's list): one image, combined textures as BindTexture takes them, and the deferred
 // image / separate texture / separate sampler binds, read at the submission's start as BindTexturesDeferred's (nvn_mtl.m bh_fresh, plan item 61b)
 NVN(nvnCommandBufferBindImage, void, NVNcommandBuffer *c, NVNshaderStage st, int i, NVNimageHandle h) { uint64_t v = (uint64_t)h; bind_handles(c, OP_BIND_IMG, st, i, 1, &v); }
 NVN(nvnCommandBufferBindTextures, void, NVNcommandBuffer *c, NVNshaderStage st, int first, int n, const NVNtextureHandle *h) { bind_handles(c, OP_BIND_TEX, st, first, n, (const uint64_t *)h); }
-NVN_NOPROTO(nvnCommandBufferBindImagesDeferred, void, NVNcommandBuffer *c, NVNshaderStage st, int first, int n, const NVNimageHandle *h) { bind_handles_at(c, OP_BIND_IMG, st, first, n, (const uint64_t *)h, DEFER_NEW); }
-NVN_NOPROTO(nvnCommandBufferBindSeparateTexturesDeferred, void, NVNcommandBuffer *c, NVNshaderStage st, int first, int n, const NVNseparateTextureHandle *h) { bind_handles_at(c, OP_BIND_TEX, st, first, n, (const uint64_t *)h, DEFER_NEW); }
-NVN_NOPROTO(nvnCommandBufferBindSeparateSamplersDeferred, void, NVNcommandBuffer *c, NVNshaderStage st, int first, int n, const NVNseparateSamplerHandle *h) { bind_handles_at(c, OP_BIND_SAMP, st, first, n, (const uint64_t *)h, DEFER_NEW); }
+NVN(nvnCommandBufferBindImagesDeferred, void, NVNcommandBuffer *c, NVNshaderStage st, int first, int n, const NVNimageHandle *h) { bind_handles_at(c, OP_BIND_IMG, st, first, n, (const uint64_t *)h, DEFER_NEW); }
+NVN(nvnCommandBufferBindSeparateTexturesDeferred, void, NVNcommandBuffer *c, NVNshaderStage st, int first, int n, const NVNseparateTextureHandle *h) { bind_handles_at(c, OP_BIND_TEX, st, first, n, (const uint64_t *)h, DEFER_NEW); }
+NVN(nvnCommandBufferBindSeparateSamplersDeferred, void, NVNcommandBuffer *c, NVNshaderStage st, int first, int n, const NVNseparateSamplerHandle *h) { bind_handles_at(c, OP_BIND_SAMP, st, first, n, (const uint64_t *)h, DEFER_NEW); }
 // Line width: Metal draws lines one pixel wide; anything else is reported once (TotK main 0x83a28)
 NVN(nvnCommandBufferSetLineWidth, void, NVNcommandBuffer *c, float w) { (void)c; if (w != 1.0f) { static int once; if (!once++) LOG("[nvn] SetLineWidth %.2f: lines are drawn 1 pixel wide", w); } }
 NVN(nvnCommandBufferSetStencilValueMask, void, NVNcommandBuffer *c, NVNface f, int m) { *REC(c, OP_STENCIL, p_stencil) = (p_stencil){f, m, 0, 0, 0}; }

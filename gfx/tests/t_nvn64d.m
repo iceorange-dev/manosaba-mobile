@@ -1,3 +1,5 @@
+// link: @metal
+// run: MTL_DEBUG_LAYER=1
 // Rasterizer discard, the scissor / depth range batches and the queue's sync wait (plan item 64d). Recorded through the public NVN calls:
 //   rasterizer discard on: a full-screen red draw leaves the 4x4 target clear; off again: red. A vertex stage with a storage binding under it:
 //   left out as well (reported once: its writes would need a void vertex variant)
@@ -7,6 +9,7 @@
 // Discard ignored (-DDM_TEST_DISCARD_DRAWN): 2 fail.
 #include "../nvn/nvn_mtl.m"
 #include "../nvn/hle_nvn.c"
+#include "nvn_names.h"
 const dm_game_profile dm_game = { .id = "test", .nvn_api_major = 55, .nvn_api_minor = 15, .nvn_c2 = {0x168, 128, 0x568, 128, 0x120, 8}, .nvn_depth_mode = 1 };
 uint64_t g_t0_ns;
 void dm_touch_screen(int w, int h) { (void)w; (void)h; }

@@ -1,3 +1,4 @@
+// link: host/hle/hle.c
 // Weak imports through the loader (loader.c relocate / resolve_sym, hle.c resolve_import), on synthetic ELF records: an importer with four
 // GLOB_DAT relocations and an exporter that defines one of the names. An absent weak import stays 0 (the guest checks it and skips the call), a weak
 // import the exporter defines resolves to it, one the host defines (HLE) resolves to the host function, an unresolved strong import gets a stub,

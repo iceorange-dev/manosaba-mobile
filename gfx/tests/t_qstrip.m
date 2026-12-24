@@ -1,3 +1,5 @@
+// link: @metal
+// run: MTL_DEBUG_LAYER=1
 // Quad strips drawn (plan item 291, gfx/nvn/nvn_quad_strip.h; they were skipped on Metal): an 8x8 target, vertices in pairs across it at x = -1, 0,
 // 1 (the bottom, then the top of each), red. 6 vertices: two quads, every pixel drawn; 5: one quad, the left half only (a triangle strip of the
 // same vertices drew a triangle into the right half); indexed (16-bit) 0 1 2 3 R 2 3 4 5 with restart at R: two strips, every pixel; 0 1 2 3 R 4 5:

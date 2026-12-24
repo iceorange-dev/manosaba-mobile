@@ -1,3 +1,4 @@
+// link: host/hle/hle_swkbd.c
 // swkbd unit test (takes seconds): lay out a ShowKeyboardArg by hand following the SDK layout, have swkbd_show write back the String, and all expected bytes are computed by hand.
 #include "../hle.h"
 #include <stdio.h>

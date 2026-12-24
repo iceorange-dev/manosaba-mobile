@@ -8,11 +8,7 @@ enum { MR_TOUCH, MR_SWALLOW, MR_APPKIT };
 typedef struct { int appkit; } mouse_route_st;   // the current press began outside the content view
 static inline int mouse_route(mouse_route_st *s, int phase, int in_content, int in_game) {
     if (phase == MR_DOWN) {
-#ifndef DM_TEST_MOUSE_SWALLOW_TITLE   // negative control of t_mouse_route only: every press outside the picture swallowed, as before
         s->appkit = !in_content;
-#else
-        s->appkit = 0;
-#endif
         return s->appkit ? MR_APPKIT : in_game ? MR_TOUCH : MR_SWALLOW;
     }
     int a = s->appkit; if (phase == MR_UP) s->appkit = 0;

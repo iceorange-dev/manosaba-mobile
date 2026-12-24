@@ -1,3 +1,4 @@
+// link: host/runtime/crash.c host/runtime/plat_apple.c gfx/nvn/nvn_dirty.c
 #include "../nvn/nvn_dirty.h"
 #include "../../host/dm.h"
 #include <sys/mman.h>

@@ -21,9 +21,7 @@ static int samp_probe(id<MTLDevice> dev, int out[5]) { @autoreleasepool {
         id<MTLTexture> t = [dev newTextureWithDescriptor:td], u = [dev newTextureWithDescriptor:ud];
         float z[16] = {0}, one[4] = {1, 1, 1, 1}, two[2] = {0, 1};
         MTLSamplerDescriptor *b = [MTLSamplerDescriptor new]; b.minFilter = b.magFilter = MTLSamplerMinMagFilterNearest; b.mipFilter = MTLSamplerMipFilterNearest;
-#ifndef DM_TEST_SAMP_PROBE_NO_BIAS   // negative control of t_samp_probe only: the probe's sampler without its bias
         b.lodBias = 1.0f;
-#endif
         MTLSamplerDescriptor *c = [MTLSamplerDescriptor new]; c.minFilter = c.magFilter = MTLSamplerMinMagFilterNearest; c.mipFilter = MTLSamplerMipFilterNearest;
         MTLSamplerDescriptor *mn = [MTLSamplerDescriptor new]; mn.minFilter = mn.magFilter = MTLSamplerMinMagFilterLinear; mn.reductionMode = MTLSamplerReductionModeMinimum;
         MTLSamplerDescriptor *mx = [MTLSamplerDescriptor new]; mx.minFilter = mx.magFilter = MTLSamplerMinMagFilterLinear; mx.reductionMode = MTLSamplerReductionModeMaximum;

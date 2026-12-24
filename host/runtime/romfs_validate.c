@@ -56,13 +56,11 @@ int dm_romfs_validate_marked(const char *dir, const char *marker, char *why, siz
     if (marker && marker_line(dir, now, sizeof now) && !(re && !strcmp(re, "1"))) {
         FILE *f = fopen(marker, "r"); if (f) { if (!fgets(had, sizeof had, f)) had[0] = 0; fclose(f); }
         if (!strcmp(had, now)) {
-#ifndef DM_TEST_ROMFS_MARKER_NO_KEYS   // negative control of t_romfs_validate only: a marker trusted for the key files too
             for (int i = 0; i < dm_game.romfs_nfiles; i++) {
                 const dm_game_file *f2 = &dm_game.romfs_files[i]; long long have; int st = file_state(dir, f2, &have);
                 if (st == 1) { snprintf(why, why_n, "missing %s", f2->path); return 0; }
                 if (st == 2) { snprintf(why, why_n, "%s is %lld bytes, should be %lld (not fully copied, or another version)", f2->path, have, f2->size); return 0; }
             }
-#endif
             snprintf(why, why_n, "%d key files of the right size; %s verified before (DM_ROMFS_RECHECK=1 walks it again)", dm_game.romfs_nfiles, dm_game.romfs_tree);
             return 1;
         }

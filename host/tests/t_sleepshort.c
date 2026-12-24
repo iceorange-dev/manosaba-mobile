@@ -1,3 +1,4 @@
+// link: host/hle/hle_thread.c host/runtime/plat_apple.c
 // Short sleeps (hle_thread.c sleep_precise, plan item 316b): SleepThread(20 µs) and SleepThread(5 µs) sleep at least what they ask (the shortest of
 // 20 calls each; they returned at once, Tears of the Kingdom calling the 20 µs one about 100,000 times a second as a busy loop), and a 200 µs one
 // within 20 µs of its deadline or past it, as before (sleep_precise stops there; batch 162 read 190 µs under load). Returning at once within 20 µs of the deadline, as before (-DDM_TEST_SLEEP_SHORT_SKIP): 2 fail.
@@ -35,8 +36,8 @@ static uint64_t shortest(uint64_t ns) {   // the shortest of 20 SleepThread(ns) 
 int main(void) {
     setvbuf(stdout, NULL, _IONBF, 0); svc_thread_main_init();
     uint64_t s20 = shortest(20000), s5 = shortest(5000), s200 = shortest(200000);
-    CHECK(s20 >= 20000, "SleepThread(20 µs) sleeps at least 20 µs (shortest %.1f µs) [-DDM_TEST_SLEEP_SHORT_SKIP: returns at once]", s20 / 1e3);
-    CHECK(s5 >= 5000, "SleepThread(5 µs) sleeps at least 5 µs (shortest %.1f µs) [-DDM_TEST_SLEEP_SHORT_SKIP]", s5 / 1e3);
+    CHECK(s20 >= 20000, "SleepThread(20 µs) sleeps at least 20 µs (shortest %.1f µs)", s20 / 1e3);
+    CHECK(s5 >= 5000, "SleepThread(5 µs) sleeps at least 5 µs (shortest %.1f µs)", s5 / 1e3);
     CHECK(s200 >= 180000, "SleepThread(200 µs) within 20 µs of it or past, as before (shortest %.1f µs)", s200 / 1e3);
     printf("t_sleepshort: %d checks, %d failed\n", n, fail); return fail != 0;
 }

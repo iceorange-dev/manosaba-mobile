@@ -1,3 +1,5 @@
+// link: @metal
+// run: MTL_DEBUG_LAYER=1
 // A storage binding whose range runs past the end of its pool (nvn_mtl.m sbuf_gpu_addr, plan item 233, after nxport 79b736d): a compute kernel
 // writes two words at the start of storage slot 0, bound 64 bytes before its pool's end with a size of 4096. The words land in the pool, and the
 // case is counted; a binding in no pool still gets the dummy buffer and is counted as lost. The whole range required, as before
@@ -35,8 +37,8 @@ int main(void) { @autoreleasepool {
     EXPECT("submission completed", 1, mtl_wait(mtl_sub_commit(), 5000000000ull));
     EXPECT("no error in the submission's feedback", 0, mtl_last_commit_error());
     uint64_t p1, l1; mtl_sbuf_stats(&p1, &l1); const uint32_t *o = (const uint32_t *)(uintptr_t)at;
-    EXPECT("bound 64 bytes before its pool's end with 4096 bytes: word 0 written [-DDM_TEST_SBUF_WHOLE_RANGE: 0]", 0xabcd1234u, o[0]);
-    EXPECT("... word 1 written [-DDM_TEST_SBUF_WHOLE_RANGE: 0]", 0x5678u, o[1]);
+    EXPECT("bound 64 bytes before its pool's end with 4096 bytes: word 0 written", 0xabcd1234u, o[0]);
+    EXPECT("... word 1 written", 0x5678u, o[1]);
     EXPECT("... and counted once as past its pool", 1, p1 - p0);
     EXPECT("a binding in no pool: the dummy buffer, counted as lost", 1, l1 - l0 >= 1);
     printf("== %d checks, %d failed ==\n", count, fail); return fail != 0;

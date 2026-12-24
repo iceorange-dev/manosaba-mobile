@@ -10,13 +10,8 @@
 // be cut. Checked by gfx/tests/t_border.m
 // ax: the axes whose wrap mode is a border (bit 0 s, 1 t, 2 r; plan item 204, MacNativeGames PR #148 / be82504, MIT): a coordinate outside [0, 1]
 // on another axis repeats, mirrors or clamps as its sampler does (before, the colour was returned when any coordinate was outside)
-#ifndef DM_TEST_BORDER_ANY_AXIS   // negative control of t_border only: any axis outside, as before
 #define DM_BORDER_OUT2 "((ax & 1u) && (uv.x < 0.0 || uv.x > 1.0)) || ((ax & 2u) && (uv.y < 0.0 || uv.y > 1.0))"
 #define DM_BORDER_OUT3 DM_BORDER_OUT2 " || ((ax & 4u) && (uv.z < 0.0 || uv.z > 1.0))"
-#else
-#define DM_BORDER_OUT2 "any(uv < 0.0) || any(uv > 1.0)"
-#define DM_BORDER_OUT3 DM_BORDER_OUT2
-#endif
 static NSString *const BORDER_HELPER =
     @"template<typename T, typename... A> static inline vec<T, 4> dm_border_sample(float4 b, uint ax, texture2d<T> t, sampler s, float2 uv, A... a)\n"
     @"{ return " DM_BORDER_OUT2 " ? vec<T, 4>(b) : t.sample(s, uv, a...); }\n"

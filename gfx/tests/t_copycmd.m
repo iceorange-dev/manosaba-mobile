@@ -1,3 +1,4 @@
+// link: @metal
 // CopyCommands copies, CallCommands calls (plan item 64b; the semantics dr3-mobile read in the shipped SDK, its cases written anew). Recorded
 // through the public calls, replayed as nvnQueueSubmitCommands does, judged by an event the lists add to:
 //   a copy of a list (+1) whose memory is then recorded over with +100: the copy adds 1; a call of it adds 100 (it runs what is there)
@@ -9,6 +10,7 @@
 // Copy recorded as a call, as before (-DDM_TEST_COPY_AS_CALL): 4 fail.
 #include "../nvn/nvn_mtl.m"
 #include "../nvn/hle_nvn.c"
+#include "nvn_names.h"
 const dm_game_profile dm_game = { .id = "test", .nvn_api_major = 55, .nvn_api_minor = 15, .nvn_c2 = {0x168, 128, 0x568, 128, 0x120, 8}, .nvn_depth_mode = 1 };
 uint64_t g_t0_ns;
 void dm_touch_screen(int w, int h) { (void)w; (void)h; }

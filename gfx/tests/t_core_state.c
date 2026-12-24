@@ -1,3 +1,4 @@
+// link: @core
 // The replay's state without a GPU (gfx/nvn/core/state.c, plan item 264). The state at the start; a command that only sets state is applied and
 // answers what changed: the program (bound per stage: the pipeline and every stage's arguments), a blend / depth-stencil state (the pipeline / the
 // depth-stencil state), vertex formats (the pipeline), uniform / storage buffers, textures, samplers and images (that stage's arguments; textures
@@ -25,7 +26,7 @@ int main(void) {
     check_x("... bound per stage: a composite of both", 2, S.prog ? (long long)S.prog->nstage : -1);
     check_x("... the same again: nothing", ST_STATE, st_op(OP_BIND_PROGRAM, &bp));
     p_bind_state bs = {.kind = 5}; ds_st ds = S.ds; ds.df = NVN_DEPTH_FUNC_GREATER; memcpy(bs.bytes, &ds, sizeof ds);
-    check_x("a depth-stencil state: the depth-stencil state [-DDM_TEST_ST_DSS_AS_PSO]", ST_STATE | ST_DSS, st_op(OP_BIND_STATE, &bs));
+    check_x("a depth-stencil state: the depth-stencil state", ST_STATE | ST_DSS, st_op(OP_BIND_STATE, &bs));
     check_x("... the same again: nothing", ST_STATE, st_op(OP_BIND_STATE, &bs));
     bs = (p_bind_state){.kind = 0}; blend_st bl = S.blend[2]; bl.dst_rgb = NVN_BLEND_FUNC_ONE; memcpy(bs.bytes, &bl, sizeof bl);
     check_x("a blend state: the pipeline, at its target", 1, st_op(OP_BIND_STATE, &bs) == (ST_STATE | ST_PSO) && S.blend[2].dst_rgb == NVN_BLEND_FUNC_ONE && S.blend[1].dst_rgb == NVN_BLEND_FUNC_ZERO);

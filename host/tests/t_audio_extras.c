@@ -1,3 +1,4 @@
+// link: host/runtime/plat_apple.c
 // The rest of AudioOut (plan item 64j), on a silent output whose queue is taken by hand (pull, as the sound card callback does): three stereo
 // buffers of 480 frames appended (1000, 1000, 30000 in every sample)
 //   GetAudioOutBufferCount 3; ContainsAudioOutBuffer the second yes, a buffer never appended no
@@ -67,7 +68,7 @@ int main(void) {
     check("StopAudioOut with two queued: both released unplayed in order, count 0, the game's event signalled within a second",
           s0 == &b[0] && s1 == &b[1] && !s2 && h_au_Count(out) == 0 && atomic_load(&g_signals) > sig0 && h_au_State(out) == STATE_STOPPED);
     h_au_Close(out);
-    // 308i: a stalled low-latency stream goes to the legacy path once, then stays there [-DDM_TEST_AUDIO_NO_LEGACY]
+    // 308i: a stalled low-latency stream goes to the legacy path once, then stays there
     { aout t; memset(&t, 0, sizeof t); int first = aa_legacy_after_stall(&t), again = aa_legacy_after_stall(&t);
       check("a low-latency stream's stall: opened again without low latency, once (the second stall keeps it so)", first == 1 && again == 0 && t.aa_legacy == 1); }
     printf("== %d checks, %d failed ==\n", n, fail);

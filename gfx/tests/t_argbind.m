@@ -1,3 +1,5 @@
+// link: @metal
+// run: MTL_DEBUG_LAYER=1
 // Argument binding (plan item 296, after seedds/nxnative, MIT). A draw whose argument binding ends its render pass (81ccacf): an 8x8 RGBA8
 // texture drawn (so made without format views allowed), then sampled through an R32Float view in a pass of its own target: binding that view
 // makes the texture again with format views allowed and copies it on a blit encoder (tex_upgrade_pfv), which ends the render pass the draw

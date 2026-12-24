@@ -1,3 +1,4 @@
+// link: @metal
 // The present viewport (nvn_mtl.m present_vp, plan item 155): for each of a table of targets (iPhones and iPads in landscape, the Mac's 3456x2234
 // full screen, 1080p) and game pictures (1080p, 720p, 540p, 1600x900, 1440x1080), the picture stays whole on the target (origin at 0 or more, the far
 // edge inside), within a pixel of its scaled size, centred to a pixel, and a ratio within 1 % fills the target. Centred before rounding

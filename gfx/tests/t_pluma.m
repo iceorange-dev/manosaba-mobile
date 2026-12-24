@@ -1,3 +1,5 @@
+// link: @metal
+// run: MTL_DEBUG_LAYER=1
 // DM_PRESENT_LUMA's comparison (nvn_mtl.m pl_encode / pl_mean / pl_dark / pl_write, plan item 145) on the GPU through a production submission: a
 // 64x36 guest image whose left half is 200 and right half 40, shown cropped to the left half, against a 32x18 output of 40: the source reads
 // 200 (the crop, not the whole image), the output 40, flagged dark (under 35 %); an output of 200 is not; a dark scene (10 against 2) is not

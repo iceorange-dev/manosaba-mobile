@@ -1,3 +1,4 @@
+// link: @core
 // The program bound per stage without a GPU (gfx/nvn/core/prog.c prog_bind, plan item 264): a program bound with all its stages is itself (D2R's
 // whole-program bind); Unity's vertex and fragment programs bound in two calls combine into one composite with both stages, in its own serial
 // range, the same object for the same combination; a later bind replaces only the stages it names (a stage named that the program lacks is

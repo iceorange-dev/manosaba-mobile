@@ -91,12 +91,10 @@ enum { WB_SNAP_MAX = 256 * 1024 }; static const uint64_t WB_SNAP_TOTAL = 64ull <
 static int wb_exact_on(void) { static int v = -1; if (v < 0) { const char *e = getenv("DM_NVN_WB_EXACT"); v = !(e && !strcmp(e, "0")); if (!v) MLOG("DM_NVN_WB_EXACT=0: GPU write-backs decided by pages only"); } return v; }
 static void wb_snap(wb_ent *e) {   // g_wb_mu held
     uint32_t n = e->t.size;
-#ifndef DM_TEST_WB_PAGE_ONLY   // negative control of t_wb only: no copy, the pages decide as before
     if (wb_exact_on() && e->t.mem && n && n <= WB_SNAP_MAX && (e->snap_n == n || g_wb_snap_total + n <= WB_SNAP_TOTAL)) {
         if (e->snap_n != n) { free(e->snap); g_wb_snap_total -= e->snap_n; e->snap = malloc(n); e->snap_n = e->snap ? n : 0; g_wb_snap_total += e->snap_n; }
         if (e->snap) { memcpy(e->snap, e->t.mem, n); return; }
     }
-#endif
     free(e->snap); g_wb_snap_total -= e->snap_n; e->snap = NULL; e->snap_n = 0;
 }
 static void wb_free(wb_ent *e) { if (!e) return; if (e->obj) { defer_obj_unref((__bridge id)e->obj); CFRelease(e->obj); } if (e->stage) defer_obj_release(CFBridgingRelease(e->stage));
@@ -123,10 +121,8 @@ static void wb_note(const tex_t *t) {   // submit thread: the GPU writes t in th
     else if (g_wb.n < 8192) { e = calloc(1, sizeof *e); if (!e) MDIE("write-back record"); e->t = *t; e->stamp = stamp; e->sub = g_sub_serial; e->fence = g_fence + 1; e->obj = (void *)CFBridgingRetain(o); wb_snap(e); nvn_hm_put(&g_wb, &k, e); }
     else RED_ONCE(87, "GPU write-back table full (8192 textures): texture %llu is not written back on an invalidate", (unsigned long long)t->serial);
     pthread_mutex_unlock(&g_wb_mu);
-#ifndef DM_TEST_WB_STAGE_OFF   // negative control of t_wb only: no copy at the submission's end, the write-back copies on the GPU as before
     if (wb_fence_on() && wb_fence_kind(t)) { int have = 0; for (int i = 0; i < g_wb_stage_n && !have; i++) have = g_wb_stage_ser[i] == k;
         if (!have && g_wb_stage_n < 64) g_wb_stage_ser[g_wb_stage_n++] = k; }
-#endif
 }
 static void wb_stage_encode(void) {   // mtl_sub_commit, after the last pass: this submission's targets of 278 copied to staging (286)
     int n = g_wb_stage_n; g_wb_stage_n = 0;
@@ -253,7 +249,6 @@ static void wb_released(uint64_t serial) { pthread_mutex_lock(&g_wb_mu); wb_ent 
 // own release can come later (fin_drain) or never, and an invalidate of a pool made later on that memory would write the old rendering over what
 // the game put there next: sead heap blocks, an allocator node, index buffers (MacNativeGames #529 / #764, Tears of the Kingdom after a warp; t_wb)
 static void wb_drop_range(uintptr_t lo, uintptr_t hi) {
-#ifndef DM_TEST_WB_KEEP_DEAD   // negative control of t_wb only: the records stay, as before
     for (int full = 1; full;) {
         wb_ent *list[256]; int nl = 0;
         pthread_mutex_lock(&g_wb_mu);
@@ -264,9 +259,6 @@ static void wb_drop_range(uintptr_t lo, uintptr_t hi) {
         for (int k = 0; k < nl; k++) wb_free(list[k]);
         full = nl == 256;
     }
-#else
-    (void)lo; (void)hi;
-#endif
 }
 static uint64_t g_wb_cbs;   // command buffers the write-backs committed (t_wb)
 static void wb_level_size(const tex_t *t, unsigned level, uint32_t *lw, uint32_t *lh, size_t *lp, size_t *lr) {
@@ -376,9 +368,6 @@ void mtl_pool_invalidate(const pool_t *p, uint64_t off, uint64_t n) { @autorelea
 // 0.043 ms from the copy its submission made (286)
 static uint64_t g_wb_fence_n;
 void mtl_wb_fence_done(void) { @autoreleasepool {   // hle_nvn.c, the game's thread
-#ifdef DM_TEST_WB_INVALIDATE_ONLY   // negative control of t_wb only: written back on an invalidate only, as before
-    return;
-#endif
     if (!wb_fence_on() || !g_wb.n) return;
     uint64_t done = mtl_done_fence();
     wb_ent *list[64]; int nl = 0;

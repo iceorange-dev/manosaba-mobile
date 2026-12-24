@@ -27,9 +27,6 @@ static inline int vk_fmt_is_int(VkFormat f) {
 static inline void vk_color_rules(int n, uint32_t chmask, uint32_t blend_en, uint32_t written, uint32_t ints, uint8_t mask[8], uint8_t blend[8]) {
     for (int i = 0; i < 8; i++) {
         int w = i < n && (written >> i & 1);
-#ifdef DM_TEST_VK_MASK_CHMASK_ONLY   // negative control of t_vk_rules only: the channel mask alone, as before
-        w = i < n; ints = 0;
-#endif
         mask[i] = w ? (uint8_t)(chmask >> (4 * i) & 0xf) : 0;
         blend[i] = (uint8_t)(w && (blend_en >> i & 1) && !(ints >> i & 1));
     }
@@ -41,27 +38,14 @@ static inline void vk_color_rules(int n, uint32_t chmask, uint32_t blend_en, uin
 // Deluxe's shadows). out: VkComponentSwizzle values.
 static inline void vk_swz_rules(const VkComponentSwizzle fmt[4], int tex_set, const uint8_t tex[4], int view_set, const uint8_t view[4], VkComponentSwizzle out[4]) {
     uint8_t sel[4] = {2, 3, 4, 5};
-#ifndef DM_TEST_VK_SWZ_COMPOSE   // negative control of t_vk_rules only: the texture's then the view's, composed, as before
     if (view_set) memcpy(sel, view, 4); else if (tex_set) memcpy(sel, tex, 4);
     for (int c = 0; c < 4; c++) out[c] = sel[c] == 0 ? VK_COMPONENT_SWIZZLE_ZERO : sel[c] == 1 ? VK_COMPONENT_SWIZZLE_ONE : sel[c] >= 2 && sel[c] <= 5 ? fmt[sel[c] - 2] : fmt[c];
-#else
-    VkComponentSwizzle b[4] = {fmt[0], fmt[1], fmt[2], fmt[3]};
-    const uint8_t *layer[2] = {tex_set ? tex : NULL, view_set ? view : NULL};
-    for (int k = 0; k < 2; k++) if (layer[k]) { VkComponentSwizzle o[4];
-        for (int c = 0; c < 4; c++) { int x = layer[k][c]; o[c] = x == 0 ? VK_COMPONENT_SWIZZLE_ZERO : x == 1 ? VK_COMPONENT_SWIZZLE_ONE : x >= 2 && x <= 5 ? b[x - 2] : b[c]; }
-        memcpy(b, o, sizeof b); }
-    memcpy(out, b, sizeof b);
-    (void)sel;
-#endif
 }
 
 // 308h: a sampler for a format the GPU cannot filter linearly (its optimal tiling lacks SAMPLED_IMAGE_FILTER_LINEAR): nearest filters and no
 // anisotropy, which Vulkan requires there (upstream d2r-mobile 0733eb4 / c386573, MIT: a MediaTek device stopped at start). On the Adreno 840 every
 // integer format and D32_SFLOAT_S8_UINT lack it (2026-11-08 probe), the last a depth-stencil texture sampled with compare (shadows).
 static inline void vk_filter_rules(int linear_ok, samp_par *p) {
-#ifdef DM_TEST_VK_FILTER_ANY   // negative control of t_vk_rules only: the sampler as the game set it, as before
-    linear_ok = 1;
-#endif
     if (linear_ok) return;
     p->magf = NVN_MAG_FILTER_NEAREST;
     if (p->minf == NVN_MIN_FILTER_LINEAR) p->minf = NVN_MIN_FILTER_NEAREST;
@@ -76,9 +60,6 @@ static inline void vk_filter_rules(int linear_ok, samp_par *p) {
 static inline int vk_pcache_ok(const uint8_t *d, size_t n, uint32_t vendor, uint32_t device, const uint8_t uuid[VK_UUID_SIZE]) {
     if (n < 32) return 0;
     uint32_t len, ver, ven, dev; memcpy(&len, d, 4); memcpy(&ver, d + 4, 4); memcpy(&ven, d + 8, 4); memcpy(&dev, d + 12, 4);
-#ifdef DM_TEST_VK_PCACHE_ANY   // negative control of t_vk_rules only: any file taken
-    return 1;
-#endif
     return len >= 32 && ver == VK_PIPELINE_CACHE_HEADER_VERSION_ONE && ven == vendor && dev == device && !memcmp(d + 16, uuid, VK_UUID_SIZE);
 }
 
@@ -89,9 +70,6 @@ typedef struct { int want, held, voted; } vk_rate_vote;
 static inline int vk_rate_rules(vk_rate_vote *v, int fps) {
     if (fps != v->want) { v->want = fps; v->held = 0; }
     if (v->held < 60) v->held++;
-#ifdef DM_TEST_VK_VOTE_EVERY   // negative control of t_vk_rules only: voted at each change at once
-    v->held = 60;
-#endif
     if (v->held >= 60 && v->voted != fps) { v->voted = fps; return fps; }
     return 0;
 }

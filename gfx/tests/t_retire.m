@@ -1,3 +1,4 @@
+// link: @metal
 // A retired Metal object is really freed when the submit thread drains it (nvn_mtl.m mtl_sub_begin: defer_drain and the drains next to it run in
 // their own autorelease pool). The game's submit thread has no pool of its own, so whatever those drains autoreleased stayed alive for good
 // (nxnative 0fc0ce4: Metroid Dread's GPU memory grew by gigabytes). Checked with a weak reference, on a thread without a pool, with the

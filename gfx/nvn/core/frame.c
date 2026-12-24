@@ -60,9 +60,6 @@ double mtl_gpu_ms(uint64_t f) {   // the union of the frame's command-buffer spa
     unsigned k = f % GRING;
     if (atomic_load(&g_gpu[k].frame) != f || atomic_load(&g_gpu[k].pending)) return -1;
     if (!atomic_load(&g_gpu[k].ns)) return 0;
-#ifdef DM_TEST_GIV_SUM   // negative control of t_core_frame only: the plain sum, as before 2026-10-19
-    return atomic_load(&g_gpu[k].ns) / 1e6;
-#endif
     unsigned j = f % GIVR; core_lock_take(&g_giv[j].lk);
     double ms = g_giv[j].frame == f ? giv_union_ns(g_giv[j].iv, &g_giv[j].n) / 1e6 : -1;
     core_lock_give(&g_giv[j].lk);

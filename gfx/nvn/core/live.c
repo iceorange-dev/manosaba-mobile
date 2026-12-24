@@ -33,12 +33,8 @@ int live_follow(const tex_t *reg, int released, tex_t *out) {
     pthread_mutex_lock(&g_live_mu);
     if (released || nvn_hm_get(&g_dead, &s)) {
         const tex_t *cur = nvn_hm_get(&g_live, &k);
-#ifndef DM_TEST_LIVE_ANY_SHAPE   // negative control of t_core_live only: the texture living there followed whatever its shape
         ok = cur && cur->serial != reg->serial && cur->size == reg->size && cur->d.format == reg->d.format && cur->d.width == reg->d.width && cur->d.height == reg->d.height &&
              cur->d.depth == reg->d.depth && cur->d.target == reg->d.target && cur->d.levels == reg->d.levels && cur->d.samples == reg->d.samples && cur->d.flags == reg->d.flags;
-#else
-        ok = cur && cur->serial != reg->serial;
-#endif
         if (ok) *out = *cur;
     }
     pthread_mutex_unlock(&g_live_mu);

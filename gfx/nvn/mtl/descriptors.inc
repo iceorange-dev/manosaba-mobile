@@ -68,11 +68,7 @@ void mtl_reg_samp(int sid, const samp_par *sp) { @autoreleasepool {
         g_sreg_lb = realloc(g_sreg_lb, n); memset(g_sreg_lb + g_nsreg, 0, n - g_nsreg); g_nsreg = n; }
     // A replaced sampler may still be named (its gpuResourceID) by argument blocks of submissions the GPU has not run yet: released after them, as a
     // texture slot's old view (acnh-mobile 029dd30, MIT; plan item 195)
-#ifndef DM_TEST_SAMP_RELEASE_AT_ONCE   // negative control of t_samp only: released at once, as before
     if (g_sview[id_]) { defer_obj_unref((__bridge id)g_sview[id_]); CFRelease(g_sview[id_]); g_sview[id_] = NULL; g_srid[id_] = 0; }
-#else
-    if (g_sview[id_]) { CFRelease(g_sview[id_]); g_sview[id_] = NULL; g_srid[id_] = 0; }
-#endif
     g_reg_gen++;
     g_sreg[id_] = *sp; g_sreg_ok[id_] = samp_border_custom(sp) ? 2 : 1;   // 2: a border colour Metal lacks (plan item 161)
     if (g_sreg_ok[id_] == 2) g_border_any = 1;
@@ -130,11 +126,7 @@ static void view_sweep(void) {   // fin_drain, every submission
 // view, whose parent is nil too, passed the second test (nil == nil) and a released texture stayed on the ID (seedds/nxnative 0e4480d, MIT: GPU
 // page faults); t_texgone
 static int view_still_good(id<MTLTexture> cur, id<MTLTexture> v) {
-#ifdef DM_TEST_VIEW_NIL_KEEPS   // negative control of t_texgone only: the test as before
-    return cur == v || v.parentTexture == cur;
-#else
     return cur && (cur == v || v.parentTexture == cur);
-#endif
 }
 static id<MTLTexture> tex_by_id(int tid) {   // Caller holds g_rmu
     if (g_tpool_n && tid - g_tex_ns >= g_tpool_n) { if (!g_stat_tex_oob++) MLOG("texture ID %d outside the pool (pool capacity %d) treated as an empty slot: reads 0", tid - g_tex_ns, g_tpool_n); return nil; }
@@ -193,14 +185,12 @@ static id<MTLTexture> tex_by_id(int tid) {   // Caller holds g_rmu
     // 1. The guest's selectors name NVN's components, so each that names one goes through the format's (totk-mobile d3dd76c, Apache-2.0, reimplemented:
     // Tears of the Kingdom samples RGB5A1 / RGB565 terrain textures; none is a render target in either game, which the swap would read crossed: red
     // in hle_nvn.c SetRenderTargets)
-#ifndef DM_TEST_FMT_SWZ_DROP   // negative control of t_fmt_swz only: the format's swizzle dropped, as before
     { uint8_t nat[4]; uint32_t npf = 0; nvn_fmt_to_mtl(r.has_v && r.v.set_format ? r.v.format : r.t.d.format, &npf, nat);
       if (!(nat[0] == 2 && nat[1] == 3 && nat[2] == 4 && nat[3] == 5)) {
           if (!tswz) { esw[0] = 2; esw[1] = 3; esw[2] = 4; esw[3] = 5; }
           for (int i = 0; i < 4; i++) if (esw[i] >= 2 && esw[i] <= 5) esw[i] = nat[esw[i] - 2];
           tswz = !(esw[0] == 2 && esw[1] == 3 && esw[2] == 4 && esw[3] == 5);
       } }
-#endif
     if ((r.has_v && (r.v.set_format || r.v.set_levels || r.v.set_layers || r.v.set_target || r.v.set_swz)) || tswz) {
         uint32_t pf = (uint32_t)base.pixelFormat; uint8_t swz[4];
         if (r.v.set_format && !(nvn_fmt_to_mtl(r.v.format, &pf, swz) && pf)) pf = (uint32_t)base.pixelFormat;
@@ -233,20 +223,16 @@ static id<MTLTexture> tex_by_id(int tid) {   // Caller holds g_rmu
                      tid, (unsigned long)l0, (unsigned long)nl, (unsigned long)s0, (unsigned long)ns, r.t.d.format, r.t.d.width, r.t.d.height, (unsigned long)base.mipmapLevelCount, (unsigned long)nsl, r.v.set_format ? r.v.format : 0);
             l0 = 0; nl = base.mipmapLevelCount; s0 = 0; tt = base.textureType; ns = tt == MTLTextureType2D ? 1 : nsl; pf = (uint32_t)base.pixelFormat;   // a cube's slices stay a multiple of 6
         }
-#ifndef DM_TEST_CUBE_VIEW_KEPT   // negative control of t_mtlguard only: the cube type kept (Metal aborts)
         // A cube-typed view whose slices are not a multiple of 6 (one face of a cube viewed with the cube's type: Metal's view validation aborts the
         // process; super-mario-odyssey-ios 356ab26, MIT; plan item 64m): one face as a 2D view, several as a 2D array
         if ((tt == MTLTextureTypeCube || tt == MTLTextureTypeCubeArray) && ns % 6) {
             static int said; if (!said++) MLOG("texture ID %d: a cube view of %lu faces (from face %lu) made as a 2D%s view (first case)", tid, (unsigned long)ns, (unsigned long)s0, ns > 1 ? " array" : "");
             tt = ns == 1 ? MTLTextureType2D : MTLTextureType2DArray;
         }
-#endif
         view_key vk; memset(&vk, 0, sizeof vk); vk.base = (uint64_t)(uintptr_t)(__bridge void *)base; vk.pf = pf; vk.tt = (uint32_t)tt;
         vk.l0 = (uint32_t)l0; vk.nl = (uint32_t)nl; vk.s0 = (uint32_t)s0; vk.ns = (uint32_t)ns; vk.tswz = (uint8_t)tswz; if (tswz) memcpy(vk.sw, esw, 4);
         view_ent *ve = NULL;
-#ifndef DM_TEST_VIEW_NOCACHE   // negative control of t_stor only: every view made anew, as before
         ve = nvn_hm_get(&g_views, &vk);
-#endif
         if (ve) { v = (__bridge id<MTLTexture>)ve->view; ve->last = g_sub_serial; g_view_hits++; }
         else {
             if (tswz) v = [base newTextureViewWithPixelFormat:(MTLPixelFormat)pf textureType:tt levels:NSMakeRange(l0, nl) slices:NSMakeRange(s0, ns)
@@ -254,9 +240,7 @@ static id<MTLTexture> tex_by_id(int tid) {   // Caller holds g_rmu
             else v = [base newTextureViewWithPixelFormat:(MTLPixelFormat)pf textureType:tt levels:NSMakeRange(l0, nl) slices:NSMakeRange(s0, ns)];
             if (!v) { RED_ONCE(11, "cannot create texture view id %d", tid); v = base; }
             else { g_view_made++;
-#ifndef DM_TEST_VIEW_NOCACHE
                 view_ent *ne = malloc(sizeof *ne); if (!ne) MDIE("texture view cache"); ne->view = (void *)CFBridgingRetain(v); ne->last = g_sub_serial; nvn_hm_put(&g_views, &vk, ne);
-#endif
             } }
     }
     rp->view = (void *)CFBridgingRetain(v); rp->view_rid = v.gpuResourceID._impl; rp->view_ser = sg; rp->view_dirty = dg; rp->view_kind = kind;
@@ -369,13 +353,11 @@ static id<MTLSamplerState> samp_by_id(int sid) {   // Caller holds g_rmu
     else if ((p.reduction || (p.lod_bias != 0.f && !g_sreg_lb[sid])) && !g_samp_old_once++) MLOG("[red] sampler LOD bias %g / reduction %d need macOS / iOS 26: ignored", p.lod_bias, (int)p.reduction);
     d.borderColor = p.border[3] > 0.5f ? (p.border[0] > 0.5f ? MTLSamplerBorderColorOpaqueWhite : MTLSamplerBorderColorOpaqueBlack) : MTLSamplerBorderColorTransparentBlack;
     border_census(&p, d.borderColor);
-#ifndef DM_TEST_BORDER_OFF   // negative control of t_border only: the nearest of Metal's three, as before
     if (g_sreg_ok[sid] == 2) {   // the shader returns the colour outside the texture (border_variant); inside it the edge texels must not blend with a wrong border
         if (d.sAddressMode == MTLSamplerAddressModeClampToBorderColor) d.sAddressMode = MTLSamplerAddressModeClampToEdge;
         if (d.tAddressMode == MTLSamplerAddressModeClampToBorderColor) d.tAddressMode = MTLSamplerAddressModeClampToEdge;
         if (d.rAddressMode == MTLSamplerAddressModeClampToBorderColor) d.rAddressMode = MTLSamplerAddressModeClampToEdge;
     }
-#endif
     d.supportArgumentBuffers = YES;
     id<MTLSamplerState> s = [g_dev newSamplerStateWithDescriptor:d];
     if (s) { g_sview[sid] = (void *)CFBridgingRetain(s); g_srid[sid] = s.gpuResourceID._impl; }

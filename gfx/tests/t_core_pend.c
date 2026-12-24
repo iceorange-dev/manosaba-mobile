@@ -1,3 +1,4 @@
+// link: @core
 // Pending buffer writes without a GPU (gfx/nvn/core/pend.c, plan item 264): writes stay until their submission completes; a range a pending write
 // reaches is seen (all of them after an overflow, until the overflowing submission completes); a read applies the writes in order: an inline
 // update's bytes, a GPU copy as what its source held at that copy (nested copies too); a copy without a known source, an overflow and copies

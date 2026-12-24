@@ -3,11 +3,7 @@
 static inline void args_dirty_all(void);
 // arena_alloc's buffer comes back unretained (plan item 185): the arena holds it until the submission completes, and an autoreleasing out parameter
 // cost a retain, an autorelease and a release per call, several per draw (t_fbx ar; -DDM_TEST_ARENA_AUTORELEASING as before)
-#ifndef DM_TEST_ARENA_AUTORELEASING
 #define ARENA_OUT __unsafe_unretained
-#else
-#define ARENA_OUT __autoreleasing
-#endif
 static size_t arena_alloc(size_t n, ARENA_OUT id<MTLBuffer> *buf);
 uint64_t mtl_done_fence(void);
 int nvn_be_pool_span(uint64_t lo, uint64_t n) { void *mb; uint64_t mo; return mtl_addr(lo, n, &mb, &mo); }

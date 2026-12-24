@@ -1,3 +1,4 @@
+// link: @metal
 // The pending-write table across submissions (nvn_mtl.m pend_note / pend_begin / pend_read_x): writes the GPU has not executed yet stay until their
 // submission completes, an inline update reads as its bytes, a GPU copy reads as what its source holds as of that copy (writes recorded before it),
 // nested copies too; a copy without a known source, and an overflow, read as unknown. CPU only: the submission fences are set by hand.
@@ -47,9 +48,9 @@ int main(void) {
         p_draw dw = {.count = 3}; p_draw_idx di = {.count = 3, .itype = 1, .ibuf = IX};
         EXPECT("attr_read: vertices in no pool, nothing pending: stops at the address (10)", 10, attr_read(0, &dw, NULL, PP));
         pend_note(V, 16, NULL, 0);
-        EXPECT("... a pending GPU write reaches a vertex: not read (12) [-DDM_TEST_ATTR_READ_NO_PEND]", 12, attr_read(0, &dw, NULL, PP));
+        EXPECT("... a pending GPU write reaches a vertex: not read (12)", 12, attr_read(0, &dw, NULL, PP));
         pend_begin(g_fence + 1); pend_note(IX, 6, NULL, 0);
-        EXPECT("... a pending GPU write reaches the indices: not read (12) [-DDM_TEST_ATTR_READ_NO_PEND]", 12, attr_read(0, NULL, &di, PP));
+        EXPECT("... a pending GPU write reaches the indices: not read (12)", 12, attr_read(0, NULL, &di, PP));
         pend_begin(g_fence + 1);
         EXPECT("... once its submission has completed: the address again (10)", 10, attr_read(0, NULL, &di, PP));
     }

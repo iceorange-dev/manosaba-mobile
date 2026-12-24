@@ -1,3 +1,8 @@
+// link: @metal
+// run: DM_NVN_UNWRITTEN_DC=0 MTL_DEBUG_LAYER=1
+// run: MTL_DEBUG_LAYER=1
+// run: DM_NVN_UNWRITTEN_DC=0 MTL_DEBUG_LAYER=1 -- --small-depth
+// run: DM_NVN_UNWRITTEN_DC=0 MTL_DEBUG_LAYER=1 -- --sample-attachment
 // A pass on a 4-level colour view, then SetRenderTargets to a 1-level view of the same texture (plan item 263 kept this from t_rt_range when the
 // DM_NVN_RT_RANGE candidate that continued such passes was removed): the second SetRenderTargets ends the first pass, so the sequence is two
 // passes whether the pass is ended by hand or by it, with the same picture byte for byte (hand-calculated colours, the depth and stencil seeds kept),

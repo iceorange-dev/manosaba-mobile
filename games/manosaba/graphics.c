@@ -27,11 +27,7 @@ static void display_size(unsigned *w, unsigned *h) {
 }
 static int hc_display_size(uint64_t *r) {
     unsigned dw, dh; display_size(&dw, &dh);
-#ifdef DM_TEST_DISPLAY_CONST   // negative control of t_mano_display only: the constant, as before
-    (void)dw; (void)dh; *(uint32_t *)(uintptr_t)r[1] = 1920; *(uint32_t *)(uintptr_t)r[2] = 1080;
-#else
     *(uint32_t *)(uintptr_t)r[1] = dw; *(uint32_t *)(uintptr_t)r[2] = dh;
-#endif
     return 1;
 }
 
@@ -53,9 +49,6 @@ static void scaled(unsigned w, unsigned h, unsigned th, unsigned *ow, unsigned *
 }
 static int hc_set_resolution(uint64_t *r) {
     unsigned w = (uint32_t)r[0], h = (uint32_t)r[1], th = atomic_load(&g_render_h), nw, nh;
-#ifdef DM_TEST_FOLLOW_BOOT_HEIGHT   // negative control of t_mano_follow only: DM_RENDER_HEIGHT as at boot, whatever the main loop applied since
-    { const char *e = getenv("DM_RENDER_HEIGHT"); th = e ? (unsigned)atoi(e) : 0; }
-#endif
     g_game_w = w; g_game_h = h; g_game_mode = r[2] & 1 ? 1 : 3;
     scaled(w, h, th, &nw, &nh);
     if (nw != w || nh != h) LOG("graphics: the game sets its resolution %ux%u, rendering at %ux%u", w, h, nw, nh);

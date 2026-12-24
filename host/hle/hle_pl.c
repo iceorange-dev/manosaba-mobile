@@ -40,9 +40,7 @@ static size_t bfttf_decrypt(uint8_t *b, size_t n) {
     if (n < 8 || n % 4) return 0;
     uint32_t w; memcpy(&w, b, 4); int swapped;
     if ((w ^ 0x06186249u) == 0x18029a7fu) swapped = 0;
-#ifndef DM_TEST_BFTTF_ONE_ORDER   // negative control of t_bfttf only: the first order alone, as before
     else if ((w ^ 0x49621806u) == 0x7f9a0218u) swapped = 1;
-#endif
     else return 0;
     for (size_t i = 8; i < n; i += 4) { memcpy(&w, b + i, 4); w = swapped ? __builtin_bswap32(w ^ 0x49621806u) : w ^ 0x06186249u; memcpy(b + i - 8, &w, 4); }
     return n - 8;
@@ -83,10 +81,6 @@ HLE_FORCE_OPT("_ZN2nn2pl13GetSharedFontEPiPNS0_14SharedFontDataEiNS_8settings12L
     (void)language;
     for (int t = 0; t < NFONT; t++) font_ok(t);
     *count = NFONT;
-#ifndef DM_TEST_FONT_REVERSED   // negative control of host/tests t_rng_font only
     for (int i = 0; i < NFONT && i < max; i++) out[i] = (shared_font_data){(uint32_t)i, 0, g_shm + g_off[i], g_size[i]};
-#else
-    for (int i = 0; i < NFONT && i < max; i++) { int t = NFONT - 1 - i; out[i] = (shared_font_data){(uint32_t)t, 0, g_shm + g_off[t], g_size[t]}; }
-#endif
     return 1;
 }

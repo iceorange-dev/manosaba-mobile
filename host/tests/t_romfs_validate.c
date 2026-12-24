@@ -1,3 +1,4 @@
+// link: host/runtime/romfs_validate.c
 // RomFS check (romfs_validate.c) against a profile of its own: two key files with exact sizes, and a tree "Data" of 3 files / 10 bytes; the marker
 // (plan item 175) trusted after one walk, the key files checked every time. A marker trusted for the key files too
 // (-DDM_TEST_ROMFS_MARKER_NO_KEYS): 1 fails.

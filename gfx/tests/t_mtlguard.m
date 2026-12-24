@@ -1,3 +1,5 @@
+// link: @metal
+// run: MTL_DEBUG_LAYER=1
 // Guards against Metal aborts (plan item 64m, after super-mario-odyssey-ios 693bc6b / 356ab26, MIT), each case in a process of its own (this
 // test run again with --case: an abort ends only that one):
 //   a red full-screen draw into an RGBA8 target with an R11G11B10F texture bound as the depth target: the submission completes and the colour is
@@ -14,6 +16,7 @@
 //   the same with a 3D BC4 texture (Tears of the Kingdom's encoders write 3D ones; decoded since 62c3): completes
 #include "../nvn/nvn_mtl.m"
 #include "../nvn/hle_nvn.c"
+#include "nvn_names.h"
 #include <spawn.h>
 #include <sys/wait.h>
 const dm_game_profile dm_game = { .id = "test", .nvn_api_major = 55, .nvn_api_minor = 15, .nvn_c2 = {0x168, 128, 0x568, 128, 0x120, 8}, .nvn_depth_mode = 1 };
@@ -131,8 +134,8 @@ int main(int argc, char **argv) {
     r = in_child(2); snprintf(line, sizeof line, "... a view of three faces: a 2D array of three (child status %d)", r); check(line, r == 0);
     r = in_child(3); snprintf(line, sizeof line, "no BC: a BC4 render target and clear through an RGBA16UI view: completes (child status %d)", r); check(line, r == 0);
     r = in_child(4); snprintf(line, sizeof line, "... a 3D BC4 texture the same: completes (child status %d)", r); check(line, r == 0);
-    r = in_child(5); snprintf(line, sizeof line, "a Depth32Float_Stencil8 texture as the colour target: completes, left out (child status %d) [-DDM_TEST_COLOR_ANY_FORMAT]", r); check(line, r == 0);
-    r = in_child(6); snprintf(line, sizeof line, "the parallel precompile over a pass with an RGBA8 depth target: completes (child status %d) [-DDM_TEST_PREDICT_ANY_DEPTH]", r); check(line, r == 0);
+    r = in_child(5); snprintf(line, sizeof line, "a Depth32Float_Stencil8 texture as the colour target: completes, left out (child status %d)", r); check(line, r == 0);
+    r = in_child(6); snprintf(line, sizeof line, "the parallel precompile over a pass with an RGBA8 depth target: completes (child status %d)", r); check(line, r == 0);
     printf("== %d checks, %d failed ==\n", n, fail);
     return fail != 0;
 }

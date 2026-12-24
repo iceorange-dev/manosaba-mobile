@@ -62,7 +62,6 @@
 #include "../../tex/nvn_deswizzle_gpu.h"
 #include "../../tex/nvn_bcdec.h"
 #include "../../tex/nvn_bc1astc.h"
-#include "../nvn_trace.h"
 #include "../nvn_dirty.h"
 #include "../nvn_refl.h"
 #include "../nvn_cover.h"

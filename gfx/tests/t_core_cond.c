@@ -1,3 +1,4 @@
+// link: @core
 // Conditional rendering without a GPU (gfx/nvn/core/cond.c, plan item 264), the completed fence faked. SetRenderEnable: off and on; conditional on
 // two counters, rendering when they are equal (mode 2) or not (mode 3); while a samples-passed result is still on the GPU on either counter it stays
 // enabled and is counted, once complete the values decide; without counters it stays enabled. The samples-passed destinations: a later report to
@@ -21,7 +22,7 @@ int main(void) {
     check("conditional, render if not equal: the reverse", 1, off_after(3, 0) == 1 && off_after(3, 1) == 0);
     uint64_t a0 = (uint64_t)(uintptr_t)ctr[1], a1 = a0 + 16;
     occ_note(a1, 5); g_done = 4; uint64_t p0 = g_rc_pending;
-    check("a samples-passed result still on the GPU (the second counter): rendering stays enabled [-DDM_TEST_COND_PENDING_DONE]", 0, off_after(2, 1));
+    check("a samples-passed result still on the GPU (the second counter): rendering stays enabled", 0, off_after(2, 1));
     check("... counted as such", 1, g_rc_pending == p0 + 1 && g_rc_on_pending == 1);
     g_done = 5; check("once complete the values decide (unequal: off), and it no longer counts as pending", 1, off_after(2, 1) == 1 && g_rc_on_pending == 0);
     occ_note(a0, 8); check("a later report to the first counter: pending again", 0, off_after(2, 1));

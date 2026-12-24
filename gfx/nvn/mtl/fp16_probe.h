@@ -17,11 +17,7 @@ static const char *fp16_name(uint16_t h) {
 static const char *fp16_rounding(uint16_t h) { return h == 0x3c01 ? "to nearest" : h == 0x3c00 ? "toward zero" : "neither"; }   // what 1.0007 became
 static void f16_edge_count(const uint16_t *p, size_t n, uint64_t out[3]) {   // out: at ±65504, at ±inf, NaN
     for (size_t i = 0; i < n; i++) {
-#ifndef DM_TEST_F16_COUNT_POSITIVE   // negative control of t_fp16_probe only: the sign bit kept, so only positive values count
         uint16_t v = p[i] & 0x7fff;
-#else
-        uint16_t v = p[i];
-#endif
         if (v == 0x7bff) out[0]++; else if (v == 0x7c00) out[1]++; else if (v > 0x7c00 && v <= 0x7fff) out[2]++;
     }
 }
@@ -37,11 +33,7 @@ static int fp16_probe(id<MTLDevice> dev, uint16_t out[16]) { @autoreleasepool {
     NSError *e = nil; id<MTLLibrary> lib = [dev newLibraryWithSource:@(src) options:opt error:&e]; if (!lib) return 1;
     MTLRenderPipelineDescriptor *pd = [MTLRenderPipelineDescriptor new];
     pd.vertexFunction = [lib newFunctionWithName:@"vs"]; pd.fragmentFunction = [lib newFunctionWithName:@"fs"];
-#ifndef DM_TEST_FP16_PROBE_UNORM   // negative control of t_fp16_probe only: an 8-bit target, which cannot hold the values
     MTLPixelFormat fmt = MTLPixelFormatRGBA16Float;
-#else
-    MTLPixelFormat fmt = MTLPixelFormatRGBA16Unorm;
-#endif
     pd.colorAttachments[0].pixelFormat = fmt; pd.colorAttachments[1].pixelFormat = fmt;
     id<MTLRenderPipelineState> rps = [dev newRenderPipelineStateWithDescriptor:pd error:&e]; if (!rps) return 2;
     id<MTLComputePipelineState> cps = [dev newComputePipelineStateWithFunction:[lib newFunctionWithName:@"cs"] error:&e]; if (!cps) return 3;

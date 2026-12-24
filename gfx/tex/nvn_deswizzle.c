@@ -68,11 +68,7 @@ int nvn_region_move(const nvn_texdesc *d, unsigned level, unsigned layer, void *
         for (uint32_t r = 0; r < hb; r++) {
             uint8_t *row = lin + k * img + (size_t)r * pitch;
             for (uint32_t x = x0; x < x0 + wb;) {   // up to the next 16-byte boundary: 16 bytes are contiguous within a GOB
-#ifndef DM_TEST_REGION_NO_SPLIT   // negative control of t_tex only: a row moved as one piece
                 uint32_t n = 16 - x % 16; if (n > x0 + wb - x) n = x0 + wb - x;
-#else
-                uint32_t n = x0 + wb - x;
-#endif
                 uint8_t *p = bl + nvn_bl_offset(x, y0 + r, z0 + k, row_bytes, rows, th, td);
                 if (to_linear) memcpy(row + (x - x0), p, n); else memcpy(p, row + (x - x0), n);
                 x += n;

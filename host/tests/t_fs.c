@@ -1,3 +1,4 @@
+// link: t_fs_stub.c host/game/game.c host/gen/manosaba/game_profile.c host/runtime/plat_apple.c
 // Save write and save transaction unit test (takes seconds): includes hle_fs.c directly and calls its static implementation; pwrite is replaced by a scriptable fake.
 // All expected values are hand-written from the semantics, not computed by calling the implementation under test:
 //   (1) pwrite returns 0 (can happen when the disk is full) -> WriteFile returns failure after one call (it used to loop forever here);

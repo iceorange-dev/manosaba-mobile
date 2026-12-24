@@ -1,3 +1,4 @@
+// link: @core
 // The readable-tile pass merge's plan without a GPU (gfx/nvn/core/fuse.c, plan item 264), on synthetic command streams with the store lookahead
 // index built over them and the backend's lookups faked (a handle is the texture serial; two programs: P's draws sample nothing, the later
 // pass's fragment shader samples texture slot 0 at an interpolated coordinate taken from a vertex attribute, through an output mapping). P draws
@@ -77,7 +78,7 @@ int main(void) {
     d = p_start(); draw(); set_rt(&B, NULL); clear(0); bind_prog(&g_p2); draw(); end();
     check("the later pass does not sample A: none (the index's screen)", 0, planned(d, 0));
     d = p_start(); draw(); set_rt(&B32, NULL); clear(0); bind_prog(&g_p2); bind_tex(&A); draw(); end();
-    check("the later pass's target of another size: none [-DDM_TEST_FUSE_ANY_SIZE]", 0, planned(d, 0));
+    check("the later pass's target of another size: none", 0, planned(d, 0));
     d = p_start(); draw(); set_rt(&B, &A); clear(1); bind_prog(&g_p2); bind_tex(&A); draw(); end();
     check("the later pass clears A, which P draws to: none", 0, planned(d, 0));
     d = p_start(); draw(); copy(&B, &B32); set_rt(&B, NULL); clear(0); bind_prog(&g_p2); bind_tex(&A); draw(); end();
@@ -86,7 +87,7 @@ int main(void) {
     check("P's targets set again between: taken into the merge", 1, planned(d, 0) && g_fz.nreuse == 1 && g_fz.reuse[0] == again);
     check("... not after a clear-only pass", 0, planned(d, 1));
     d = p_start(); draw(); set_rt(&B, NULL); clear(0); bind_prog(&g_p2); bind_tex(&A); draw(); end();
-    g_shared = B.serial; check("B's storage another object's too: none [-DDM_TEST_SHARED_NOT_SEEN]", 0, planned(d, 0)); g_shared = 0;
+    g_shared = B.serial; check("B's storage another object's too: none", 0, planned(d, 0)); g_shared = 0;
     check("... and planned without it", 1, planned(d, 0));
     printf("== %d checks, %d failed ==\n", n, fail);
     return fail != 0;

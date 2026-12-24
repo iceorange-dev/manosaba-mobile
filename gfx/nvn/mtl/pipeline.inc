@@ -24,11 +24,7 @@ static void udc_note_draw(NvProg *pr) {
         else if (t->depth == 2 && S.ds.st && (S.st_wmask[0] || S.st_wmask[1])
                 && (S.ds.fail_f != NVN_STENCIL_OP_KEEP || S.ds.zfail_f != NVN_STENCIL_OP_KEEP || S.ds.zpass_f != NVN_STENCIL_OP_KEEP
                     || S.ds.fail_b != NVN_STENCIL_OP_KEEP || S.ds.zfail_b != NVN_STENCIL_OP_KEEP || S.ds.zpass_b != NVN_STENCIL_OP_KEEP)) { t->wrote = 1; t->wwhy = 5; }
-#ifndef DM_TEST_FBX_SPLIT_EACH   // negative control of t_fbx only: a sampling draw's writes count too (a split before every draw of a run)
         if (t->wwhy && !g_fbx_self) t->pw = 1;
-#else
-        if (t->wwhy) t->pw = 1;
-#endif
         if (!t->wwhy) t->wwhy = w0;
     }
 }
@@ -66,9 +62,6 @@ static int vfmt_scaled(int f) { return (f >= 0x51 && f <= 0x54) || (f >= 0x57 &&
 // for a float input ("cannot be read using MTLAttributeFormatUInt"), so those are fetched as the float format of the same width: the shader sees the same
 // bits. 8 / 16-bit integer formats Metal converts to their float value, not the bits the shader expects: they stay as they are (logged once)
 static MTLVertexFormat vfmt_for_float_input(MTLVertexFormat f) {
-#ifdef DM_TEST_VFETCH_NO_FLOATIN   // negative control of t_vfetch only: the integer format kept (Metal then refuses the pipeline)
-    return f;
-#endif
     switch (f) {
         case MTLVertexFormatUInt: case MTLVertexFormatInt: return MTLVertexFormatFloat;
         case MTLVertexFormatUInt2: case MTLVertexFormatInt2: return MTLVertexFormatFloat2;
@@ -181,9 +174,7 @@ static int pso_int_target(const pso_key *k, NvShader *fs) {   // an integer colo
 static MTLRenderPipelineDescriptor *pso_desc(const pso_key *k, NvShader *vs, NvShader *fs, id<MTLFunction> fsfn, int merged) {
     MTLRenderPipelineDescriptor *d = [MTLRenderPipelineDescriptor new];
     d.vertexFunction = vs->fn; d.fragmentFunction = fsfn ? fsfn : alpha_fn(k, fs);
-#ifndef DM_TEST_FOUT_NO_VARIANT   // negative control of t_fout only: the float function whatever the target
     if (fs && !fsfn && pso_int_target(k, fs) && fout_fn(fs)) d.fragmentFunction = fs->ifn;
-#endif
     // Diagnostic DM_NVN_HILITE=fragment shader key,...: these draws use a solid-color fragment instead (keys 1–6 in order magenta / green / cyan / yellow / blue / white), to see where the geometry lands
     if (fs) { static char keys[6][24]; static int nk = -1; static id<MTLLibrary> hl;
         if (nk < 0) { nk = 0; const char *e = getenv("DM_NVN_HILITE");
@@ -213,11 +204,7 @@ static MTLRenderPipelineDescriptor *pso_desc(const pso_key *k, NvShader *vs, NvS
         c.writeMask = (m & 1 ? MTLColorWriteMaskRed : 0) | (m & 2 ? MTLColorWriteMaskGreen : 0) | (m & 4 ? MTLColorWriteMaskBlue : 0) | (m & 8 ? MTLColorWriteMaskAlpha : 0);
         // No blending on an integer format: Maxwell ignores the blend state there, Metal refuses the pipeline and aborts the process (MacNativeGames
         // PR #1797, MIT); the write mask stays (t_fout)
-#ifndef DM_TEST_INT_BLEND   // negative control of t_fout only: blending set on integer targets too, as before
         int int_fmt = pf_int_kind((MTLPixelFormat)k->cfmt[i]) != 0;
-#else
-        int int_fmt = 0;
-#endif
         if (l != 0xff && k->blend_en >> l & 1 && !unwritten && !int_fmt) {
             c.blendingEnabled = YES;
             c.sourceRGBBlendFactor = bfac(k->blend[l].src_rgb); c.destinationRGBBlendFactor = bfac(k->blend[l].dst_rgb);
@@ -270,9 +257,6 @@ static void pso_key_fill(pso_key *k, NvShader *vs, NvShader *fs, const uint32_t 
     memcpy(k->cfmt, cfmt, sizeof k->cfmt); k->dfmt = dfmt; k->sfmt = sfmt; k->samples = samples;
     k->blend_en = S.color.blend_en; k->chmask = S.chmask.mask; k->a2c = S.ms.a2c | (g_lay.active ? PSO_LAYERED : 0);
     if (alpha_on()) { k->alpha_func = S.color.alpha_func; memcpy(&k->alpha_ref, &S.alpha_ref, sizeof k->alpha_ref);
-#ifdef DM_TEST_ALPHA_NAN_ZERO   // negative control of t_alpha only: a NaN reference taken as 0 (the comparisons it gets wrong are what t_alpha checks)
-        if ((k->alpha_ref & 0x7f800000) == 0x7f800000 && (k->alpha_ref & 0x7fffff)) k->alpha_ref = 0;
-#endif
     }
     for (int i = 0; i < 8; i++) if (k->cfmt[i] || lmap) k->blend[i] = S.blend[i];
     pso_key_blend_canon(k);   // zeros where blending is off (nvn_pso_skey.h)
@@ -301,9 +285,6 @@ enum { PP_SCAN_OPS = 8192, PP_SCAN_KEYS = 64, PP_STALE_SUBMITS = 2 };
 enum { PP_WORKERS = 2 };   // DM_NVN_PP_WORKERS=<n> sets it (0: a thread for each kick and a take waits, as before)
 static int pp_workers(void) {
     static int v = -1; if (v < 0) { const char *e = getenv("DM_NVN_PP_WORKERS"); v = e ? atoi(e) : PP_WORKERS; if (v < 0) v = 0; if (e) MLOG("DM_NVN_PP_WORKERS=%d: %s", v, v ? "pipeline guesses compile on that many threads" : "a thread for each guess, as before"); }
-#ifdef DM_TEST_PP_UNBOUNDED   // negative control of t_ppred only: a thread of its own for each kick, as before
-    v = 0;
-#endif
     return v;
 }
 static struct { pso_key k; id<MTLRenderPipelineState> ps; MTLRenderPipelineDescriptor *d; uint64_t submit, seq; int used, done, running; } g_pp[PSO_PEND_MAX];
@@ -318,17 +299,11 @@ static int g_pp_more, g_pp_rescans;   // the last scan of this submission stoppe
 static int pso_rescans(void) { static int v = -1; if (v < 0) { const char *e = getenv("DM_NVN_PSO_RESCANS"); v = e ? atoi(e) : 32; if (v < 0) v = 0; } return v; }
 static int pp_scan_due(uint64_t sub) {   // a pipeline miss in submission sub: scan ahead now?
     if (g_pp_submit_mark != sub) { g_pp_submit_mark = sub; g_pp_rescans = 0; g_pp_more = 0; return 1; }   // its first miss
-#ifndef DM_TEST_PP_ONE_SCAN   // negative control of t_ppred only: one scan a submission, as before
     if (g_pp_more && g_pp_rescans < pso_rescans()) { g_pp_rescans++; return 1; }
-#endif
     return 0;
 }
 static void pso_pend_reclaim(uint64_t submit) {   // g_pp_mu held
-#ifndef DM_TEST_PP_NO_RECLAIM   // negative control of t_ppred only: the old table, a slot freed only by a take
     for (int i = 0; i < PSO_PEND_MAX; i++) if (g_pp[i].used && (g_pp[i].done || !g_pp[i].running) && submit - g_pp[i].submit > PP_STALE_SUBMITS) { g_pp[i].ps = nil; g_pp[i].d = nil; g_pp[i].used = 0; g_pp_freed++; }
-#else
-    (void)submit;
-#endif
 }
 static int pso_pend_claim(const pso_key *k, uint64_t submit) {   // g_pp_mu held: a slot for k kicked in this submission, or -1 when k is there already or the table is full (counted)
     pso_pend_reclaim(submit);
@@ -424,9 +399,6 @@ static void fout_note(NvShader *fs, const uint32_t cfmt[8]) {
 // item 137)
 static uint64_t g_pair_bind_new;   // pairs written here (t_pairs reads it)
 static void pair_note(NvShader *vs, NvShader *fs) {
-#ifdef DM_TEST_PAIRS_NO_BIND   // negative control of t_pairs only: pairs are not noted at bind time
-    return;
-#endif
     static const char *dir; static int init; static nvn_hmap seen; static pthread_mutex_t mu = PTHREAD_MUTEX_INITIALIZER;
     if (!init) { dir = getenv("DM_SHDUMP"); init = 1; }
     if (!dir || !fs || strlen(vs->key) < 16 || strlen(fs->key) < 16) return;

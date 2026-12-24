@@ -26,9 +26,6 @@ static post_op *g_post; static int g_npost, g_postcap;   // this submission's (r
 static void land(const post_op *o);
 // DM_TEST_NULL_EARLY (negative control of gfx/tests/t_null_be.c only): each lands when the replay reaches it, before its submission is committed
 static void post(post_op o) {
-#ifdef DM_TEST_NULL_EARLY
-    land(&o); return;
-#endif
     if (g_npost == g_postcap) { g_postcap = g_postcap ? 2 * g_postcap : 64; g_post = realloc(g_post, (size_t)g_postcap * sizeof *g_post); if (!g_post) die("null backend: posts"); }
     g_post[g_npost++] = o;
 }

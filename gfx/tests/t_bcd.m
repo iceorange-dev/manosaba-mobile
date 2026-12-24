@@ -1,3 +1,5 @@
+// link: @metal
+// run: MTL_DEBUG_LAYER=1
 // The GPU decompression of BC1-5 on GPUs without BC (the kernel bcd in nvn_mtl.m, plan item 191 after aerolithink 4e98460) against the CPU decoder
 // (nvn_bc_decode, bcdec): 1,024 blocks of random bytes per format (so the index words' top bytes are 0x80 or more about half the time), decoded into
 // the format the upload path gives the texture (nvn_bc_unpacked), every texel and channel within 1 of the CPU's (the kernel interpolates in float,

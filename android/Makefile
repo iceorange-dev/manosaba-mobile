@@ -25,11 +25,11 @@ CFLAGS = -O1 -g -fPIC -Wall -Wno-unused-function -Wno-format -Wno-deprecated-dec
 HOST_SRC = $(sort $(wildcard $(H)/hle/hle_*.c)) $(H)/hle/hle.c \
 	$(addprefix $(H)/runtime/,crash.c hstack.c loader.c main.c romfs_validate.c thread.c entry.S hstack.S) \
 	$(sort $(wildcard $(H)/game/*.c)) $(addprefix $(H)/diag/,diag.c memsnap.c sdktest.c) $(addprefix $(H)/front/,cmdchan.c) \
-	$(H)/cloud/cloudsync.c
+	$(H)/cloud/cloudsync.c $(H)/config.c
 # The graphics layer without its Metal backend: the display and GPU driver glue takeovers (nn::vi, nv::), NVN's takeover and the replay core
 # (gfx/nvn/hle_nvn.c, core/), the pool write tracking, texture layouts and deswizzling, the format table and the trace. The backend: the null one
 # (gfx/nvn/null: nothing drawn) under adb, the Vulkan one (gfx/nvn/vk, plan item 301e) in the app
-GFX_SRC = ../gfx/hle_vi.c ../gfx/hle_nv.c $(addprefix ../gfx/nvn/,hle_nvn.c nvn_dirty.c nvn_tex.c nvn_trace.c nvn_entry.S nvn_thunks.S) \
+GFX_SRC = ../gfx/hle_vi.c ../gfx/hle_nv.c $(addprefix ../gfx/nvn/,hle_nvn.c nvn_dirty.c nvn_tex.c) \
 	$(sort $(wildcard ../gfx/nvn/core/*.c)) ../gfx/tex/nvn_fmt_mtl.c ../gfx/tex/nvn_deswizzle.c ../gfx/nvn/null/readings.c
 ANDROID_SRC = $(addprefix ../android/,diag_android.c movie_android.c plat_linux.c settings.c slots.c compat/sha256.c)
 GAME_SRC = $(sort $(wildcard $(GAMEDIR)/*.c))

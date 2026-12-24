@@ -10,6 +10,8 @@ typedef struct { const char *name; void *fn; int direct; } hle_ent;   // direct:
     DM_TABLE(swhle) static const hle_ent hle_ent_##cname = {mangled, (void *)cname, 0}; \
     static ret cname(__VA_ARGS__)
 
+uint64_t resolve_import(module_t *m, const char *name, int weak);   // hle.c: what a reference to this name gets
+
 typedef uint32_t Result;   // nn::Result: w0, 0 = success
 #define RES_OK 0u
 #define RES_FAIL 0x2A2u      // Generic failure (cut features such as networking uniformly return this)

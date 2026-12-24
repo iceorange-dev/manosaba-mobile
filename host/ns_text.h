@@ -4,10 +4,6 @@
 #pragma once
 #import <Foundation/Foundation.h>
 static inline NSString *dm_ns_text(const char *s) {
-#ifndef DM_TEST_NS_TEXT_DEFAULT_ENCODING   // negative control of t_ns_text only: %s, as before
     NSString *r = s ? [NSString stringWithUTF8String:s] : nil;
     return r ?: [NSString stringWithCString:s ? s : "" encoding:NSISOLatin1StringEncoding];
-#else
-    return [NSString stringWithFormat:@"%s", s ? s : ""];
-#endif
 }

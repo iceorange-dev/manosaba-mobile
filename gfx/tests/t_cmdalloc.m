@@ -1,3 +1,4 @@
+// link: @metal
 // The command allocators in the memory line (nvn_mtl.m mtl_cmd_alloc_bytes / mtl_mem_stat, plan item 178, after lordran-native 24740d4, MIT): after
 // a few submissions with a blit each, the main submission's allocators hold memory and the line printed (DM_MEM_STAT_ALL=1) gives them, the
 // uploads' and the presents'; on Metal 3 there are none and the line has no such part. Left out of the line (-DDM_TEST_MEMLINE_NO_ALLOC): 1 fails

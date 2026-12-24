@@ -1,3 +1,5 @@
+// link: @metal
+// run: MTL_DEBUG_LAYER=1
 // Sampler border colours Metal lacks (nvn_mtl.m samp_border_custom / samp_by_id / border_src, plan item 161) on the GPU: a sampler registered with
 // clamp to border (0.5, 0.5, 0.5, 0.5), the grass map's, through the production sampler path, and a kernel in the translator's style (the texture and
 // its sampler in spvDescriptorSet0) sampling a red 4x4 texture at u = -0.5, 0.5 and 1.5. Plain: outside the texture it reads the edge (red; it was

@@ -1,3 +1,4 @@
+// link: t_condvar_stub.c host/hle/hle_thread.c host/runtime/plat_apple.c
 // A thread dump while a guest thread holds the stderr lock (hle_thread.c thr_bt, plan item 107: the frames-stopped dump runs in the product): a
 // registered guest thread takes stderr's lock (as in the middle of a log line) and keeps it until told to let go; another thread dumps every
 // guest thread's backtrace; 200 ms later the guest is told to let go. The dump gathers the guest's state while it is suspended and prints it after

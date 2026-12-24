@@ -1,3 +1,4 @@
+// link: t_condvar_stub.c host/hle/hle_thread.c host/runtime/plat_apple.c
 // The thread core mask (hle_thread.c svc 0x0E / 0x0F / 0x10, plan item 128): totk-mobile's tests/test_kernel.c vectors (Apache-2.0, as data) where
 // they agree with Atmosphère's KThread checks, which ours follows: the main thread starts at ideal core 0 with only that core in its mask (totk-mobile
 // expects 7, the process's mask; Atmosphère's KThread::Initialize sets 1 << the core);

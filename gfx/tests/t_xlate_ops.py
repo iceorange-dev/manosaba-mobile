@@ -2,7 +2,7 @@
 """Instruction semantics of the shader translator, run on the GPU: each case is a tiny Maxwell fragment program (MOV loads the inputs from constant
 bank 3, so no compiler can fold them; then the instruction under test; R0 is colour target 0 as uint) translated as the game's shaders are
 (gfx/tools/dmsh_xlate, then spirv-cross with dmsh_build.py's MSL options, minus argument buffers so the bank binds as a plain buffer), drawn by
-t_xlate_run.m and compared with the value worked out from the instruction's definition.
+xlate_run.m and compared with the value worked out from the instruction's definition.
   FMUL / FFMA .FMZ: a zero factor gives a zero product, also against infinity and NaN (D3D9 rules; yuzu and tomodachi-native a0aa6c2 do the same);
   without .FMZ, and with .FTZ alone, IEEE (NaN).
   I2I and SHF: LASRecomp d4c2ff6's vectors (MIT; I2I .SAT compares in the source's signedness, narrowing without .SAT keeps the low bits
@@ -144,8 +144,8 @@ def main():
         m = re.search(r'fp_c3\s*&?\s*\w*\s*\[\[buffer\((\d+)\)\]\]', open(msl).read())
         lines.append(f'{name}\t{msl}\t{m.group(1) if m else -1}\t' + ','.join(f'{v:x}' for v in inputs))
     lp = os.path.join(work, 'list.tsv'); open(lp, 'w').write('\n'.join(lines) + '\n')
-    runner = os.path.join(work, 't_xlate_run')
-    subprocess.run(['clang', '-fobjc-arc', '-O1', '-framework', 'Foundation', '-framework', 'Metal', '-o', runner, os.path.join(HERE, 't_xlate_run.m')], check=True)
+    runner = os.path.join(work, 'xlate_run')
+    subprocess.run(['clang', '-fobjc-arc', '-O1', '-framework', 'Foundation', '-framework', 'Metal', '-o', runner, os.path.join(HERE, 'xlate_run.m')], check=True)
     out = dict(l.split('\t', 1) for l in subprocess.run([runner, lp], capture_output=True, text=True, check=True).stdout.splitlines() if '\t' in l)
     fails = 0
     for name, _, _, want in CASES:

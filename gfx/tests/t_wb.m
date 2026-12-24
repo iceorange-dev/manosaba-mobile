@@ -1,3 +1,6 @@
+// link: @metal
+// run: 
+// run: DM_NVN_WB_IDLE=1 -- --idle
 // GPU results written back on nvnMemoryPoolInvalidateMappedRange (nvn_mtl.m wb_note / mtl_pool_invalidate; MacNativeGames): a CPU-filled texture in a
 // CPU-visible pool that the GPU then renders into keeps the result only in its MTLTexture; an invalidate over its storage writes it back in the NVN
 // layout, unless the CPU wrote the storage after the rendering (then the CPU's bytes stay); the CPU writing only other data on the texture's page
@@ -104,8 +107,8 @@ int main(int argc, char **argv) { @autoreleasepool {
     render_clear(&f, 0, 1, 0);
     EXPECT("278: a small target rendered green: memory still zero before a fence wait", 0, texel(&f, 3, 5));
     uint64_t cbs0 = g_wb_cbs, used0 = g_wb_stage_used; mtl_wb_fence_done();
-    EXPECT("278: ... after a fence wait: green, with no invalidate [-DDM_TEST_WB_INVALIDATE_ONLY]", 0xff00ff00, texel(&f, 3, 5));
-    EXPECT("286: ... from the copy its submission made: no command buffer of the write-back's own [-DDM_TEST_WB_STAGE_OFF]", 1, g_wb_stage_used - used0 == 1 && g_wb_cbs == cbs0);
+    EXPECT("278: ... after a fence wait: green, with no invalidate", 0xff00ff00, texel(&f, 3, 5));
+    EXPECT("286: ... from the copy its submission made: no command buffer of the write-back's own", 1, g_wb_stage_used - used0 == 1 && g_wb_cbs == cbs0);
     tex_t bg = {.serial = 9994}; bg.d = t.d; bg.d.width = 256; bg.d.height = 128; nvn_tex_layout(&bg.d, &L); bg.size = (uint32_t)L.size; bg.mem = mem + 0x40000; bg.pool = &pl;
     dm_guest_write_prepare(bg.mem, bg.size); memset(bg.mem, 0, bg.size);
     render_clear(&bg, 1, 0, 0); mtl_wb_fence_done();
@@ -119,16 +122,16 @@ int main(int argc, char **argv) { @autoreleasepool {
     mtl_wb_fence_done();
     EXPECT("278: rendered blue, its fence not reached: not written back (still green)", 0xff00ff00, texel(&f, 3, 5));
     used0 = g_wb_stage_used; mtl_test_done_hold(0); mtl_wb_fence_done();
-    EXPECT("278: ... once it is: blue [-DDM_TEST_WB_INVALIDATE_ONLY]", 0xffff0000, texel(&f, 3, 5));
+    EXPECT("278: ... once it is: blue", 0xffff0000, texel(&f, 3, 5));
     EXPECT("286: ... from its copy too", 1, g_wb_stage_used - used0);
     // A pool finalized while a GPU write-back record of a texture in it is pending, a new pool made on the same memory and the game's own data
     // put there: an invalidate of the new pool writes no old rendering back (MacNativeGames 0930478 / 873edff: heap corruption after a warp in
-    // Tears of the Kingdom). The record goes with the pool [-DDM_TEST_WB_KEEP_DEAD: 1 fails]; with it kept and a new range's generations from 0
-    // [-DDM_TEST_WB_KEEP_DEAD -DDM_TEST_DIRTY_NO_BORN] the rendering is written over the data: 2 fail
+    // Tears of the Kingdom). The record goes with the pool; with it kept and a new range's generations from 0
+    // the rendering is written over the data: 2 fail
     render_clear(&t, 1, 0, 1);
     uint64_t key = t.serial;
     nvn_dirty_remove_range(mem); mtl_pool_del(mem);   // nvnMemoryPoolFinalize
-    EXPECT("a pool finalized: its textures' write-back records go with it [-DDM_TEST_WB_KEEP_DEAD]", 0, nvn_hm_get(&g_wb, &key) != NULL);
+    EXPECT("a pool finalized: its textures' write-back records go with it", 0, nvn_hm_get(&g_wb, &key) != NULL);
     mtl_pool_add(mem, 1 << 20); nvn_dirty_add_range(mem, 1 << 20);   // nvnMemoryPoolInitialize on the same memory
     memset(mem, 0xcc, 0x30000);
     mtl_pool_invalidate(&pl, 0, 0x30000);

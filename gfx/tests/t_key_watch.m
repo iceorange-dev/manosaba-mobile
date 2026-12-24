@@ -1,3 +1,5 @@
+// link: @metal
+// run: MTL_DEBUG_LAYER=1
 // DM_NVN_KEY_WATCH (gfx/nvn/mtl/draw.inc key_watch_check; plan item 322, a diagnostic that finds the frames a shader the translator warned about
 // is used in): with DM_NVN_KEY_WATCH=588e242a52f5f7aa,45eb69b3b99c6600_b,short two programs are drawn twice each: A (vertex 588e242a52f5f7aa,
 // fragment aaaaaaaaaaaaaaaa) and B (vertex 588e242a00000000, which shares the first half of a watched key, fragment 45eb69b3b99c6600) and a
@@ -46,11 +48,11 @@ int main(void) { @autoreleasepool {
     NvProg *k = [NvProg new]; k->sh[5] = shader(l, @"k", 5, "45eb69b3b99c6600"); k->sh[5]->rf.tg[0] = k->sh[5]->rf.tg[1] = k->sh[5]->rf.tg[2] = 1; serial_put(pc.serial, k);
     prog_t *two[2] = {&pa, &pb}; run(two, 2, &pc);
     EXPECT("two keys watched (\"short\" is not one)", 2, key_watch_n);
-    EXPECT("three shaders found, each once though drawn twice [-DDM_TEST_KEY_WATCH_VERTEX_ONLY: 2]", 3, key_watch_hits);
+    EXPECT("three shaders found, each once though drawn twice", 3, key_watch_hits);
     EXPECT("A's vertex shader 588e242a52f5f7aa: watched", 1, a->sh[0]->kw);
-    EXPECT("A's fragment shader: looked at, not watched [-DDM_TEST_KEY_WATCH_VERTEX_ONLY: not looked at]", 2, a->sh[1]->kw);
+    EXPECT("A's fragment shader: looked at, not watched", 2, a->sh[1]->kw);
     EXPECT("B's vertex shader 588e242a00000000 (the first half of a watched key): not watched", 2, b->sh[0]->kw);
-    EXPECT("B's fragment shader 45eb69b3b99c6600 (listed with _b): watched [-DDM_TEST_KEY_WATCH_VERTEX_ONLY: not looked at]", 1, b->sh[1]->kw);
+    EXPECT("B's fragment shader 45eb69b3b99c6600 (listed with _b): watched", 1, b->sh[1]->kw);
     EXPECT("the kernel 45eb69b3b99c6600: watched", 1, k->sh[5]->kw);
     unsetenv("DM_NVN_KEY_WATCH"); key_watch_n = -1;
     NvProg *d = [NvProg new]; d->sh[0] = shader(l, @"vp", 0, "588e242a52f5f7aa"); d->sh[1] = shader(l, @"fp", 1, "45eb69b3b99c6600"); serial_put(pd.serial, d);

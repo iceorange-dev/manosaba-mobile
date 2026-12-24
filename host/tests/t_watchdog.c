@@ -1,3 +1,4 @@
+// link: t_altstack_stub.c host/runtime/crash.c host/runtime/plat_apple.c
 // The no-progress watchdog (crash.c, DM_WATCH_STALL) and the background (plan item 51): each case runs in a child with a 2 s stall limit.
 //   away:   in the background (guest clock frozen for reason 1) for 4 s without progress, then back with progress: not killed (exit 0)
 //   stuck:  4 s without progress in the foreground: killed (128 + SIGALRM, a "[red] watchdog" line)

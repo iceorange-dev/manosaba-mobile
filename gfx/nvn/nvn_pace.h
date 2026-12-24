@@ -25,12 +25,8 @@ static inline uint64_t nvn_pace(nvn_pacer *p, uint64_t now, uint64_t period) {
 static inline unsigned nvn_link_step(unsigned itv, unsigned hz, unsigned link_hz) {
     if (!itv) itv = 1;
     if (!hz) hz = 60;
-#ifndef DM_TEST_LINK_STEP_FIXED   // negative control of t_pace only: the interval, doubled at 120 Hz, as before
     unsigned s = (itv * link_hz + hz - 1) / hz;
     return s ? s : 1;
-#else
-    return itv * (link_hz >= 120 && hz < 120 ? 2 : 1);
-#endif
 }
 
 // The power-saving link (plan item 324): with the frame rate target at 30 the display link ticks at 30 Hz only while a frame is a whole number of
@@ -46,12 +42,8 @@ static inline int nvn_link30_step(nvn_link30 *s, unsigned itv, unsigned hz, uint
     if (!itv) return 1;
     if (!hz) hz = 60;
     unsigned h = (hz + 29) / 30; if (itv < h) itv = h;   // (nvn_hold_interval at 30 fps, defined below)
-#ifndef DM_TEST_LINK30_ALWAYS   // negative control of t_pace and t_linkfifo only: 30 Hz whatever the interval, as before
     if (itv * 30 % hz) { s->off_until = now + NVN_LINK30_BACK_NS; return 0; }
     if (now < s->off_until) return 0;
-#else
-    (void)s; (void)now;
-#endif
     return 1;
 }
 
@@ -68,18 +60,11 @@ static inline double nvn_hold_ms(uint64_t period_ns) { return period_ns ? period
 // 0 none yet, -1 dropped). Returns seconds, 0 for no reading, -1 for dropped or discarded
 static inline double nvn_pres_time(int known, uint64_t ticket, double shown) {
     if (!known) return 0;
-#ifndef DM_TEST_PRES_DISCARD_NO_READING   // negative control of t_pace only: a discarded present is no reading (it was not counted as dropped)
     if (!ticket) return -1;
-#else
-    if (!ticket) return 0;
-#endif
     return shown;
 }
 static inline double nvn_expect_ms(double hold_prev, double hold_cur) { return hold_prev > hold_cur ? hold_prev : hold_cur; }
 static inline int nvn_dropped(double iv_ms, double expect_ms) {
-#ifdef DM_TEST_DROP_60HZ   // negative control of t_pace only: against 60 fps whatever the hold, as before
-    expect_ms = 1000.0 / 60;
-#endif
     return iv_ms < 0 || iv_ms > 1.5 * expect_ms;
 }
 static inline int nvn_slow(double iv_ms, double hold_ms) { return iv_ms > 1.1 * hold_ms; }
@@ -92,9 +77,7 @@ static inline int nvn_slow(double iv_ms, double hold_ms) { return iv_ms > 1.1 * 
 // shown. 1: the head frame is due; 0: the frame on screen stays this tick. A tick up to 2 ms early is due (timestamps wander; ticks are 8.3 ms
 // apart at 120 Hz). Unit test tests/t_pace.c
 static inline int nvn_fifo_due(nvn_pacer *p, uint64_t now, uint64_t period) {
-#ifndef DM_TEST_FIFO_NO_PERIOD   // negative control of t_pace only: one frame every tick whatever its period
     if (period && p->target && now + 2000000 < p->target + period) return 0;
-#endif
     p->target = now;
     return 1;
 }
@@ -104,9 +87,7 @@ static inline int nvn_fifo_due(nvn_pacer *p, uint64_t now, uint64_t period) {
 // 3 at 90, 4 at 120. A longer interval of the game's own stays. hold_fps 0 = no hold. Unit test tests/t_pace.c
 static inline int nvn_hold_interval(int itv, int hz, int hold_fps) {
     if (itv < 1) itv = 1;
-#ifndef DM_TEST_HOLD_IGNORED   // negative control of t_pace only: the game's interval whatever the hold
     if (hold_fps > 0 && hz > 0) { int h = (hz + hold_fps - 1) / hold_fps; if (h > itv) itv = h; }
-#endif
     return itv;
 }
 
@@ -114,9 +95,7 @@ static inline int nvn_hold_interval(int itv, int hz, int hold_fps) {
 // target alone used to set the display link's rate only: a game choosing interval 1 itself kept presenting 60 frames a second at a 30 Hz
 // link, half of them drawn and dropped (plan item 135b)
 static inline int nvn_pace_hold(int target_fps) {
-#ifndef DM_TEST_TARGET_NOT_HELD   // negative control of t_pace only: no hold from the target, as before
     if (target_fps > 0 && target_fps < 60) return target_fps;
-#endif
     return 0;
 }
 // The iOS frame rate the device can afford (plan item 135, after super-mario-odyssey-ios's frame pacer, MIT): the player's setting, held at 30 in
@@ -124,12 +103,6 @@ static inline int nvn_pace_hold(int target_fps) {
 // game paced for 60 misses frames unevenly. hold_hot 0 (the app's "Hold 30 fps when hot" off, plan item 135a) keeps the setting at any thermal
 // state: Tears of the Kingdom's 60 fps build picks 60, 30 or 20 itself. Unit test tests/t_pace.c
 static inline int nvn_fps_policy(int user_fps, int low_power, int thermal, int hold_hot) {
-#ifdef DM_TEST_POLICY_USER_ONLY   // negative control of t_pace only: the setting alone, as before
-    (void)low_power; (void)thermal; (void)hold_hot; return user_fps;
-#endif
-#ifdef DM_TEST_POLICY_HOT_ALWAYS   // negative control of t_pace only: held when hot whatever the switch, as before 135a
-    hold_hot = 1;
-#endif
     return (low_power || (hold_hot && thermal >= 2)) && user_fps > 30 ? 30 : user_fps;
 }
 
@@ -146,11 +119,7 @@ static inline int nvn_latency_setting(const char *e) {
 static inline int nvn_frame_latency(int setting, int link_hz) {
     if (setting > 0) return setting;
     if (setting < 0) return 1;
-#ifndef DM_TEST_LATENCY_AUTO_ANY   // negative control of t_pace only: "auto" takes 2 at every rate
     return link_hz <= 30 ? 2 : 1;
-#else
-    (void)link_hz; return 2;
-#endif
 }
 // The time-constraint declaration of a per-frame thread (the acquiring thread; plan item 61d). Its period is the frame
 // rate cap's (the display rate times the app's own hold, nvn_hold_interval(1, hz, hold)), not one the game raised for lateness: with the game's
@@ -169,9 +138,6 @@ static inline uint64_t nvn_rt_comp_clamp(uint64_t comp_ns, uint64_t period_ns) {
 }
 // The computation to declare with a new period: the fixed one (DM_RT_COMP), else the one declared so far (0: none yet, 2 ms to start)
 static inline uint64_t nvn_rt_comp_on_period(uint64_t fixed_ns, uint64_t declared_ns, uint64_t period_ns) {
-#ifdef DM_TEST_RT_COMP_RESET   // negative control of t_pace only: every new period starts again from 2 ms (before 2026-10-22)
-    declared_ns = 0;
-#endif
     return nvn_rt_comp_clamp(fixed_ns ? fixed_ns : declared_ns ? declared_ns : 2000000ull, period_ns);
 }
 typedef struct { double win[120]; int n; } nvn_rt_win;
@@ -184,11 +150,7 @@ static inline uint64_t nvn_rt_sample(nvn_rt_win *w, double cpu_ms, double declar
     if (w->n < 120) return 0;
     double v[120]; memcpy(v, w->win, sizeof v); qsort(v, 120, sizeof *v, nvn_rt_dcmp); w->n = 0;
     double want = v[107] * 1.25;
-#ifndef DM_TEST_RT_NO_PEAK   // negative control of t_pace only: the p90 alone, as before
     if (peak && v[119] * 1.1 > want) want = v[119] * 1.1;
-#else
-    (void)peak;
-#endif
     uint64_t c = nvn_rt_comp_clamp((uint64_t)(want * 1e6), period_ns); double cm = c / 1e6;
     return cm > declared_ms * 1.15 || cm < declared_ms * 0.85 ? c : 0;
 }

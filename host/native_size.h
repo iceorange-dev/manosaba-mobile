@@ -7,11 +7,7 @@
 #include <string.h>
 static inline int dm_native_size(unsigned w, unsigned h, unsigned *W, unsigned *H) {
     unsigned lng = w > h ? w : h, sht = w > h ? h : w, nh = lng * 9 / 16;
-#ifndef DM_TEST_NATIVE_LONG_SIDE   // negative control of t_native_size only: the long side's 9/16 alone (a screen wider than 16:9 then overflows)
     if (sht < nh) nh = sht;
-#else
-    (void)sht;
-#endif
     nh &= ~1u; if (nh < 360) return 0;
     *H = nh; *W = ((2560u * nh + 720u) / 1440u) & ~1u;
     return 1;
@@ -22,12 +18,8 @@ static inline int dm_native_size(unsigned w, unsigned h, unsigned *W, unsigned *
 // top-left part. 0 when it would be under 360 lines. games/manosaba/graphics.c renders at it when the window changes screens
 static inline int dm_native_fit(unsigned w, unsigned h, unsigned dw, unsigned dh, unsigned *W, unsigned *H) {
     unsigned nw, nh; if (!dm_native_size(w, h, &nw, &nh)) return 0;
-#ifndef DM_TEST_NATIVE_FIT_UNCLAMPED   // negative control of t_native_size only: the screen's own size whatever the textures hold
     if (nh > dh) nh = dh & ~1u;
     if (((2560u * nh + 720u) / 1440u & ~1u) > dw) nh = (dw * 1440u / 2560u) & ~1u;
-#else
-    (void)dw; (void)dh;
-#endif
     if (nh < 360) return 0;
     *H = nh; *W = ((2560u * nh + 720u) / 1440u) & ~1u;
     return 1;

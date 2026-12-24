@@ -123,11 +123,7 @@ static int copy_nv12(mav_reader *r, const uint8_t *p, size_t n, mav_sample *out)
     for (size_t y = 0; y < CH; y++) {
         uint8_t *o = d + W * H + y * W;
         if (!planar) {
-#ifndef DM_TEST_MOVIE_UV_SWAPPED   // negative control of t_movie only: Cr before Cb
             memcpy(o, c + y * st, W);
-#else
-            for (size_t x = 0; x + 1 < W; x += 2) { o[x] = c[y * st + x + 1]; o[x + 1] = c[y * st + x]; }
-#endif
         } else {   // I420: a Cb plane then a Cr plane, each at half the stride
             const uint8_t *u = c + y * cst, *v = c + cst * csl + y * cst;
             for (size_t x = 0; x < CW; x++) { o[2 * x] = u[x]; if (2 * x + 1 < W) o[2 * x + 1] = v[x]; }

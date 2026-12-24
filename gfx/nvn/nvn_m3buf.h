@@ -12,9 +12,6 @@ typedef struct { uintptr_t lo, hi; void *buf; } m3buf_ent;   // [lo, hi): the bu
 typedef struct { m3buf_ent *e; int n, cap; pool_find_t f; } m3buf_tab;
 
 static inline int m3buf_add(m3buf_tab *t, uint64_t gpu, uint64_t len, void *buf) {   // 0, or -1 without memory
-#ifdef DM_TEST_M3BUF_CAP512   // negative control of t_m3buf only: the old fixed table
-    if (t->n >= 512) return -1;
-#endif
     if (t->n == t->cap) { int c = t->cap ? t->cap * 2 : 256; m3buf_ent *p = (m3buf_ent *)realloc(t->e, (size_t)c * sizeof *p); if (!p) return -1; t->e = p; t->cap = c; }
     t->e[t->n++] = (m3buf_ent){(uintptr_t)gpu, (uintptr_t)(gpu + len), buf};
     pool_find_reset(&t->f); return 0;

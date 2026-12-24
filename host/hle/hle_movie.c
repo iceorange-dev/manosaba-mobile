@@ -423,9 +423,6 @@ static int dec_pump(dec_t *d) {
 // RegisterClientEvents keeps the game's DecoderEvents, read when an event is signalled (plan item 64k): blade2-mobile's game registers the four
 // pointers before it has made the events and fills them in later; copying them at registration kept nulls, and its decoder never woke it
 static void **ev_keep(void **copy, void **ev) {
-#ifdef DM_TEST_EVENTS_COPIED   // negative control of t_movie only: the four pointers copied at registration, as before
-    if (ev) { memcpy(copy, ev, 4 * sizeof *ev); return copy; }
-#endif
     (void)copy; return ev;
 }
 static void *ev_at(void **ev, int i) { return ev ? ev[i] : NULL; }

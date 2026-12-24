@@ -1,3 +1,4 @@
+// link: @core
 // The live texture at a storage address and the texture objects' host copies without a GPU (gfx/nvn/core/live.c, plan item 264). A registration
 // of a texture still alive is not followed; once finalized, it follows the texture initialized at its storage when that one has the same shape
 // (not one of another format or size); after its release only when the caller says so; a texture finalized at that storage leaves nothing to
@@ -21,7 +22,7 @@ int main(void) {
     tex_t b = tex(11, 0, 37); mtl_tex_live(&b);
     check("finalized, a texture of the same shape now at its storage: followed to it", 11, live_follow(&a, 0, &out) ? (long long)out.serial : 0);
     tex_t c = tex(12, 1, 37), d = tex(13, 1, 38); mtl_tex_live(&c); live_finalized(&c); mtl_tex_live(&d);
-    check("... one of another format at its storage: not followed [-DDM_TEST_LIVE_ANY_SHAPE]", 0, live_follow(&c, 0, &out));
+    check("... one of another format at its storage: not followed", 0, live_follow(&c, 0, &out));
     live_released(a.serial);
     check("after its release: not followed unless the caller says it is released", 1, !live_follow(&a, 0, &out) && live_follow(&a, 1, &out) && out.serial == 11);
     live_finalized(&b);

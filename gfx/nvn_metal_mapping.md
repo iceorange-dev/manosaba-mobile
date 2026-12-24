@@ -74,4 +74,4 @@ A texture slot with nothing bound is given a dummy texture, whose type and pixel
 1. In `nvn/hle_nvn.c`, write the implementation with the `NVN(name, return type, parameters…)` macro. The macro does a signature check against `nvn/nvn_protos.h` and registers the implementation in the slot table; if the name is not in `nvn/names.txt`, the program aborts at startup.
    A name the game asks for that is not in `names.txt` (the log says `NVN address lookup of unknown name`) must first be appended there; then regenerate `nvn/nvn_protos.h` and `nvn/nvn_thunks.S` with `tools/gen_protos.py nvn/include/nvn.h nvn/names.txt nvn/nvn_protos.h` (implementing a name needs its prototype in `nvn.h`; a name without one gets only a named stub).
 2. If it is a command: add the record format in `nvn/nvn_obj.h`, write the recording in `hle_nvn.c`, and write the replay in `nvn/nvn_mtl.m`.
-3. Add a test in `tests/`, then `make -C gfx/tests run`.
+3. Add a test in `tests/`, then `tools/test.py gfx`.

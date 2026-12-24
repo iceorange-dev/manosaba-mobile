@@ -26,9 +26,7 @@ static inline int dm_names_nintendo(const char *s) {   // case-insensitive: Nint
 }
 // mode: DM_FACE_BUTTONS; category / vendor: GCController's productCategory / vendorName
 static inline int dm_face_by_position(const char *mode, const char *category, const char *vendor) {
-#ifndef DM_TEST_FACE_POS_ALL   // negative control of t_padmap only: Nintendo controllers by position too
     if (dm_names_nintendo(category) || dm_names_nintendo(vendor)) return 0;
-#endif
     return mode && !strcmp(mode, "position");
 }
 static inline uint64_t dm_gamepad_face_by(int a, int b, int x, int y, int by_position) {

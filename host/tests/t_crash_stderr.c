@@ -1,3 +1,4 @@
+// link: t_altstack_stub.c host/runtime/crash.c host/runtime/plat_apple.c
 // The crash report must not hang when another thread holds the stderr lock (crash.c on_crash). Each case runs in a child process with crash.c's
 // handlers installed and faults on purpose; the parent waits at most 10 s:
 //   held: a second thread takes flockfile(stderr) and never releases it → the child must exit by itself (128 + signal) within a few seconds,
@@ -35,9 +36,6 @@ int usleep(useconds_t us) { uint64_t ns = (uint64_t)us * 1000u * (g_slow ? 6u : 
 static void child(int hold) {
     if (hold == 6) setenv("DM_FREEZE_DUMP", "0", 1);   // no watchdog thread: the only thread blocks SIGALRM, so nothing else takes the limit's
     crash_install();
-#ifdef DM_TEST_CRASH_COUNTED_WAIT
-    g_machine = 5;
-#endif
     if (hold == 3) { g_slow = 1; hold = 1; }
     if (hold == 4 || hold == 6) { if (pipe(g_never)) _exit(98); crash_set_dump_hook(dump_stuck); }
     if (hold == 6) { raise(SIGALRM); _exit(99); }
@@ -82,7 +80,7 @@ static void run(int hold) {
         return;
     }
     if (hold == 3) {   // only the time matters here
-        EXPECT("sleeps six times as long: still gave up after about 1 s (under 2.5 s) [-DDM_TEST_CRASH_COUNTED_WAIT: the 3 s limit]", !hung && s < 2.5);
+        EXPECT("sleeps six times as long: still gave up after about 1 s (under 2.5 s)", !hung && s < 2.5);
         return;
     }
     EXPECT(hold ? "stderr held: the child exits by itself" : "stderr free: the child exits by itself", !hung);

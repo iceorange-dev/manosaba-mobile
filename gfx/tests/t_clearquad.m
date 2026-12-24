@@ -1,3 +1,5 @@
+// link: @metal
+// run: MTL_DEBUG_LAYER=1
 // A clear drawn as a quad (a scissored or masked clear: nvn_mtl.m clear_quad) writes its attachment like a draw (plan item 62j). With the TBDR
 // rewrites on, a pass that loads its attachment and writes it only with such a clear used to store DontCare (unwritten-DontCare), losing the clear:
 // Tears of the Kingdom's prologue glowed over half the picture and Zelda's torch left a trail.

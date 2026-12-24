@@ -12,11 +12,7 @@ typedef struct { sched_kind k[5]; _Atomic uint64_t svc[256]; uint64_t t0; } sche
 static inline void sched_note(sched_stats *s, int kind, uint64_t a, uint64_t woke_at, uint64_t b) {
     sched_kind *k = &s->k[kind > 0 && kind < 5 ? kind : 0];
     k->n++; k->blocked_ns += b - a;
-#ifndef DM_TEST_SCHED_WAKE_FROM_START   // negative control of t_schedstats only: the latency counted from the wait's start
     if (woke_at && b >= woke_at) { uint64_t l = b - woke_at; k->woken++; k->wake_ns += l; if (l > k->wake_max_ns) k->wake_max_ns = l; }
-#else
-    if (woke_at) { uint64_t l = b - a; k->woken++; k->wake_ns += l; if (l > k->wake_max_ns) k->wake_max_ns = l; }
-#endif
 }
 static inline void sched_svc(sched_stats *s, int num) { atomic_fetch_add_explicit(&s->svc[num & 255], 1, memory_order_relaxed); }
 // The report over the time since t0 (then cleared): one line in out

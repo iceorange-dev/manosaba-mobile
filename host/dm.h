@@ -71,7 +71,6 @@ void guest_clock_freeze_for(int reason, int on);   // Freeze by reason (1 backgr
 int guest_clock_frozen_for(int reason);           // frozen for that reason now (the watchdog does not count the background)
 void dm_guest_frame_tick(void);        // Called on every present (hle_nvn.c): when DM_DETCLOCK is on, advances the guest clock by one fixed step
 uint64_t dm_nvn_frame_count(void);
-uint64_t dm_nvn_sub_cpu_ns(void);     // Cumulative CPU nanoseconds of submit (excluding present)
 void dm_backtrace(uint64_t fp);
 // Host calls on a per-thread host stack (hstack.S, hstack.c): dm_hwrap(fn) is what the guest gets in place of a host function (a wrapper that
 // runs it on the thread's host stack; fn itself when DM_HSTACK=0); dm_hwrap_vt does it for every slot of a host vtable. DM_HREC = the record a

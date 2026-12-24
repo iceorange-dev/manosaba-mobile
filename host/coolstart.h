@@ -10,9 +10,7 @@ static inline int cool_level(const char *e) { return !e ? -1 : !strcmp(e, "nomin
 // Wait until state() <= level or max_s seconds have passed, sleeping step_s between looks: the seconds waited (sleep and state given, for tests)
 static inline double cool_wait(int level, int (*state)(void), void (*sleep_s)(double), double step_s, double max_s, int *at) {
     double waited = 0; int s = state();
-#ifndef DM_TEST_COOL_ONE_LOOK   // negative control of host/tests t_coolstart only: one look, then on
     while (level >= 0 && s > level && waited + step_s <= max_s) { sleep_s(step_s); waited += step_s; s = state(); }
-#endif
     if (at) *at = s;
     return waited;
 }

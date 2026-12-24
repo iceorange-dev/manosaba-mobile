@@ -1,3 +1,4 @@
+// link: @metal
 // NVN functions bayonetta3-mobile has and the host lacked (plan item 64a, first part: getters, binds, queue acquire and settings with nothing to
 // set in Metal). Each now has its implementation in the slot table (none left to the red-reporting stub); the getters read back what their
 // setters stored (colour state, vertex attribute and stream state, sampler builder, texture view, window crop, a texture's address, a builder's
@@ -6,6 +7,7 @@
 // is accepted. The new deferred binds read at recording (-DDM_TEST_DEFER_AT_RECORD): 1 fails.
 #include "../nvn/nvn_mtl.m"
 #include "../nvn/hle_nvn.c"
+#include "nvn_names.h"
 const dm_game_profile dm_game = { .id = "test", .nvn_api_major = 55, .nvn_api_minor = 15, .nvn_c2 = {0x168, 128, 0x568, 128, 0x120, 8}, .nvn_depth_mode = 1 };
 uint64_t g_t0_ns;
 void dm_touch_screen(int w, int h) { (void)w; (void)h; }
@@ -27,10 +29,9 @@ static uint64_t g_img[2], g_tex[2], g_smp[2];
 static void rewrite(void) { g_img[0] = 0x61; g_img[1] = 0x62; g_tex[0] = 0x71; g_tex[1] = 0x72; g_smp[0] = 0x81; g_smp[1] = 0x82; }
 
 int main(void) { @autoreleasepool {
-    setvbuf(stdout, NULL, _IONBF, 0); mtl_init(); nvn_init_slots();
+    setvbuf(stdout, NULL, _IONBF, 0); mtl_init();
     int all = 1; for (unsigned k = 0; k < sizeof k_new / sizeof *k_new; k++) {
-        unsigned i = 0; while (i < NVN_NFUNC && strcmp(nvn_names[i], k_new[k])) i++;
-        if (i == NVN_NFUNC || nvn_slot[i].fn == (void *)nvn_unimpl_entry) { all = 0; printf("  not implemented: %s\n", k_new[k]); } }
+        if (!resolve_import(NULL, k_new[k], 0)) { all = 0; printf("  not implemented: %s\n", k_new[k]); } }
     check("the 27 functions: each with its implementation in the slot table", all);
 
     NVNcolorState cs; h_nvnColorStateSetDefaults(&cs); h_nvnColorStateSetAlphaTest(&cs, NVN_ALPHA_FUNC_GREATER); h_nvnColorStateSetBlendEnable(&cs, 3, 1); h_nvnColorStateSetLogicOp(&cs, NVN_LOGIC_OP_XOR);
@@ -57,7 +58,7 @@ int main(void) { @autoreleasepool {
     NVNtextureView lv; h_nvnTextureViewSetDefaults(&lv); h_nvnTextureViewSetLevels(&lv, 2, 1); h_nvnTextureViewSetLayers(&lv, 3, 1); nvn_texlayout L; nvn_tex_layout(&tb.d, &L);
     check("a texture's address is its storage; a builder's view offset is level 2's offset and 3 layers", h_nvnTextureGetTextureAddress((NVNtexture *)&t) == (NVNtextureAddress)(uintptr_t)store &&
           h_nvnTextureBuilderGetViewOffset((NVNtextureBuilder *)&tb, &lv) == (ptrdiff_t)(nvn_tex_level_offset(&tb.d, 2) + 3 * L.layer_size) && h_nvnTextureBuilderGetViewOffset((NVNtextureBuilder *)&tb, NULL) == 0);
-    win_t w; memset(&w, 0, sizeof w); w.ntex = 2; h_nvnWindowSetCrop((NVNwindow *)&w, 8, 16, 1280, 720); NVNrectangle cr; h_nvnWindowGetCrop((NVNwindow *)&w, &cr);
+    win_t w; memset(&w, 0, sizeof w); w.ntex = w.nactive = 2; w.interval = 1; h_nvnWindowSetCrop((NVNwindow *)&w, 8, 16, 1280, 720); NVNrectangle cr; h_nvnWindowGetCrop((NVNwindow *)&w, &cr);
     int i0 = -1, i1 = -1, i2 = -1; NVNqueue q; int r0 = h_nvnQueueAcquireTexture(&q, (NVNwindow *)&w, &i0), r1 = h_nvnQueueAcquireTexture(&q, (NVNwindow *)&w, &i1), r2 = h_nvnQueueAcquireTexture(&q, (NVNwindow *)&w, &i2);
     check("window crop read back; the queue's acquire hands out textures 0, 1, 0 (success)", cr.x == 8 && cr.y == 16 && cr.width == 1280 && cr.height == 720 && !r0 && !r1 && !r2 && i0 == 0 && i1 == 1 && i2 == 0);
     check("checkpoint mask accepted", h_nvnDeviceSetAutomaticCheckpointsMask(NULL, 7) == 1);

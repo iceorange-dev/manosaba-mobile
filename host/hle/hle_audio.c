@@ -83,11 +83,7 @@ static int notify_arm(aout *a) {   // 1: post the notifier
     return atomic_exchange_explicit(&a->notify_armed, 1, memory_order_acq_rel) == 0;
 }
 static int notify_disarm(aout *a) {   // the pending flag seen after disarming
-#ifdef DM_TEST_AUDIO_NOTIFY_STORE   // negative control of t_audio_notify only: the release-only store, as before
-    atomic_store_explicit(&a->notify_armed, 0, memory_order_release);
-#else
     atomic_exchange_explicit(&a->notify_armed, 0, memory_order_acq_rel);
-#endif
     return atomic_load_explicit(&a->notify_pending, memory_order_acquire);
 }
 static void notify_release(aout *a) {
@@ -119,17 +115,13 @@ static void pull(aout *a, uint8_t *dst, uint64_t n) {
     while (n) {
         uint32_t qt = atomic_load_explicit(&a->q_tail, memory_order_acquire);
         if (qh == qt || atomic_load_explicit(&a->state, memory_order_acquire) != STATE_STARTED) {
-#ifndef DM_TEST_AUDIO_NO_UNDERRUN   // negative control of t_audio only: underruns not counted, as before
             if (qh == qt && atomic_load_explicit(&a->state, memory_order_relaxed) == STATE_STARTED) {   // started with nothing queued: the game is late
                 atomic_fetch_add_explicit(&a->under_n, 1, memory_order_relaxed); atomic_fetch_add_explicit(&a->under_b, n, memory_order_relaxed); }
-#endif
             memset(dst, 0, n); break; }
         gbuf *b = a->q[qh & (QMAX - 1)];
         uint64_t k = b->size - a->pos; if (k > n) k = n;
         memcpy(dst, (uint8_t *)b->ptr + a->pos, k);
-#ifndef DM_TEST_AUDIO_VOLUME_IGNORED   // negative control of t_audio_extras only: the volume not applied
         { float v = atomic_load_explicit(&a->vol, memory_order_relaxed); if (v != 1.0f) gain16(dst, k, v >= 0 ? v : 0); }
-#endif
         atomic_fetch_add_explicit(&a->played_b, k, memory_order_relaxed);
         dst += k; n -= k; a->pos += k;
         if (a->pos >= b->size) {
@@ -162,9 +154,6 @@ static void downmix51(const int16_t *in, int16_t *out, unsigned frames) {
 static int g_audio_mute = -1;
 // The sound card's callback, whatever the backend: n bytes of the output's format (stereo after the 5.1 downmix) into out, on the audio thread
 static void render_into(aout *a, void *out, uint32_t n) {
-#ifdef DM_TEST_MUTE_NO_PULL   // negative control of t_audio only: muted without taking the game's blocks
-    if (g_audio_mute > 0) { memset(out, 0, n); return; }
-#endif
     atomic_fetch_add_explicit(&g_render_calls, 1, memory_order_relaxed); atomic_fetch_add_explicit(&a->cb_n, 1, memory_order_relaxed);
     if (atomic_load_explicit(&a->sinks, memory_order_relaxed)) atomic_fetch_add_explicit(&g_consumer_dupes, 1, memory_order_relaxed);   // counted only: no logging on the audio thread
     if (!a->mix) pull(a, out, n);
@@ -179,9 +168,6 @@ static void render_into(aout *a, void *out, uint32_t n) {
 // on Android 17: a timeout after 1 s), where the legacy path (performance mode NONE) plays. After a stall of a low-latency stream the output's
 // stream is opened again without it, once. 1: the caller opens it again so (t_audio_extras)
 static int aa_legacy_after_stall(aout *a) {
-#ifdef DM_TEST_AUDIO_NO_LEGACY   // negative control of t_audio_extras only: low latency kept, as before
-    (void)a; return 0;
-#endif
     if (a->aa_legacy) return 0;
     a->aa_legacy = 1; return 1;
 }
@@ -339,7 +325,6 @@ static void *au_watchdog(void *p) {
             if (log_under) { uint64_t u = atomic_load_explicit(&a->under_n, memory_order_relaxed);
                 if (u != a->said_under) { LOG("audio #%d: %llu underruns so far (+%llu in the last %d s; %.1f ms of zeros in all): the game's blocks came late", i, (unsigned long long)u,
                                              (unsigned long long)(u - a->said_under), WD_UNDER_MS / 1000, atomic_load_explicit(&a->under_b, memory_order_relaxed) / (2.0 * a->ch * RATE / 1000)); a->said_under = u; } }
-#ifndef DM_TEST_AUDIO_NO_WATCHDOG
             if (!a->au) continue;
             uint64_t n = atomic_load_explicit(&a->cb_n, memory_order_relaxed);
             if (a->backend != BK_AU || g_suspended || gap > 4ull * WD_TICK_MS * 1000000 || n != a->wd_n) {
@@ -357,7 +342,6 @@ static void *au_watchdog(void *p) {
                 null_stop(a); au_go(a, t);
                 if (a->backend == BK_AU) LOG("audio #%d: AudioUnit restarted", i);
             }
-#endif
         }
         pthread_mutex_unlock(&g_aos_lock);
     }
@@ -396,20 +380,14 @@ HLE_FORCE("_ZN2nn5audio12OpenAudioOutEPNS0_8AudioOutEPNS_2os11SystemEventEPKcRKN
     LOG("audio::OpenAudioOut %s, %d channels, %s", name ? name : "(default)", ch, real_audio() ? "real output" : "silent sink");
     // The sound card's output is made before the output is in g_aos, whose readers (the lifecycle's suspend / resume, the watchdog) read a->au under
     // g_aos_lock: it was put there first and made after without the lock (seedds/nxnative ce99604, MIT; plan item 296)
-#ifndef DM_TEST_AUDIO_PUBLISH_EARLY   // negative control of t_audio_extras only: in g_aos first, as before
     if (real_audio()) au_open(a);   // if it cannot be opened, a->au is null, and playback goes to the silent sink when it starts
     a->built = 1;
-#endif
     pthread_mutex_lock(&g_aos_lock);
     int slot = -1; for (int i = 0; i < AOMAX; i++) if (!g_aos[i]) { slot = i; break; }
     if (slot < 0) die("more than %d AudioOuts open at once", AOMAX);
     g_aos[slot] = a;
     if (g_test_ao_registered) g_test_ao_registered(a);
     pthread_mutex_unlock(&g_aos_lock);
-#ifdef DM_TEST_AUDIO_PUBLISH_EARLY
-    if (real_audio()) au_open(a);
-    a->built = 1;
-#endif
     { static pthread_once_t wd = PTHREAD_ONCE_INIT; pthread_once(&wd, au_watchdog_start); }   // the AudioUnit watchdog and the underrun lines
     return RES_OK;
 }
@@ -422,9 +400,7 @@ HLE_FORCE("_ZN2nn5audio13StartAudioOutEPNS0_8AudioOutE", "start playback", Resul
     aout *a = ao(g);
     pthread_mutex_lock(&g_aos_lock);
     if (atomic_load_explicit(&a->state, memory_order_acquire) != STATE_STARTED) {
-#ifndef DM_TEST_AUDIO_PLAYED_KEPT   // negative control of t_audio_extras only: the played count not started again
         atomic_store_explicit(&a->played_b, 0, memory_order_relaxed);   // samples played since this StartAudioOut (the SDK reference)
-#endif
         atomic_store_explicit(&a->state, STATE_STARTED, memory_order_release);
         if (a->au && !g_suspended) { a->stalled = 0; au_go(a, now_ns()); }   // a refusal: the silent sink, and the watchdog retries the unit
         else null_start(a);
@@ -441,11 +417,7 @@ HLE_FORCE("_ZN2nn5audio12StopAudioOutEPNS0_8AudioOutE", "stop playback: the queu
     pthread_mutex_lock(&g_aos_lock);
     atomic_store_explicit(&a->state, STATE_STOPPED, memory_order_release);
     backend_stop(a);   // the AudioUnit, or the silent sink (including one that took over during suspension)
-#ifndef DM_TEST_AUDIO_STOP_KEEPS   // negative control of t_audio_extras only: the queue left as it is, nothing signalled
     int moved = release_pending(a);
-#else
-    int moved = 0;
-#endif
     pthread_mutex_unlock(&g_aos_lock);
     if (moved) notify_release(a);
 }

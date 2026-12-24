@@ -1,3 +1,4 @@
+// link: t_altstack_stub.c host/runtime/crash.c host/runtime/plat_apple.c
 // The frames-stopped watch (crash.c, plan item 107), with DM_FREEZE_DUMP=1 for speed and no test watchdog (DM_WATCH / DM_WATCH_STALL unset, as in
 // the product); each case in a child whose stderr is read back:
 //   freeze:     presents for 1 s, none for 3 s, then presents again for 1 s: one "[red] frames stopped" line with a state dump, then "frames came

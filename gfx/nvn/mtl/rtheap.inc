@@ -18,9 +18,6 @@ static double g_rth_scale = RT_HEAP_SCALE;
 // the 60 fps product stopped after 47 min at the GPU budget, its virtual-pool targets 3,185 textures of their own; with it the same soak's GPU
 // memory stayed flat. DM_NVN_RT_HEAP=0 turns it off; =1 asked where it cannot be is reported
 static int rt_heap_decide(const char *e, int m3, int tbdr) {
-#ifdef DM_TEST_RTHEAP_DEFAULT_OFF   // negative control of t_rtheap only: off unless asked, as before
-    if (!e) return 0;
-#endif
     return !(e && strcmp(e, "1")) && !m3 && !tbdr;
 }
 static int rt_heap_on(void) {
@@ -124,9 +121,6 @@ static int dsml_drop(const tex_t *t, id have, int att) {
     id<MTLTexture> m = have; if (m.storageMode != MTLStorageModeMemoryless) return 0;
     int real = dsml_real(t);
     if (att == 1 && !real) return 0;
-#ifdef DM_TEST_DSML_NO_PROMOTE   // negative control of t_dsml only: kept without memory whatever asks for it
-    return 0;
-#endif
     if (!real) {
         if (g_dsml_nreal < 64) g_dsml_real[g_dsml_nreal++] = dsml_id(t);
         uint64_t n = ++g_dsml_promoted;
@@ -156,9 +150,7 @@ static id<MTLTexture> tex_mtl_x(const tex_t *ct, int att) {   // att: see dsml_d
             // use whenever any game thread had written any page since was 4.5 % of its replay). Elsewhere (ReadTexels, present) every call checks
             int sub = on_sub_thread();
             if (sub && pk->csub == g_sub_serial && pk->tex && check_once()) return pk->tex;
-#ifndef DM_TEST_PKG_AGE_FIRST   // negative control of t_uppool only: a later use not noted (the census would count from the upload)
             if (sub) pk->csub = g_sub_serial;
-#endif
             uint64_t now = nvn_dirty_now(), h = 0; int clean;
             if (pk->hashed) clean = !pkg_hash_guarded(t, &h) || h == pk->chash;   // (unreadable: the copy it has is kept)
             else {   // no guest write anywhere since the last check of a tracked texture: clean without looking its range up (a walk of all pools)
@@ -228,11 +220,7 @@ static id<MTLTexture> tex_mtl_x(const tex_t *ct, int att) {   // att: see dsml_d
     // A depth / stencil target made without memory (plan item 280, dsml_*) when a pass that clears it is what first asks for it (att 1): never
     // shared by storage (each object's costs nothing) nor resident. Asked for first by anything else (a 1x1 depth texture the game only binds), with
     // memory as before
-#ifndef DM_TEST_DSML_ANY_FIRST_USE   // negative control of t_dsml only: without memory whatever asks first (the first version: manosaba's 1x1 default depth texture, then given memory with a red line)
     int scratch = att == 1 && dsml_wanted(t, d);
-#else
-    int scratch = dsml_wanted(t, d);
-#endif
     if (scratch) { d.storageMode = MTLStorageModeMemoryless; d.usage = MTLTextureUsageRenderTarget; }
     stor_key sk; int share = !scratch && stor_key_of(t, &sk);
     if (share) {   // another live (or lately left) object of this storage, layout and format: its texture
@@ -264,9 +252,6 @@ static id<MTLTexture> tex_mtl_x(const tex_t *ct, int att) {   // att: see dsml_d
 // first ask for a depth target must not decide how it is made); 0 when it cannot be described
 static int tex_peek(const tex_t *t, MTLPixelFormat *pf, NSUInteger *samples, NSUInteger *w, NSUInteger *h) {
     if (!t || !t->serial) return 0;
-#ifdef DM_TEST_DSML_PEEK_MAKES   // negative control of t_dsml only: the look ahead makes the texture, as tex_mtl did there
-    tex_mtl(t);
-#endif
     id o = serial_get(t->serial); id<MTLTexture> m = [o isKindOfClass:[NvPkg class]] ? ((NvPkg *)o)->tex : o;
     if (m) { *pf = m.pixelFormat; *samples = m.sampleCount; *w = m.width; *h = m.height; return 1; }
     MTLTextureDescriptor *d = tex_desc((tex_t *)t, 0); if (!d) return 0;
@@ -381,7 +366,7 @@ void mtl_mem_stat(unsigned long long frame, unsigned long long rss_mb, int heap_
 #endif
     size_t am, ah; dm_alias_stat(&am, &ah);
     char rtv[512]; rt_census_line(rtv, sizeof rtv);
-#if !DM_NVN_M3 && !defined(DM_TEST_MEMLINE_NO_ALLOC)   // (the macro: negative control of t_cmdalloc only)
+#if !DM_NVN_M3   // (the macro: negative control of t_cmdalloc only)
     { uint64_t ca[3]; mtl_cmd_alloc_bytes(ca); size_t l = strlen(rtv);
       snprintf(rtv + l, sizeof rtv - l, "; command allocators %.1f MB (%d for the main submission), uploads %.1f MB, presents %.1f MB", ca[0] / 1048576.0, g_alloc_n, ca[1] / 1048576.0, ca[2] / 1048576.0); }
 #endif

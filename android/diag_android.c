@@ -11,9 +11,6 @@
 #include <stdlib.h>
 
 int dm_and_thermal_level(int status) {   // Android's AThermalStatus → Apple's thermal state
-#ifdef DM_TEST_THERMAL_RAW   // negative control of tests/t_thermal.c only: the status as it is
-    return status;
-#endif
     if (status < ATHERMAL_STATUS_NONE) return -1;
     return status == ATHERMAL_STATUS_NONE ? 0 : status <= ATHERMAL_STATUS_MODERATE ? 1 : status == ATHERMAL_STATUS_SEVERE ? 2 : 3;
 }

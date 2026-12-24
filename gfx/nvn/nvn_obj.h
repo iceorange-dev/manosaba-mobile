@@ -54,12 +54,8 @@ _Static_assert(sizeof(tex_t) <= 0x80, "tex_t exceeds this SDK's actual NVNtextur
 // cull face, FRONT_AND_BACK included (both draw paths used to drop every primitive under it). Patches are taken as triangles (their domain is
 // not known here). Checked by gfx/tests/t_cull_prim.c
 static inline int nvn_prim_has_face(int prim) {
-#ifndef DM_TEST_CULL_ALL_PRIMS   // negative control of t_cull_prim only: every primitive, as before
     return (prim >= NVN_DRAW_PRIMITIVE_TRIANGLES && prim <= NVN_DRAW_PRIMITIVE_POLYGON) || prim == NVN_DRAW_PRIMITIVE_TRIANGLES_ADJACENCY ||
            prim == NVN_DRAW_PRIMITIVE_TRIANGLE_STRIP_ADJACENCY || prim == NVN_DRAW_PRIMITIVE_PATCHES;
-#else
-    (void)prim; return 1;
-#endif
 }
 // The size of a render pass without attachments (plan item 121; bayonetta3-mobile test_attachmentless.m: a 4x3 viewport gives 12 fragments): the
 // scissor's extent when one is set (it bounds every fragment; Tears of the Kingdom's case, a 1x1 scissor), else the viewport's (it was 1x1 then),
@@ -67,9 +63,7 @@ static inline int nvn_prim_has_face(int prim) {
 static inline void nvn_attless_size(int has_sc, int sx, int sy, int sw, int sh, const float vp[4], unsigned *w, unsigned *h) {
     long x = 1, y = 1;
     if (has_sc) { x = (long)sx + sw; y = (long)sy + sh; }
-#ifndef DM_TEST_ATTLESS_SCISSOR_ONLY   // negative control of t_attless only: 1x1 without a scissor, as before
     else if (vp && vp[2] > 0 && vp[3] > 0) { x = (long)__builtin_ceilf(vp[0] + vp[2]); y = (long)__builtin_ceilf(vp[1] + vp[3]); }
-#endif
     *w = (unsigned)(x < 1 ? 1 : x > 16384 ? 16384 : x); *h = (unsigned)(y < 1 ? 1 : y > 16384 ? 16384 : y);
 }
 static inline int tex_same_storage(const tex_t *a, const tex_t *b) {
@@ -106,11 +100,7 @@ typedef struct { uint32_t magic, fenced; uint64_t fence; } sync_t;              
 // A sync's fence is published value first, then the flag (release); a waiter on another thread reads the flag (acquire), then the value. Flag first,
 // a waiter between the two stores saw a fenced sync with fence 0 and reported ALREADY_SIGNALED early (GirlNet f2faa5f; unit test tests/t_sync_order.c)
 static inline void sync_fence_store(sync_t *s, uint64_t fence) {
-#ifndef DM_TEST_SYNC_FLAG_FIRST   // negative control of t_sync_order only: the old order
     __atomic_store_n(&s->fence, fence, __ATOMIC_RELAXED); __atomic_store_n(&s->fenced, 1, __ATOMIC_RELEASE);
-#else
-    s->fenced = 1; __atomic_signal_fence(__ATOMIC_SEQ_CST); s->fence = fence;
-#endif
 }
 static inline int sync_fence_load(const sync_t *s, uint64_t *fence) {   // 0: never fenced
     if (!__atomic_load_n(&s->fenced, __ATOMIC_ACQUIRE)) return 0;
@@ -228,7 +218,9 @@ void mtl_clear_only_stats(uint64_t *n, uint64_t *bytes);   // Cumulative passes 
 uint64_t mtl_udc_saved_bytes(void);                                      // Write-back bytes actually saved by DM_NVN_UNWRITTEN_DC
 int mtl_has_window(void);
 int mtl_warm_wait(int timeout_ms);
+int mtl_fps_target(void);              // the frame rate the player and the device's heat allow: 30 | 60
 int mtl_link_active(void);
+void mtl_link_set_interval(int n);     // refreshes a frame stays on screen
 int mtl_link_wait_tick(uint64_t timeout_ns);
 double mtl_presented_time(uint64_t n);
    // Actual presentation time (seconds) of the n-th present (counted from 1); 0 = not ready, −1 = dropped

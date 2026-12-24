@@ -10,9 +10,7 @@ static inline int mx_seen_add(const char *path, const char *key) {
     if (f) {
         while (fgets(line, sizeof line, f)) {
             size_t n = strlen(line); while (n && (line[n - 1] == '\n' || line[n - 1] == '\r')) line[--n] = 0;
-#ifndef DM_TEST_MX_SEEN_NEVER   // negative control of t_mxseen only: every report taken as new
             if (!strcmp(line, key)) { fclose(f); return 0; }
-#endif
         }
         fclose(f);
     }

@@ -1,3 +1,4 @@
+// link: host/runtime/plat_apple.c
 // hle_audio.c unit test (silent sink): 3 buffers of 100 ms each -> released in order at about 100/200/300 ms, each release triggering the event.
 // Expected values are computed directly from the sample rate and block length: 4800 frames / 48 kHz = 100 ms.
 // Host PCM output (the audio renderer's): dm_pcmout_wait returns when the first 100 ms block is released (90-190 ms after start: before the

@@ -81,9 +81,7 @@ int us_gw_reaches(uint64_t lo, uint64_t hi, int ng, uint64_t gw_max) {
     uint64_t from = lo > gw_max ? lo - gw_max : 0; int a = 0, b = ng, r = 0;
     while (a < b) { int m = (a + b) / 2; if (g_us.gw[m].lo < from) a = m + 1; else b = m; }
     for (int j = a; j < ng && g_us.gw[j].lo < hi; j++) if (g_us.gw[j].hi > lo) {
-#ifndef DM_TEST_US_GW_ALL_KNOWN   // negative control of t_core_usnap only: every write taken as renamed updates written
         if (!g_us.gw[j].known) return 2;
-#endif
         r = 1;
     }
     return r;
@@ -121,10 +119,6 @@ static void us_copy_range(int a, int b) {
         atomic_fetch_add_explicit(&g_us.jumps, 1, memory_order_relaxed);
         if (!sigsetjmp(t_usg.jb, 1)) {
             for (; i < b; i++) {
-#ifdef DM_TEST_US_GUARD_EACH   // negative control of t_usnap only: a sigsetjmp for every copy, as before
-                atomic_fetch_add_explicit(&g_us.jumps, 1, memory_order_relaxed);
-                if (sigsetjmp(t_usg.jb, 1)) { g_us.ent[i].dropped = 1; atomic_fetch_add(&g_us.faults, 1); continue; }
-#endif
                 t_usg.lo = g_us.ent[i].lo; t_usg.hi = g_us.ent[i].hi; t_usg.armed = 1;
                 memcpy(g_us.ent[i].cpu, (const void *)(uintptr_t)g_us.ent[i].lo, (size_t)(g_us.ent[i].hi - g_us.ent[i].lo)); t_usg.armed = 0;
             }
@@ -169,11 +163,7 @@ void us_snapshot(const uint64_t *h, int n) {
     uint64_t uf0 = atomic_load(&g_us.faults);
     us_copy_all();
     for (int i = 0; i < g_us.n; i++) if (g_us.ent[i].lay && !g_us.ent[i].dropped) {   // renamed updates of a running submission over memory, in order
-#ifndef DM_TEST_US_NO_LAY   // negative control of t_core_usnap only: memory as it is, the updates not laid over
         if (!pend_lay(g_us.ent[i].lo, g_us.ent[i].cpu, g_us.ent[i].hi - g_us.ent[i].lo, done)) { g_us.ent[i].dropped = 1; continue; }
-#else
-        (void)done;
-#endif
         g_us.laid++;
     }
     if (atomic_load(&g_us.faults) != uf0) { static int once; if (once++ < 8) MLOG("[red] uniform snapshot: %llu source range(s) not readable (unmapped after the pool was registered): those copies dropped, their draws read memory", (unsigned long long)(atomic_load(&g_us.faults) - uf0)); }

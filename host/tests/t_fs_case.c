@@ -1,3 +1,4 @@
+// link: host/game/game.c host/gen/manosaba/game_profile.c host/runtime/plat_apple.c
 // Horizon path case unit test: expectations are hand-written; runs real file operations on the default case-insensitive APFS.
 // Names differing only in case must coexist, all path components match exactly, directory listing still gives the guest names, and Commit/remount preserve names and content.
 #ifndef HLE_FS_SOURCE

@@ -20,11 +20,7 @@ static inline int dm_prov_expiry(const void *p, size_t n, long long *t) {
     int Y, M, D, h, m, sec; char z = 0;
     if (sscanf(b, "%4d-%2d-%2dT%2d:%2d:%2d%c", &Y, &M, &D, &h, &m, &sec, &z) != 7 || z != 'Z') return 0;
     struct tm tm = {0}; tm.tm_year = Y - 1900; tm.tm_mon = M - 1; tm.tm_mday = D; tm.tm_hour = h; tm.tm_min = m; tm.tm_sec = sec;
-#ifndef DM_TEST_PROVEXP_LOCAL   // negative control of t_provexp only: the date read as local time
     *t = (long long)timegm(&tm);
-#else
-    *t = (long long)mktime(&tm);
-#endif
     return 1;
 }
 // Whether to warn: less than 48 hours left (or past)

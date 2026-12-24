@@ -30,9 +30,6 @@ void vk_ptime_slot(VkCommandBuffer cb, int slot) {
 void vk_ptime_begin(VkCommandBuffer cb) {
     if (!on()) return;
     int s = vk_cur_slot(), i = g_slot[s].n;
-#ifdef DM_TEST_VK_PTIME_FIRST_ONLY   // negative control of t_vk_be only: only a submission's first pass timed
-    if (i > 0) g_slot[s].full = 1;
-#endif
     if (i >= PQ_MAX) g_slot[s].full = 1;
     if (g_slot[s].full) return;
     vkCmdWriteTimestamp2(cb, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, g_pq, (uint32_t)(2 * (PQ_MAX * s + i)));

@@ -1,3 +1,4 @@
+// link: @core
 // Render target helpers without a GPU (gfx/nvn/core/rt.h and rt.c, plan item 264): a mip level's extent (at least 1); an attachment's texture,
 // level and layer from its view; whether a scissor covers a target's level (none set covers); target sets the same when copied by value, not when
 // a colour view or the depth differs; one level / layer attached at two colour slots is attached once, at the slot the write mask writes, else the
@@ -26,7 +27,7 @@ int main(void) {
     r1 = rt_of(&A, &D); p_set_rt r2 = r1; tex_t A2 = A; r2.color[0] = &A2;
     check("the same targets through a copied texture object: the same set", 1, rt_same(&r1, &r2));
     r2.has_cview[0] = 1; r2.cview[0].set_levels = 1; r2.cview[0].base_level = 1;
-    check("... a colour view of another level: not [-DDM_TEST_RT_SAME_NO_VIEW]", 0, rt_same(&r1, &r2));
+    check("... a colour view of another level: not", 0, rt_same(&r1, &r2));
     r2 = r1; r2.depth = &B; check("... another depth texture: not", 0, rt_same(&r1, &r2));
     p_set_rt d = {0}; d.n = 4; d.color[0] = &B; d.color[2] = &A; d.color[3] = &A;
     S.chmask.mask = 0xf000;   // the opening draw writes slot 3 only

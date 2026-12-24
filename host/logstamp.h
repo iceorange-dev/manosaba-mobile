@@ -30,11 +30,7 @@ static inline int logstamp_write(void *cookie, const char *p, int len) {
         }
         const char *nl = (const char *)memchr(p, '\n', left); size_t n = nl ? (size_t)(nl - p) + 1 : left;
         if (logstamp_put(s->fd, p, n)) return -1;
-#ifndef DM_TEST_LOGSTAMP_EVERY_WRITE
         s->at_start = nl != NULL;
-#else
-        s->at_start = 1;   // broken variant: a stamp before every write, also in the middle of a line
-#endif
         p += n; left -= n;
     }
     return len;

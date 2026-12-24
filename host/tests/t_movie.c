@@ -1,3 +1,4 @@
+// link: t_movie_clip.m host/media/movie_av.m host/runtime/hstack.S host/runtime/hstack.c
 // movie library host side (hle_movie.c with media/movie_av.m), called the way Unity's VideoPlayer calls it for manosaba's clips (MP4 with H.264
 // and AAC): t_movie_clip.m writes a clip with AVAssetWriter (12 uniform frames of 320 x 240 at 24 per second, a key frame at least every 6, and a
 // 440 Hz sine at half scale, 48 kHz stereo); the Extractor reads it through a ClientStreamReader and by path; the Decoders give NV12 frames and

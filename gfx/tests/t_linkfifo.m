@@ -1,3 +1,4 @@
+// link: @metal
 // Which queued frame a display-link tick shows (nvn_mtl.m link_take, plan item 140), on the production present queue without a display: by
 // default the newest of three, the two before it counted dropped and marked done; with FIFO (mtl_link_set_fifo, game.json present_consume "fifo")
 // three queued frames one a tick in order, none dropped, none marked done before its own present; at interval 2 a frame every other tick (the tick

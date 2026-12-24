@@ -1,3 +1,4 @@
+// link: host/runtime/plat_apple.c
 // Where the guest address space goes (host/guest_as.h, plan item 62a). The choice over made-up maps: the lowest gap from 4 GiB that holds the
 // most (6 GiB here), a gap below 4 GiB not used, the start 2 MiB aligned; a larger size in a higher gap before a smaller one in a lower gap; the
 // size stepping down by 256 MiB (4,864 MiB in a 5,020 MiB gap); nothing below the least; a gap reaching past 2^39 used only below it, one wholly

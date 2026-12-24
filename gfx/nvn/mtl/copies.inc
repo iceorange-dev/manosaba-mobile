@@ -33,16 +33,12 @@ static void texels_count(int whole, size_t bytes, uint64_t t0) {
                              (unsigned long long)n, (unsigned long long)g_tx_region, (unsigned long long)g_tx_level, g_tx_bytes / 1048576.0, g_tx_ns / 1e6);
 }
 static int texels_region(const tex_t *t, unsigned level, unsigned layer0, const NVNcopyRegion *r, uint8_t *lin, size_t row, size_t img, int to_linear) {
-#ifdef DM_TEST_TEXELS_WHOLE_LEVEL   // negative control of t_writetexels only: the whole level, as before
-    (void)t; (void)level; (void)layer0; (void)r; (void)lin; (void)row; (void)img; (void)to_linear; return -1;
-#else
     int bw, bh, bpb = nvn_fmt_bpb(t->d.format, &bw, &bh); if (!bpb) return -1;
     uint32_t x0 = (uint32_t)(r->xoffset / bw) * (uint32_t)bpb, y0 = (uint32_t)(r->yoffset / bh), wb = (uint32_t)((r->width + bw - 1) / bw) * (uint32_t)bpb, hb = (uint32_t)((r->height + bh - 1) / bh);
     uint32_t nz = r->depth ? (uint32_t)r->depth : 1;
     if (t->d.target == 2) return nvn_region_move(&t->d, level, 0, t->mem, lin, row, img, x0, y0, (uint32_t)r->zoffset, wb, hb, nz, to_linear);
     for (uint32_t z = 0; z < nz; z++) if (nvn_region_move(&t->d, level, layer0 + (unsigned)r->zoffset + z, t->mem, lin + z * img, row, img, x0, y0, 0, wb, hb, 1, to_linear)) return -1;
     return 0;
-#endif
 }
 void mtl_read_texels(const tex_t *t, unsigned level, unsigned layer0, const NVNcopyRegion *r, uint8_t *dst, size_t row, size_t img) { @autoreleasepool {
     xv_check(t->serial, level, layer0, "CPU readback");
@@ -106,11 +102,7 @@ void mtl_write_texels(const tex_t *t, unsigned level, unsigned layer0, const NVN
             unsigned layer = is3d ? 0 : layer0 + r->zoffset + z;
             if ((is3d && z == 0) || !is3d) if (nvn_deswizzle(&t->d, level, layer, t->mem, lin, lp)) { RED_ONCE(65, "WriteTexels deswizzle failed format %#x target %d", t->d.format, t->d.target); free(lin); return; }
             uint8_t *dst = lin + (is3d ? (size_t)(r->zoffset + z) * lp * lr : 0);
-#ifndef DM_TEST_WT_ROWS_AT_REGION   // negative control of t_writetexels only: rows placed at the region's pitch, not the level's
             for (size_t y = 0; y < hb; y++) memcpy(dst + (y0 + y) * lp + x0, src + z * img + y * row, wb);
-#else
-            for (size_t y = 0; y < hb; y++) memcpy(dst + (y0 + y) * wb + x0, src + z * img + y * row, wb);
-#endif
             if ((is3d && z == nz - 1) || !is3d) if (nvn_swizzle(&t->d, level, layer, lin, lp, t->mem)) { RED_ONCE(57, "WriteTexels swizzle failed format %#x target %d", t->d.format, t->d.target); free(lin); return; }
         }
         free(lin); texels_count(1, 2 * lp * lr * lz, t0);
@@ -138,12 +130,7 @@ void mtl_flush_texels(const tex_t *t, unsigned level, unsigned layer0, const NVN
     int wt = g_wt_since && CFSetContainsValue(g_wt_since, (const void *)(uintptr_t)t->serial);
     if (wt) CFSetRemoveValue(g_wt_since, (const void *)(uintptr_t)t->serial);
     pthread_mutex_unlock(&g_cpuf_mu);
-#ifndef DM_TEST_FLUSH_AFTER_WT   // negative control of t_flushtexels only: the region taken from storage after a WriteTexels too
     if (wt) return;
-#endif
-#ifdef DM_TEST_FLUSH_IGNORED   // negative control of t_flushtexels only: FlushTexels does nothing, as before
-    return;
-#endif
     __unsafe_unretained id have = serial_get(t->serial);
     if (!have || [have isKindOfClass:[NvPkg class]]) return;   // not made yet: a CPU-filled texture's first use reads its storage
     { uint32_t upf; int ubpp, r_, s_; if (bc_unpack(t->d.format, &upf, &ubpp) || bc1_astc(t->d.format, &r_, &s_)) { RED_ONCE(109, "FlushTexels of BC format %#x on a GPU without BC: the region is not taken from storage", t->d.format); return; } }
@@ -297,9 +284,6 @@ static void blk_decode(const blk_wb *w) {
     res_add(b); res_add(pb);
     uint32_t *p = pb.contents;
     if (w->dec == 1) { p[0] = 0; p[1] = (uint32_t)row; p[2] = (uint32_t)w->lw; p[3] = (uint32_t)w->lh; p[4] = w->fmt; p[5] = (uint32_t)w->plane;   // bcd: off, pitch, w, h, fmt, z
-#ifdef DM_TEST_BLKUNP_3D_PLANE0   // negative control of t_blkunp only: every plane decoded into plane 0
-                       p[5] = 0;
-#endif
     }
     else { p[0] = 0; p[1] = (uint32_t)row; p[2] = (uint32_t)w->bx; p[3] = (uint32_t)w->by; p[4] = (uint32_t)size; p[5] = w->fmt; }   // b1a: src, pitch, bw, bh, dst, rgba
     if (g_blit) { enc_b_end(g_blit); g_blit = nil; }
