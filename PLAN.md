@@ -5,7 +5,7 @@ What is left, by what it needs, at most three lines an item. The next new item i
 ## A phone
 
 - 332 · On an iPhone Air the rewritten code has played the story's start and the first trial, and gone to the background and back. Left: touch, the
-  settings, a save; a phone with an A14, A15 or A16 for the textures decoded on the CPU; Android, there also past the first trial (301).
+  settings, a save; a phone with an A14, A15 or A16 for the textures decoded on the CPU; past the first trial on Android (up to it all is done on the K100, 301).
 - 280 · A trial's peak of memory: 3,240 MB on the iPhone Air before the rewrite; an iPad mini 7 allows 3.4 GB and an A16 iPad 3.1 GB without the
   increased limit.
 - 148, 170 · The settings panel, and the game's text in the app's language: for the user to look at.

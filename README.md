@@ -12,7 +12,7 @@ of time, and the console's system services and its graphics API, NVN, are implem
 |---|---|
 | Mac, macOS 26 | The story and the first trial at 60 fps, with the code as it is now |
 | iPhone and iPad, iOS 18 or later, A14 or M1 or newer | The start of the story at 60 fps and the first trial; before the code was rewritten on 2026-12-25 also the movie, touch, saves |
-| Android 15 or later (a Redmi K100 Pro Max, Adreno 840) | Prologue and first trial at 60 fps, touch, controllers, saves, before the rewrite |
+| Android 15 or later (a Redmi K100 Pro Max, Adreno 840) | The story's start and the first trial at 60 fps, touch, saves, the settings, the background; controllers before the rewrite |
 
 - The picture is 16:9, as on the console.
 - The game itself leaves some 20 MB behind at each save load. After about two hours a trial no longer fitted an 8 GB iPad: restart the app before
