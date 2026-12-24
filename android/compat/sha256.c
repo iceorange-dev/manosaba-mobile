@@ -1,5 +1,4 @@
-// SHA-256 (FIPS 180-4) behind CommonCrypto's CC_SHA256_* (android/compat/CommonCrypto/CommonDigest.h), for the Android build (plan item 301c).
-// DM_TEST_SHA256_ROUND63 (negative control of android/tests/t_sha256.c only): the last round left out.
+// SHA-256 (FIPS 180-4) under CommonCrypto's names
 #include "CommonCrypto/CommonDigest.h"
 #include <string.h>
 
@@ -10,43 +9,34 @@ static const uint32_t K[64] = {
     0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85, 0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
     0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3, 0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208,
     0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2};
-#define ROR(x, n) ((x) >> (n) | (x) << (32 - (n)))
-#define ROUNDS 64
-
+static uint32_t ror(uint32_t x, int n) { return x >> n | x << (32 - n); }
 static void block(uint32_t h[8], const uint8_t *p) {
-    uint32_t w[64], a = h[0], b = h[1], c = h[2], d = h[3], e = h[4], f = h[5], g = h[6], k = h[7];
-    for (int i = 0; i < 16; i++) w[i] = (uint32_t)p[4 * i] << 24 | (uint32_t)p[4 * i + 1] << 16 | (uint32_t)p[4 * i + 2] << 8 | p[4 * i + 3];
-    for (int i = 16; i < 64; i++) {
-        uint32_t s0 = ROR(w[i - 15], 7) ^ ROR(w[i - 15], 18) ^ w[i - 15] >> 3, s1 = ROR(w[i - 2], 17) ^ ROR(w[i - 2], 19) ^ w[i - 2] >> 10;
-        w[i] = w[i - 16] + s0 + w[i - 7] + s1;
+    uint32_t w[64], s[8]; memcpy(s, h, sizeof s);
+    for (int i = 0; i < 16; i++, p += 4) w[i] = (uint32_t)p[0] << 24 | (uint32_t)p[1] << 16 | (uint32_t)p[2] << 8 | p[3];
+    for (int i = 16; i < 64; i++)
+        w[i] = w[i - 16] + w[i - 7] + (ror(w[i - 15], 7) ^ ror(w[i - 15], 18) ^ w[i - 15] >> 3) + (ror(w[i - 2], 17) ^ ror(w[i - 2], 19) ^ w[i - 2] >> 10);
+    for (int i = 0; i < 64; i++) {   // s: a to h
+        uint32_t t1 = s[7] + (ror(s[4], 6) ^ ror(s[4], 11) ^ ror(s[4], 25)) + ((s[4] & s[5]) ^ (~s[4] & s[6])) + K[i] + w[i];
+        uint32_t t2 = (ror(s[0], 2) ^ ror(s[0], 13) ^ ror(s[0], 22)) + ((s[0] & s[1]) ^ (s[0] & s[2]) ^ (s[1] & s[2]));
+        memmove(s + 1, s, 7 * sizeof *s); s[4] += t1; s[0] = t1 + t2;
     }
-    for (int i = 0; i < ROUNDS; i++) {
-        uint32_t t1 = k + (ROR(e, 6) ^ ROR(e, 11) ^ ROR(e, 25)) + ((e & f) ^ (~e & g)) + K[i] + w[i];
-        uint32_t t2 = (ROR(a, 2) ^ ROR(a, 13) ^ ROR(a, 22)) + ((a & b) ^ (a & c) ^ (b & c));
-        k = g; g = f; f = e; e = d + t1; d = c; c = b; b = a; a = t1 + t2;
-    }
-    h[0] += a; h[1] += b; h[2] += c; h[3] += d; h[4] += e; h[5] += f; h[6] += g; h[7] += k;
+    for (int i = 0; i < 8; i++) h[i] += s[i];
 }
 int CC_SHA256_Init(CC_SHA256_CTX *c) {
-    static const uint32_t h0[8] = {0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19};
-    memcpy(c->h, h0, sizeof h0); c->n = 0; c->used = 0; return 1;
+    *c = (CC_SHA256_CTX){.h = {0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19}}; return 1;
 }
 int CC_SHA256_Update(CC_SHA256_CTX *c, const void *data, CC_LONG len) {
-    const uint8_t *p = data; c->n += len;
-    if (c->used) {
-        unsigned k = 64 - c->used; if (k > len) k = len;
-        memcpy(c->buf + c->used, p, k); c->used += k; p += k; len -= k;
-        if (c->used < 64) return 1;
-        block(c->h, c->buf); c->used = 0;
+    const uint8_t *p = data;
+    while (len) {
+        uint32_t at = c->n % 64, k = 64 - at < len ? 64 - at : len; memcpy(c->buf + at, p, k); p += k; len -= k;
+        if ((c->n += k) % 64 == 0) block(c->h, c->buf);
     }
-    for (; len >= 64; p += 64, len -= 64) block(c->h, p);
-    memcpy(c->buf, p, len); c->used = len;
     return 1;
 }
 int CC_SHA256_Final(unsigned char *md, CC_SHA256_CTX *c) {
-    uint64_t bits = c->n * 8; uint8_t pad[72] = {0x80}; unsigned k = c->used < 56 ? 56 - c->used : 120 - c->used;
-    for (int i = 0; i < 8; i++) pad[k + i] = (uint8_t)(bits >> (56 - 8 * i));
-    CC_SHA256_Update(c, pad, k + 8); c->n -= k + 8;
-    for (int i = 0; i < 8; i++) { md[4 * i] = (uint8_t)(c->h[i] >> 24); md[4 * i + 1] = (uint8_t)(c->h[i] >> 16); md[4 * i + 2] = (uint8_t)(c->h[i] >> 8); md[4 * i + 3] = (uint8_t)c->h[i]; }
+    uint64_t bits = c->n * 8; static const uint8_t pad[64] = {0x80}; uint8_t end[8];
+    for (int i = 0; i < 8; i++) end[i] = (uint8_t)(bits >> (56 - 8 * i));
+    CC_SHA256_Update(c, pad, 1 + (CC_LONG)((119 - c->n % 64) % 64)); CC_SHA256_Update(c, end, 8);
+    for (int i = 0; i < 32; i++) md[i] = (uint8_t)(c->h[i / 4] >> (24 - 8 * (i % 4)));
     return 1;
 }
