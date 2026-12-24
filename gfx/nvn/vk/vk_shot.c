@@ -27,7 +27,8 @@ static bool png_write(const char *path, const uint8_t *rgba, uint32_t w, uint32_
 static void shot(const tex_t *t, const int crop[4], const char *path) {
     const vk_img *im = vk_tex_drawn(t); bool ok = false;
     if (im && (im->fmt == VK_FORMAT_R8G8B8A8_UNORM || im->fmt == VK_FORMAT_R8G8B8A8_SRGB)) {
-        uint32_t w = crop[2] > 0 ? (uint32_t)crop[2] : im->w, h = crop[3] > 0 ? (uint32_t)crop[3] : im->h; vk_hostbuf px = vk_host_buffer((VkDeviceSize)w * h * 4);
+        uint32_t w = crop[2] > 0 ? (uint32_t)crop[2] : im->w, h = crop[3] > 0 ? (uint32_t)crop[3] : im->h;
+        vk_hostbuf px = vk_host_buffer((VkDeviceSize)w * h * 4);
         VkBufferImageCopy r = {0, 0, 0, {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}, {crop[0], crop[1], 0}, {w, h, 1}};
         vkCmdCopyImageToBuffer(vk_now_begin(), im->img, VK_IMAGE_LAYOUT_GENERAL, px.buf, 1, &r); vk_now_end();
         ok = png_write(path, px.cpu, w, h); vk_host_buffer_free(&px);
@@ -44,6 +45,7 @@ void vk_shot_present(const tex_t *t, const int crop[4]) {
     if (*path) shot(t, crop, path);
     if (!colon || !listed(list, colon)) return;
     const char *name = colon + 1, *number = strstr(name, "%d");
-    if (number) snprintf(path, sizeof path, "%.*s%llu%s", (int)(number - name), name, (unsigned long long)g_presents, number + 2); else snprintf(path, sizeof path, "%s", name);
+    if (number) snprintf(path, sizeof path, "%.*s%llu%s", (int)(number - name), name, (unsigned long long)g_presents, number + 2);
+    else snprintf(path, sizeof path, "%s", name);
     shot(t, crop, path);
 }

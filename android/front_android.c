@@ -29,7 +29,8 @@ void front_android_settings_changed(void) { fps_apply(); }
 // ---------- The host's side ----------
 static void *guest_main(void *guest) { ((void (*)(void))guest)(); return NULL; }
 void front_run(void (*guest)(void)) {
-    AThermalManager *m = AThermal_acquireManager(); if (m) { atomic_store(&g_heat, AThermal_getCurrentThermalStatus(m)); AThermal_registerThermalStatusListener(m, on_heat, NULL); }
+    AThermalManager *m = AThermal_acquireManager();
+    if (m) { atomic_store(&g_heat, AThermal_getCurrentThermalStatus(m)); AThermal_registerThermalStatusListener(m, on_heat, NULL); }
     fps_apply();
     // The guest asks for its stack's range, which must hold for as long as it runs: a thread's stack does not grow
     pthread_attr_t a; pthread_attr_init(&a); pthread_attr_setstacksize(&a, 16u << 20); pthread_t th;

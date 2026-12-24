@@ -33,9 +33,11 @@ static void frames_init(void) {
     if (P.pool) return;
     VkCommandPoolCreateInfo pi = {VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO, .flags = VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT, .queueFamilyIndex = V.qf};
     VK(vkCreateCommandPool(V.dev, &pi, NULL, &P.pool));
-    VkCommandBufferAllocateInfo ai = {VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO, .commandPool = P.pool, .level = VK_COMMAND_BUFFER_LEVEL_PRIMARY, .commandBufferCount = FRAMES};
+    VkCommandBufferAllocateInfo ai = {VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO, .commandPool = P.pool,
+                                      .level = VK_COMMAND_BUFFER_LEVEL_PRIMARY, .commandBufferCount = FRAMES};
     VK(vkAllocateCommandBuffers(V.dev, &ai, P.cb));
-    VkSemaphoreCreateInfo si = {VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO}; VkFenceCreateInfo fi = {VK_STRUCTURE_TYPE_FENCE_CREATE_INFO, .flags = VK_FENCE_CREATE_SIGNALED_BIT};
+    VkSemaphoreCreateInfo si = {VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO};
+    VkFenceCreateInfo fi = {VK_STRUCTURE_TYPE_FENCE_CREATE_INFO, .flags = VK_FENCE_CREATE_SIGNALED_BIT};
     for (int i = 0; i < IMAGES; i++) VK(vkCreateSemaphore(V.dev, &si, NULL, &P.drawn[i]));
     for (int i = 0; i < FRAMES; i++) { VK(vkCreateSemaphore(V.dev, &si, NULL, &P.acquired[i])); VK(vkCreateFence(V.dev, &fi, NULL, &P.fence[i])); }
 }
@@ -59,7 +61,8 @@ static bool make_chain(ANativeWindow *win, bool srgb) {
     VkSurfaceFormatKHR f = surface_format(srgb); uint32_t least = cap.minImageCount < 3 ? 3 : cap.minImageCount, n = IMAGES;
     P.srgb = srgb; P.size = cap.currentExtent;
     if (P.size.width == UINT32_MAX) P.size = (VkExtent2D){(uint32_t)ANativeWindow_getWidth(win), (uint32_t)ANativeWindow_getHeight(win)};
-    VkSwapchainCreateInfoKHR ci = {VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR, .surface = P.surf, .minImageCount = cap.maxImageCount && least > cap.maxImageCount ? cap.maxImageCount : least,
+    VkSwapchainCreateInfoKHR ci = {VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR, .surface = P.surf,
+        .minImageCount = cap.maxImageCount && least > cap.maxImageCount ? cap.maxImageCount : least,
         .imageFormat = f.format, .imageColorSpace = f.colorSpace, .imageExtent = P.size, .imageArrayLayers = 1, .imageUsage = VK_IMAGE_USAGE_TRANSFER_DST_BIT,
         .preTransform = cap.supportedTransforms & VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR ? VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR : cap.currentTransform,   // (the compositor turns it)
         .compositeAlpha = cap.supportedCompositeAlpha & VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR ? VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR : VK_COMPOSITE_ALPHA_INHERIT_BIT_KHR,
@@ -103,7 +106,8 @@ static bool show(const vk_img *im, const int crop[4]) {
     VkSubmitInfo2 si = {VK_STRUCTURE_TYPE_SUBMIT_INFO_2, .waitSemaphoreInfoCount = 1, .pWaitSemaphoreInfos = &wait, .commandBufferInfoCount = 1, .pCommandBufferInfos = &cb,
                         .signalSemaphoreInfoCount = 1, .pSignalSemaphoreInfos = &signal};
     vk_queue_submit(&si, P.fence[f]);
-    VkPresentInfoKHR pi = {VK_STRUCTURE_TYPE_PRESENT_INFO_KHR, .waitSemaphoreCount = 1, .pWaitSemaphores = &P.drawn[i], .swapchainCount = 1, .pSwapchains = &P.chain, .pImageIndices = &i};
+    VkPresentInfoKHR pi = {VK_STRUCTURE_TYPE_PRESENT_INFO_KHR, .waitSemaphoreCount = 1, .pWaitSemaphores = &P.drawn[i], .swapchainCount = 1,
+                           .pSwapchains = &P.chain, .pImageIndices = &i};
     pthread_mutex_lock(&V.qmu); r = vkQueuePresentKHR(V.q, &pi); pthread_mutex_unlock(&V.qmu);
     if (r != VK_SUCCESS && r != VK_SUBOPTIMAL_KHR) drop_surface();
     return true;

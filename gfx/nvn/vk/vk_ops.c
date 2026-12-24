@@ -37,7 +37,9 @@ void nvn_be_copy_t2t(const p_copy_t2t *c) {
         RED_ONCE("a texture copy that scales or converts (%dx%d of %#x to %dx%d of %#x): left out", c->sr.width, c->sr.height, (unsigned)c->src->d.format, c->dr.width, c->dr.height,
                  (unsigned)c->dst->d.format); return;
     }
-    vk_place s = vk_place_of(from, &c->sv, c->has_sv, &c->sr), d = vk_place_of(to, &c->dv, c->has_dv, &c->dr); VkImageCopy r = {s.sub, s.at, d.sub, d.at, s.ext};
+    vk_place s = vk_place_of(from, &c->sv, c->has_sv, &c->sr), d = vk_place_of(to, &c->dv, c->has_dv, &c->dr);
+    VkImageCopy r = {s.sub, s.at, d.sub, d.at, s.ext};
     nvn_be_pass_end(); vk_tex_upload(from); vk_tex_upload(to);
-    vkCmdCopyImage(vk_cb(), from->img, VK_IMAGE_LAYOUT_GENERAL, to->img, VK_IMAGE_LAYOUT_GENERAL, 1, &r); vk_barrier_all(vk_cb()); to->drawn = true;
+    vkCmdCopyImage(vk_cb(), from->img, VK_IMAGE_LAYOUT_GENERAL, to->img, VK_IMAGE_LAYOUT_GENERAL, 1, &r);
+    vk_barrier_all(vk_cb()); to->drawn = true;
 }

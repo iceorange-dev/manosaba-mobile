@@ -85,7 +85,8 @@ static bool make(vk_img *im) {
     }
     VkImageMemoryBarrier2 b = {VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2, .srcStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
                                .dstStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, .dstAccessMask = VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT,
-                               .newLayout = VK_IMAGE_LAYOUT_GENERAL, .image = im->img, .subresourceRange = {im->aspect, 0, VK_REMAINING_MIP_LEVELS, 0, VK_REMAINING_ARRAY_LAYERS}};
+                               .newLayout = VK_IMAGE_LAYOUT_GENERAL, .image = im->img,
+                               .subresourceRange = {im->aspect, 0, VK_REMAINING_MIP_LEVELS, 0, VK_REMAINING_ARRAY_LAYERS}};
     VkDependencyInfo di = {VK_STRUCTURE_TYPE_DEPENDENCY_INFO, .imageMemoryBarrierCount = 1, .pImageMemoryBarriers = &b}; vkCmdPipelineBarrier2(vk_pre(), &di);
     return true;
 }
@@ -125,7 +126,8 @@ static uint64_t sample_storage(const uint8_t *p, uint32_t size) {
 static void free_staging(void *b) { vk_host_buffer_free(b); free(b); }
 static void fill(vk_img *im) {   // every level and layer, its rows packed (block-linear storage is never smaller than that)
     int bw, bh; uint32_t bytes = (uint32_t)nvn_fmt_bpb(im->d.format, &bw, &bh), n = 0; VkDeviceSize at = 0;
-    vk_hostbuf *staging = malloc(sizeof *staging); VkBufferImageCopy *region = calloc((size_t)im->levels * im->layers, sizeof *region); if (!staging || !region) VDIE("no memory");
+    vk_hostbuf *staging = malloc(sizeof *staging); VkBufferImageCopy *region = calloc((size_t)im->levels * im->layers, sizeof *region);
+    if (!staging || !region) VDIE("no memory");
     *staging = vk_host_buffer(im->size);
     for (uint32_t level = 0; level < im->levels; level++) for (uint32_t layer = 0; layer < im->layers; layer++) {
         VkExtent3D e = {at_least_1(im->w >> level), at_least_1(im->h >> level), at_least_1(im->depth >> level)};
@@ -138,7 +140,8 @@ static void fill(vk_img *im) {   // every level and layer, its rows packed (bloc
     vk_after(free_staging, staging); free(region);
 }
 void vk_tex_upload(vk_img *im) {   // looked at once a submission
-    if (!im->cpu_filled || im->drawn || im->checked == vk_sub_fence() || im->aspect != VK_IMAGE_ASPECT_COLOR_BIT || !vk_pool_has((uint64_t)(uintptr_t)im->mem, im->size)) return;
+    if (!im->cpu_filled || im->drawn || im->checked == vk_sub_fence()) return;
+    if (im->aspect != VK_IMAGE_ASPECT_COLOR_BIT || !vk_pool_has((uint64_t)(uintptr_t)im->mem, im->size)) return;
     im->checked = vk_sub_fence(); uint64_t h = sample_storage(im->mem, im->size);
     pthread_mutex_lock(&g_mu); bool stale = im->stale; im->stale = false; pthread_mutex_unlock(&g_mu);
     if (stale || h != im->hash) { im->hash = h; fill(im); }
@@ -191,7 +194,8 @@ VkImageView vk_tex_view(vk_img *im, const view_t *v, vk_use use, vk_dim dim) {
 VkImageView vk_empty_view(vk_dim dim) {
     static vk_img zeros[2]; vk_img *im = &zeros[dim == VK_DIM_3D];
     if (!im->img) {
-        im->d = (nvn_texdesc){.target = dim == VK_DIM_3D ? NVN_TEXTURE_TARGET_3D : NVN_TEXTURE_TARGET_CUBEMAP, .format = NVN_FORMAT_RGBA8, .width = 1, .height = 1, .depth = 1, .levels = 1};
+        im->d = (nvn_texdesc){.target = dim == VK_DIM_3D ? NVN_TEXTURE_TARGET_3D : NVN_TEXTURE_TARGET_CUBEMAP,
+                              .format = NVN_FORMAT_RGBA8, .width = 1, .height = 1, .depth = 1, .levels = 1};
         if (!make(im)) VDIE("no image of zeros");
         const VkClearColorValue zero = {{0}}; const VkImageSubresourceRange all = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, VK_REMAINING_ARRAY_LAYERS};
         vkCmdClearColorImage(vk_pre(), im->img, VK_IMAGE_LAYOUT_GENERAL, &zero, 1, &all); vk_barrier_all(vk_pre());

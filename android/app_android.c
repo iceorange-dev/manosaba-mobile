@@ -24,7 +24,9 @@ static char g_external[512], g_internal[512], g_product[600];
 typedef struct { void (*fn)(void *); void *arg; } work;
 static int g_queue[2] = {-1, -1};          // a pipe on the thread's looper; reading must not block it
 static int on_work(int fd, int events, void *unused) { work w; while (read(fd, &w, sizeof w) == (ssize_t)sizeof w) w.fn(w.arg); return 1; }
-void app_main_post(void (*fn)(void *), void *arg) { work w = {fn, arg}; if (write(g_queue[1], &w, sizeof w) != (ssize_t)sizeof w) LOG("[red] app: the main thread takes no work"); }
+void app_main_post(void (*fn)(void *), void *arg) {
+    work w = {fn, arg}; if (write(g_queue[1], &w, sizeof w) != (ssize_t)sizeof w) LOG("[red] app: the main thread takes no work");
+}
 
 // ---------- Shell.java, on the main thread ----------
 static jclass g_shell;
@@ -38,7 +40,8 @@ static void shell(const char *name, const char *signature, ...) {
     va_end(ap); threw(name);
 }
 static unsigned shell_screen(bool width) {
-    JNIEnv *E = g_act->env; jint v = (*E)->CallStaticIntMethod(E, g_shell, (*E)->GetStaticMethodID(E, g_shell, "screen", "(Z)I"), (jboolean)width); return threw("screen") ? 0 : (unsigned)v;
+    JNIEnv *E = g_act->env; jint v = (*E)->CallStaticIntMethod(E, g_shell, (*E)->GetStaticMethodID(E, g_shell, "screen", "(Z)I"), (jboolean)width);
+    return threw("screen") ? 0 : (unsigned)v;
 }
 static void shell_string(const char *name, char *out, size_t n) {
     JNIEnv *E = g_act->env; jstring s = (*E)->CallStaticObjectMethod(E, g_shell, (*E)->GetStaticMethodID(E, g_shell, name, "()Ljava/lang/String;"));
@@ -82,7 +85,9 @@ static void start_host(void *copied) {
         app_dialog("Game data missing", text); return;
     }
     char apk[600]; shell_string("apk", apk, sizeof apk);
-    if (!assets_product_out(g_act->assetManager, apk, g_product)) { app_dialog("Cannot start", "The game's code could not be copied out of the app. See boot.txt."); return; }
+    if (!assets_product_out(g_act->assetManager, apk, g_product)) {
+        app_dialog("Cannot start", "The game's code could not be copied out of the app. See boot.txt."); return;
+    }
     pthread_attr_init(&a); pthread_attr_setstacksize(&a, 8u << 20); pthread_attr_setdetachstate(&a, PTHREAD_CREATE_DETACHED);
     if (pthread_create(&th, &a, host_main, NULL)) die("cannot start the host's thread");
     pthread_attr_destroy(&a);
@@ -90,10 +95,12 @@ static void start_host(void *copied) {
 static uint64_t g_to_copy, g_copied;
 static void show_progress(void *permille) { shell("progress", "(I)V", (jint)(intptr_t)permille); }
 static void on_copied(size_t n) {
-    uint64_t was = g_copied * 1000 / g_to_copy, now = (g_copied += n) * 1000 / g_to_copy; if (now != was && now < 1000) app_main_post(show_progress, (void *)(uintptr_t)now);
+    uint64_t was = g_copied * 1000 / g_to_copy, now = (g_copied += n) * 1000 / g_to_copy;
+    if (now != was && now < 1000) app_main_post(show_progress, (void *)(uintptr_t)now);
 }
 static void *copy_data(void *unused) {
-    AAssetManager *am = g_act->assetManager; bool ok = assets_data_out(am, "romfs", dm_cfg()->romfs, on_copied) && assets_data_out(am, "sysfont", dm_cfg()->sysfont, on_copied);
+    AAssetManager *am = g_act->assetManager;
+    bool ok = assets_data_out(am, "romfs", dm_cfg()->romfs, on_copied) && assets_data_out(am, "sysfont", dm_cfg()->sysfont, on_copied);
     app_main_post(show_progress, (void *)1000); app_main_post(start_host, (void *)(uintptr_t)ok); return NULL;
 }
 static void folder(const char *setting, const char *base, const char *name, bool make) {   // a setting env.txt left open
@@ -102,12 +109,14 @@ static void folder(const char *setting, const char *base, const char *name, bool
     if (make) mkdir(path, 0700);
 }
 static void log_open(void) {
-    char now[600], before[600]; snprintf(now, sizeof now, "%s/boot.txt", g_external); snprintf(before, sizeof before, "%s/boot.previous.txt", g_external); rename(now, before);
+    char now[600], before[600]; snprintf(now, sizeof now, "%s/boot.txt", g_external); snprintf(before, sizeof before, "%s/boot.previous.txt", g_external);
+    rename(now, before);
     int fd = open(now, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644); if (fd < 0) return;
     dup2(fd, 1); dup2(fd, 2); close(fd); setvbuf(stdout, NULL, _IOLBF, 0); logstamp_stderr();
 }
 static void boot(void) {
-    char settings[600], env[600], tag[64]; snprintf(settings, sizeof settings, "%s/settings.txt", g_internal); snprintf(env, sizeof env, "%s/env.txt", g_external);
+    char settings[600], env[600], tag[64]; snprintf(settings, sizeof settings, "%s/settings.txt", g_internal);
+    snprintf(env, sizeof env, "%s/env.txt", g_external);
     shell_load(settings); app_bars_hide();
     settings_boot(settings, env, shell_screen(true), shell_screen(false));
     folder("DM_ROMFS", g_external, "RomFS", false); folder("DM_SYSFONT", g_external, "sysfont", false);
@@ -129,7 +138,8 @@ JNIEXPORT void ANativeActivity_onCreate(ANativeActivity *a, void *saved, size_t 
     ANativeActivity_setWindowFlags(a, AWINDOW_FLAG_KEEP_SCREEN_ON | AWINDOW_FLAG_FULLSCREEN, 0);
     if (started) return;   // (the activity made again: the host goes on)
     started = true;
-    snprintf(g_external, sizeof g_external, "%s", a->externalDataPath ? a->externalDataPath : a->internalDataPath); snprintf(g_internal, sizeof g_internal, "%s", a->internalDataPath);
+    snprintf(g_external, sizeof g_external, "%s", a->externalDataPath ? a->externalDataPath : a->internalDataPath);
+    snprintf(g_internal, sizeof g_internal, "%s", a->internalDataPath);
     snprintf(g_product, sizeof g_product, "%s/product", g_internal); mkdir(g_external, 0700); mkdir(g_internal, 0700); log_open();
     if (pipe2(g_queue, O_CLOEXEC | O_NONBLOCK)) die("no pipe for the main thread's work");
     ALooper_addFd(ALooper_forThread(), g_queue[0], ALOOPER_POLL_CALLBACK, ALOOPER_EVENT_INPUT, on_work, NULL);

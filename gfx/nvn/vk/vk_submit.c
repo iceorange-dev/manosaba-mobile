@@ -105,7 +105,8 @@ void mtl_sub_begin(void) {
     pthread_mutex_lock(&g_mu); while (s->fence > g_done) pthread_cond_wait(&g_cv, &g_mu); pthread_mutex_unlock(&g_mu);
     VK(vkResetCommandPool(V.dev, s->pool, 0));
     s->ncounters = 0; s->arena_at = 0; g_cur = s;
-    vk_begin(vk_pre()); vkCmdResetQueryPool(vk_pre(), g_times, q, 2); vkCmdWriteTimestamp2(vk_pre(), VK_PIPELINE_STAGE_2_TOP_OF_PIPE_BIT, g_times, q); vk_barrier_all(vk_pre());
+    vk_begin(vk_pre()); vkCmdResetQueryPool(vk_pre(), g_times, q, 2);
+    vkCmdWriteTimestamp2(vk_pre(), VK_PIPELINE_STAGE_2_TOP_OF_PIPE_BIT, g_times, q); vk_barrier_all(vk_pre());
     vk_begin(vk_cb()); vk_barrier_all(vk_cb());
     un_begin(); vk_tex_sweep();
 }
@@ -113,10 +114,12 @@ uint64_t mtl_sub_commit(void) {
     nvn_be_pass_end();
     slot_t *s = cur(); uint64_t f = vk_sub_fence();
     barrier_host(vk_cb()); vkCmdWriteTimestamp2(vk_cb(), VK_PIPELINE_STAGE_2_BOTTOM_OF_PIPE_BIT, g_times, 2 * (uint32_t)(s - g_slots) + 1);
-    VkCommandBufferSubmitInfo cb[2] = {{VK_STRUCTURE_TYPE_COMMAND_BUFFER_SUBMIT_INFO, .commandBuffer = s->cb[0]}, {VK_STRUCTURE_TYPE_COMMAND_BUFFER_SUBMIT_INFO, .commandBuffer = s->cb[1]}};
+    VkCommandBufferSubmitInfo cb[2] = {{VK_STRUCTURE_TYPE_COMMAND_BUFFER_SUBMIT_INFO, .commandBuffer = s->cb[0]},
+                                       {VK_STRUCTURE_TYPE_COMMAND_BUFFER_SUBMIT_INFO, .commandBuffer = s->cb[1]}};
     for (int i = 0; i < 2; i++) VK(vkEndCommandBuffer(s->cb[i]));
     VkSemaphoreSubmitInfo signal = {VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO, .semaphore = g_sem, .value = f, .stageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT};
-    VkSubmitInfo2 si = {VK_STRUCTURE_TYPE_SUBMIT_INFO_2, .commandBufferInfoCount = 2, .pCommandBufferInfos = cb, .signalSemaphoreInfoCount = 1, .pSignalSemaphoreInfos = &signal};
+    VkSubmitInfo2 si = {VK_STRUCTURE_TYPE_SUBMIT_INFO_2, .commandBufferInfoCount = 2, .pCommandBufferInfos = cb,
+                        .signalSemaphoreInfoCount = 1, .pSignalSemaphoreInfos = &signal};
     vk_queue_submit(&si, VK_NULL_HANDLE);
     s->fence = f; s->frame = atomic_load(&g_frame); g_cur = NULL;
     struct gpu_time *g = &g_gpu[s->frame % GPU_FRAMES];

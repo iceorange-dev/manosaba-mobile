@@ -154,21 +154,25 @@ static VkPipelineColorBlendAttachmentState blend_of(const pipe_key *k, int i) {
         .srcAlphaBlendFactor = k_blend_factor[b->src_a], .dstAlphaBlendFactor = k_blend_factor[b->dst_a], .alphaBlendOp = k_blend_op[b->eq_a]};
 }
 static VkPipeline pipeline_make(const pipe_key *k) {
-    static const VkPolygonMode fill[4] = {[NVN_POLYGON_MODE_POINT] = VK_POLYGON_MODE_POINT, [NVN_POLYGON_MODE_LINE] = VK_POLYGON_MODE_LINE, [NVN_POLYGON_MODE_FILL] = VK_POLYGON_MODE_FILL};
+    static const VkPolygonMode fill[4] = {
+        [NVN_POLYGON_MODE_POINT] = VK_POLYGON_MODE_POINT, [NVN_POLYGON_MODE_LINE] = VK_POLYGON_MODE_LINE, [NVN_POLYGON_MODE_FILL] = VK_POLYGON_MODE_FILL};
     const program *g = k->g; VkPipelineShaderStageCreateInfo stage[2] = {stage_of(g->sh[0], VK_SHADER_STAGE_VERTEX_BIT)};
     if (g->n == 2) stage[1] = stage_of(g->sh[1], VK_SHADER_STAGE_FRAGMENT_BIT);
     VkPipelineColorBlendAttachmentState blend[8]; for (int i = 0; i < k->n; i++) blend[i] = blend_of(k, i);
     VkPipelineInputAssemblyStateCreateInfo ia = {VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO, .topology = (VkPrimitiveTopology)k->topology};
     VkPipelineViewportStateCreateInfo vp = {VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO, .viewportCount = 1, .scissorCount = 1};
-    VkPipelineRasterizationStateCreateInfo rs = {VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO, .depthClampEnable = k->clamp, .polygonMode = fill[k->fill], .lineWidth = 1};
+    VkPipelineRasterizationStateCreateInfo rs = {VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO, .depthClampEnable = k->clamp,
+        .polygonMode = fill[k->fill], .lineWidth = 1};
     VkPipelineMultisampleStateCreateInfo ms = {VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO, .rasterizationSamples = VK_SAMPLE_COUNT_1_BIT};
     VkPipelineDepthStencilStateCreateInfo ds = {VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO};
     VkPipelineColorBlendStateCreateInfo cb = {VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO, .attachmentCount = (uint32_t)k->n, .pAttachments = blend};
-    VkPipelineDynamicStateCreateInfo dy = {VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO, .dynamicStateCount = sizeof k_dynamic / sizeof *k_dynamic, .pDynamicStates = k_dynamic};
+    VkPipelineDynamicStateCreateInfo dy = {VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO,
+        .dynamicStateCount = sizeof k_dynamic / sizeof *k_dynamic, .pDynamicStates = k_dynamic};
     VkPipelineRenderingCreateInfo targets = {VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO, .colorAttachmentCount = (uint32_t)k->n, .pColorAttachmentFormats = k->color,
                                              .depthAttachmentFormat = k->depth, .stencilAttachmentFormat = k->stencil};
-    VkGraphicsPipelineCreateInfo ci = {VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO, &targets, .stageCount = (uint32_t)g->n, .pStages = stage, .pInputAssemblyState = &ia,
-        .pViewportState = &vp, .pRasterizationState = &rs, .pMultisampleState = &ms, .pDepthStencilState = &ds, .pColorBlendState = &cb, .pDynamicState = &dy, .layout = g->layout};
+    VkGraphicsPipelineCreateInfo ci = {VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO, &targets, .stageCount = (uint32_t)g->n, .pStages = stage,
+        .pInputAssemblyState = &ia, .pViewportState = &vp, .pRasterizationState = &rs, .pMultisampleState = &ms, .pDepthStencilState = &ds,
+        .pColorBlendState = &cb, .pDynamicState = &dy, .layout = g->layout};
     VkPipeline p; VkResult r = vkCreateGraphicsPipelines(V.dev, cache(), 1, &ci, NULL, &p);
     if (r == VK_SUCCESS) return p;
     VLOG("[red] a pipeline was refused (%d): its draws are left out", (int)r); return VK_NULL_HANDLE;
@@ -197,12 +201,14 @@ static void set_state(VkCommandBuffer cb) {
     vkCmdSetStencilOp(cb, VK_STENCIL_FACE_BACK_BIT, k_stencil_op[S.ds.fail_b], k_stencil_op[S.ds.zpass_b], k_stencil_op[S.ds.zfail_b], vk_compare_op(S.ds.sf_b));
     for (int i = 0; i < 2; i++) {
         VkStencilFaceFlags face = i ? VK_STENCIL_FACE_BACK_BIT : VK_STENCIL_FACE_FRONT_BIT;
-        vkCmdSetStencilCompareMask(cb, face, S.stencil_read[i]); vkCmdSetStencilWriteMask(cb, face, S.stencil_write[i]); vkCmdSetStencilReference(cb, face, S.stencil_ref[i]);
+        vkCmdSetStencilCompareMask(cb, face, S.stencil_read[i]);
+        vkCmdSetStencilWriteMask(cb, face, S.stencil_write[i]); vkCmdSetStencilReference(cb, face, S.stencil_ref[i]);
     }
 }
 enum { UNBOUND = 16 };   // the binding of vertex attributes nothing is bound to: zeros
 static VkVertexInputAttributeDescription2EXT attribute(uint32_t loc) {
-    VkVertexInputAttributeDescription2EXT a = {VK_STRUCTURE_TYPE_VERTEX_INPUT_ATTRIBUTE_DESCRIPTION_2_EXT, .location = loc, .binding = UNBOUND, .format = VK_FORMAT_R32G32B32A32_SFLOAT};
+    VkVertexInputAttributeDescription2EXT a = {VK_STRUCTURE_TYPE_VERTEX_INPUT_ATTRIBUTE_DESCRIPTION_2_EXT, .location = loc, .binding = UNBOUND,
+        .format = VK_FORMAT_R32G32B32A32_SFLOAT};
     const va_st *s = &S.attr[loc & 15]; VkFormat f = vk_fmt(s->fmt, NULL);
     if ((int)loc < S.nattr && f && s->stream < UNBOUND && S.vbuf[s->stream].address) { a.binding = s->stream; a.format = f; a.offset = s->offset; }
     return a;
@@ -251,5 +257,6 @@ void nvn_be_dispatch(const p_dispatch *d) {
     if (!g->compute) VK(vkCreateComputePipelines(V.dev, cache(), 1, &ci, NULL, &g->compute));
     nvn_be_pass_end();
     if (!vk_bind_resources(cb, VK_PIPELINE_BIND_POINT_COMPUTE, g->layout, g->sh, 1)) return;
-    vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_COMPUTE, g->compute); vkCmdDispatch(cb, (uint32_t)d->x, (uint32_t)d->y, (uint32_t)d->z); vk_barrier_all(cb);
+    vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_COMPUTE, g->compute);
+    vkCmdDispatch(cb, (uint32_t)d->x, (uint32_t)d->y, (uint32_t)d->z); vk_barrier_all(cb);
 }

@@ -54,7 +54,8 @@ static VkSampler sampler(uint32_t id, bool filters) {
 }
 
 // ---------- Bindings ----------
-typedef struct { VkWriteDescriptorSet w[MAX_WRITES]; union { VkDescriptorBufferInfo buffer; VkDescriptorImageInfo image; } info[MAX_WRITES]; uint32_t n; } writes;
+typedef union { VkDescriptorBufferInfo buffer; VkDescriptorImageInfo image; } write_info;
+typedef struct { VkWriteDescriptorSet w[MAX_WRITES]; write_info info[MAX_WRITES]; uint32_t n; } writes;
 static void put_buffer(writes *w, const vk_bind *b, VkBuffer buf, VkDeviceSize at, VkDeviceSize n) {
     VkDescriptorBufferInfo *info = &w->info[w->n].buffer; *info = (VkDescriptorBufferInfo){buf, at, n};
     w->w[w->n++] = (VkWriteDescriptorSet){VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstBinding = b->binding, .descriptorCount = 1, .descriptorType = b->type, .pBufferInfo = info};
@@ -63,7 +64,9 @@ static void put_image(writes *w, const vk_bind *b, VkSampler s, VkImageView v) {
     VkDescriptorImageInfo *info = &w->info[w->n].image; *info = (VkDescriptorImageInfo){s, v, VK_IMAGE_LAYOUT_GENERAL};
     w->w[w->n++] = (VkWriteDescriptorSet){VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstBinding = b->binding, .descriptorCount = 1, .descriptorType = b->type, .pImageInfo = info};
 }
-static uint8_t *put_arena(writes *w, const vk_bind *b, size_t n) { uint8_t *cpu; VkDeviceSize at = vk_arena(n, &cpu); put_buffer(w, b, vk_arena_buffer(), at, BANK); return cpu; }
+static uint8_t *put_arena(writes *w, const vk_bind *b, size_t n) {
+    uint8_t *cpu; VkDeviceSize at = vk_arena(n, &cpu); put_buffer(w, b, vk_arena_buffer(), at, BANK); return cpu;
+}
 static void put_uniform(writes *w, const vk_bind *b, const p_bind_buf *u) {
     uint64_t n = u->size < BANK ? u->size : BANK;
     if (u->addr && n && vk_pool_has(u->addr, n)) un_read(u->addr, n, put_arena(w, b, n)); else put_buffer(w, b, g_zero.buf, 0, BANK);
@@ -71,7 +74,8 @@ static void put_uniform(writes *w, const vk_bind *b, const p_bind_buf *u) {
 static void put_storage(writes *w, const vk_bind *b, const p_bind_buf *u) {
     VkBuffer buf; VkDeviceSize at, align = V.props.limits.minStorageBufferOffsetAlignment;
     if (!u->addr || !vk_addr(u->addr, u->size, &buf, &at)) { put_buffer(w, b, g_zero.buf, 0, BANK); return; }
-    VkDeviceSize past = at & (align - 1); if (past) RED_ONCE("a storage buffer at %#llx is not %llu-aligned: its data is shifted", (unsigned long long)u->addr, (unsigned long long)align);
+    VkDeviceSize past = at & (align - 1);
+    if (past) RED_ONCE("a storage buffer at %#llx is not %llu-aligned: its data is shifted", (unsigned long long)u->addr, (unsigned long long)align);
     put_buffer(w, b, buf, at - past, u->size ? u->size + past : VK_WHOLE_SIZE);
 }
 static void put_handles(writes *w, const vk_bind *b, int stage) {   // c[2]: the texture and sampler handles bound, where the shaders look them up
@@ -115,10 +119,13 @@ bool vk_bind_resources(VkCommandBuffer cb, VkPipelineBindPoint at, VkPipelineLay
     return true;
 }
 VkPipelineLayout vk_layout(const vk_sh *const *sh, int n) {
-    static const VkShaderStageFlags stage[STAGES] = {[STAGE_VERTEX] = VK_SHADER_STAGE_VERTEX_BIT, [STAGE_PIXEL] = VK_SHADER_STAGE_FRAGMENT_BIT, [STAGE_COMPUTE] = VK_SHADER_STAGE_COMPUTE_BIT};
+    static const VkShaderStageFlags stage[STAGES] = {
+        [STAGE_VERTEX] = VK_SHADER_STAGE_VERTEX_BIT, [STAGE_PIXEL] = VK_SHADER_STAGE_FRAGMENT_BIT, [STAGE_COMPUTE] = VK_SHADER_STAGE_COMPUTE_BIT};
     VkDescriptorSetLayoutBinding b[MAX_WRITES]; uint32_t nb = 0;
-    for (int i = 0; i < n; i++) for (int k = 0; k < sh[i]->nb; k++) b[nb++] = (VkDescriptorSetLayoutBinding){sh[i]->b[k].binding, sh[i]->b[k].type, 1, stage[sh[i]->stage], NULL};
-    VkDescriptorSetLayoutCreateInfo si = {VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO, .flags = VK_DESCRIPTOR_SET_LAYOUT_CREATE_PUSH_DESCRIPTOR_BIT_KHR, .bindingCount = nb, .pBindings = b};
+    for (int i = 0; i < n; i++) for (int k = 0; k < sh[i]->nb; k++)
+        b[nb++] = (VkDescriptorSetLayoutBinding){sh[i]->b[k].binding, sh[i]->b[k].type, 1, stage[sh[i]->stage], NULL};
+    VkDescriptorSetLayoutCreateInfo si = {VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO, .flags = VK_DESCRIPTOR_SET_LAYOUT_CREATE_PUSH_DESCRIPTOR_BIT_KHR,
+                                          .bindingCount = nb, .pBindings = b};
     VkDescriptorSetLayout set; VK(vkCreateDescriptorSetLayout(V.dev, &si, NULL, &set));
     VkPipelineLayoutCreateInfo pi = {VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO, .setLayoutCount = 1, .pSetLayouts = &set};
     VkPipelineLayout layout; VK(vkCreatePipelineLayout(V.dev, &pi, NULL, &layout)); return layout;

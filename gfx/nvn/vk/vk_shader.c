@@ -58,6 +58,7 @@ const vk_sh *vk_shader(uint64_t key) {
     if (!e || !parse((const uint8_t *)b + e->refl_at, s)) {
         VLOG("[red] shader %016llx is %s: its draws are left out", (unsigned long long)name, e ? "not modelled" : "not in the bundle"); return NULL;
     }
-    VkShaderModuleCreateInfo ci = {VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO, .codeSize = e->spv_len, .pCode = (const uint32_t *)(const void *)((const uint8_t *)b + e->spv_at)};
+    VkShaderModuleCreateInfo ci = {VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO, .codeSize = e->spv_len,
+                                   .pCode = (const uint32_t *)(const void *)((const uint8_t *)b + e->spv_at)};
     s->stage = (int)e->stage; VK(vkCreateShaderModule(V.dev, &ci, NULL, &s->mod)); return s;
 }
