@@ -1,5 +1,5 @@
 // The game's shaders, translated ahead of time (gfx/tools): <key>_b.metallib with <key>_b.json, which says what each index of its argument buffer is
-#include "metal.h"
+#include "mtl.h"
 #include "../../../host/config.h"
 #include "../dmsh_chain.h"
 

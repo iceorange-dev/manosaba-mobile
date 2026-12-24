@@ -1,5 +1,5 @@
 // The game's memory pools as zero-copy buffers: GPU addresses are the CPU's
-#include "metal.h"
+#include "mtl.h"
 #include <unistd.h>
 
 typedef struct { uintptr_t lo, hi, base; const void *key; void *buf; } pool_ent;   // buf: retained id<MTLBuffer> over the pool's pages, made at first use

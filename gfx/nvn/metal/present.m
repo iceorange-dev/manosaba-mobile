@@ -1,6 +1,6 @@
 // What is shown and when. PresentTexture queues a frame; with a window the display link shows the frames in order, each for its present period; without
 // one (tests) they are only counted. Pictures can be saved as PNG on the way
-#include "metal.h"
+#include "mtl.h"
 #import <QuartzCore/QuartzCore.h>
 #import <ImageIO/ImageIO.h>
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
@@ -23,7 +23,7 @@ static uint64_t g_ticks, g_tick_ns;
 static struct { uint64_t ticket; double at; } g_shown[TIMES];
 static CAMetalDisplayLink *g_link;
 static atomic_bool g_discard, g_upscale;
-static atomic_int g_fps, g_interval = 1;
+static atomic_int g_fps = 60, g_interval = 1;
 
 int mtl_fps_target(void) { return atomic_load(&g_fps); }
 void mtl_fps_set(int fps) { atomic_store(&g_fps, fps == 30 ? 30 : 60); }

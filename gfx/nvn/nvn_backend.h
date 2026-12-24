@@ -6,6 +6,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
+void mtl_init(void);                                               // first of all, once
+
 // ---------- Objects (any thread) ----------
 void mtl_pool_add(const void *mem, uint64_t size);                 // a memory pool: its memory, seen by the GPU at the CPU's addresses
 void mtl_pool_del(const void *mem);

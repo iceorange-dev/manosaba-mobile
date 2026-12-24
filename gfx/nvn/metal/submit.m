@@ -1,5 +1,5 @@
 // Submissions: the command buffer, its arena, what must outlive it, and what happens when it completes
-#include "metal.h"
+#include "mtl.h"
 #include <mach/mach_time.h>
 
 id<MTLDevice> g_dev;
@@ -22,15 +22,14 @@ static struct {   // the submission being recorded (the submitting thread's)
     NSMutableArray<Chunk *> *chunks; NSMutableArray<NSNumber *> *counters; uint64_t number;   // counters: where the game wants the time it completes
 } g_sub;
 
-static void device_init(void) {
+void mtl_init(void) { @autoreleasepool {
     g_dev = MTLCreateSystemDefaultDevice();
     if (!g_dev || !g_dev.hasUnifiedMemory) die("a Metal device with unified memory is required (the game's memory pools are used in place)");
     g_queue = [g_dev newCommandQueue];
     g_garbage = [NSMutableArray array]; g_free_chunks = [NSMutableArray array];
     present_init(); pipelines_warm();
     LOG("[nvn] Metal device %s", g_dev.name.UTF8String);
-}
-__attribute__((constructor)) static void init(void) { @autoreleasepool { device_init(); } }
+} }
 
 id<MTLCommandBuffer> sub_commands(void) { return g_sub.cb; }
 uint64_t sub_number(void) { return g_sub.number; }

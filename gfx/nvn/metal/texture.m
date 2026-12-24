@@ -1,6 +1,6 @@
 // The game's textures. One Metal texture per storage: texture objects over the same memory, format and shape are the same picture, whichever object
 // drew it. A texture no pass or copy has written holds what the CPU put into its memory, block linear.
-#include "metal.h"
+#include "mtl.h"
 #include "../../tex/nvn_bcdec.h"
 #include "../../tex/nvn_fmt_mtl.h"
 

@@ -4,7 +4,7 @@ name: DmIOS
 options:
   bundleIdPrefix: ${DM_BUNDLE_ID}
   deploymentTarget:
-    iOS: "26.0"   # the graphics backend uses Metal 4 (MTL4CommandQueue etc., iOS 26); tools/project_m3.py makes the iOS 18 build
+    iOS: "18.0"
 configFiles:
   Release: Gen/dm.xcconfig
   Debug: Gen/dm.xcconfig
@@ -84,6 +84,6 @@ targets:
       ENABLE_BITCODE: NO
       ENABLE_DEBUG_DYLIB: NO   # a Debug build would move the app's code, the embedded game with it, into a separate dylib
       GCC_C_LANGUAGE_STANDARD: gnu11
-      OTHER_CFLAGS: $(inherited) -mcpu=apple-a14   # every Metal 4 device (A14 / M1 and newer; lordran 78dd33d); the host's assembly uses LSE atomics, which A14 has; tools/project_m3.py adds DM_NVN_M3 for the iOS 18 build
+      OTHER_CFLAGS: $(inherited) -mcpu=apple-a14 -Werror=unguarded-availability-new   # A14 / M1 and newer: the host's assembly uses LSE atomics, which A14 has
       CLANG_ENABLE_OBJC_ARC: YES
       DEBUG_INFORMATION_FORMAT: dwarf

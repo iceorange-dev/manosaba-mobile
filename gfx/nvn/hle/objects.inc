@@ -7,7 +7,7 @@
 // ---------- Device ----------
 NVN(nvnDeviceBuilderSetDefaults, void, NVNdeviceBuilder *b) { *(dev_builder_t *)b = (dev_builder_t){0}; }
 SETTER(nvnDeviceBuilderSetFlags, NVNdeviceBuilder, dev_builder_t, flags, int)
-NVN(nvnDeviceInitialize, NVNboolean, NVNdevice *d, const NVNdeviceBuilder *b) { *(dev_t_ *)d = (dev_t_){.magic = MAGIC('D', 'E', 'V', 0), .flags = ((const dev_builder_t *)b)->flags}; return 1; }
+NVN(nvnDeviceInitialize, NVNboolean, NVNdevice *d, const NVNdeviceBuilder *b) { *(dev_t_ *)d = (dev_t_){.magic = MAGIC('D', 'E', 'V', 0), .flags = ((const dev_builder_t *)b)->flags}; mtl_init(); return 1; }
 FINALIZER(nvnDeviceFinalize, NVNdevice)
 NVN(nvnDeviceGetProcAddress, PFNNVNGENERICFUNCPTRPROC, const NVNdevice *d, const char *name) { (void)d; return (PFNNVNGENERICFUNCPTRPROC)h_nvnBootstrapLoader(name); }
 // Measured on Tegra X1 (nnheaders nvn_DeviceConstantsNX.h: nvnDeviceGetInteger asked item by item); the last, 0x5F, is the sampler pool's limit, unverified

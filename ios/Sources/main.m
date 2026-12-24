@@ -175,10 +175,8 @@ static bool gpu_supported(void) {
     id<MTLDevice> d = MTLCreateSystemDefaultDevice();
 #if TARGET_OS_SIMULATOR
     return d != nil;   // no real GPU family: for the controls and the lifecycle, not the picture
-#elif DM_NVN_M3
-    return [d supportsFamily:MTLGPUFamilyMetal3];
 #else
-    return [d supportsFamily:MTLGPUFamilyMetal4];
+    return [d supportsFamily:MTLGPUFamilyApple7];
 #endif
 }
 
@@ -193,7 +191,7 @@ static bool gpu_supported(void) {
 - (void)open {
     char why[1024] = "no RomFS folder"; NSString *romfs = find_romfs();
     if (!gpu_supported()) {
-        [self say:@"This device's GPU does not support the Metal version this build needs (Metal 4: A14 or M1 and newer)." button:@"Retry"]; return;
+        [self say:@"This app needs an iPhone or iPad with an A14 or M1 chip or newer." button:@"Retry"]; return;
     }
     if (!romfs || !dm_romfs_validate(romfs.fileSystemRepresentation, why, sizeof why)) {
         LOG("app: the game data is missing: %s", why);

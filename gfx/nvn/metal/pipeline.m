@@ -1,6 +1,6 @@
 // Render pipelines and depth-stencil states for the replay's state. A pipeline takes tens of milliseconds to compile the first time, so every one a
 // run used is written down, and the next run makes them all on a background thread while the game starts
-#include "metal.h"
+#include "mtl.h"
 #include "../../../host/config.h"
 #include "../dmsh_chain.h"
 
