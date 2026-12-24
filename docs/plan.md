@@ -1,47 +1,22 @@
 # Plan: what is left
 
-The open plan items, by what each needs (2026-11-25). An entry holds only what is left; what was done for an item is in
-[plan-done.md](plan-done.md) under the same number, the state of the port in [DEVELOPMENT.md](../DEVELOPMENT.md#where-the-work-stands-2026-11-25).
-A new item takes the next number (332). How these two files are kept: [DEVELOPMENT.md § Testing](../DEVELOPMENT.md#testing).
+The open plan items, by what each needs (2026-12-25). An entry holds only what is left; what was done for an item is in
+[plan-done.md](plan-done.md) under the same number, the state of the port in [DEVELOPMENT.md](../DEVELOPMENT.md#where-the-work-stands-2026-12-25).
+A new item takes the next number (334). How these two files are kept: [DEVELOPMENT.md § Testing](../DEVELOPMENT.md#testing).
 
-## What Tears of the Kingdom left behind
+## A phone, first of all
 
-The repository is manosaba's alone, on iOS and Android, since 2026-11-24 (the tag `totk-last`: the last commit with the other game), and the
-game stays at 16:9 (the user, 2026-11-25): the shared code only the other game reached is gone, the widening last (328). Nothing removed since
-that day has run on a phone yet: an iPhone and an Android run are owed. In the iOS Simulator the app starts and runs (`ios/run.sh sim-run`:
-the launch path, not the pictures).
+- 332 · the cut to less than half (2026-12-25): the story, the first trial and a window played on the Mac only. An iPhone run (the pictures, touch,
+  sound, a trip to the background, the settings, a save), an iPhone before the A18 or an iPad for the BC textures decoded on the CPU, an Android run.
+- 280 · a trial's peak of memory on the iPhone (3,240 MB of RSS on the Air before; the Mac's GPU memory went from 1,593-2,221 to 966 MB).
+- 148, 170 · the settings panel; the game's text in the app's language (zh-Hans, zh-Hant), for the user to look at.
+- 310 · sound mixed with other apps' (acnh-mobile 8dcd00c: crackles; the user plays music while the game runs).
+- 302 · the iPhone Duo's two displays with the new code (the user's main phone: asked first).
 
-- 328 · the shader chain still carries the widening's part: the per-axis render scale, the vertex shaders' edge push (the translator's
-  `EmitWidenPushAxis`, `widen_push` in its support buffer) and `gfx/tools/dmsh_fetch.py`'s proof through it. The hosts keep the scales at 1 and
-  the push at 0. They leave with the next change of the chain, which rebuilds every shader.
-- 329 · takeovers the game's modules bind but no run has used (audren, 4 of its 12 names; motion, friends, net, swkbd) and the lists it has
-  none of (`fout.tsv`, `border_msl.txt`, `lodbias_msl.txt`): kept until a longer run and a phone show them unused.
-- 330 · the documents: DEVELOPMENT.md and the READMEs' tables; the open items below that came from the other game's work (271, 220, 318, 67),
-  each when its part is next touched.
+## The next change of the shader chain
 
-## The iPhone Air (the test phone)
-
-- 280 · manosaba's trial peak on the phone with the depth targets without memory (`work/scripts/mano_trial_dev.sh`; 3240 MB of RSS before).
-- 71b · the fps line's on-screen count after the app has been in the background; the Metal 4 screen (`DM_TEST_NO_METAL4=1` in env.txt); the
-  backup exclusion in Settings.
-- 219 · the store decisions and the same-target continuation against the default, in turn, three runs each (one run each so far).
-- 310 · sound mixed with other apps' (acnh-mobile 8dcd00c: crackles; the user plays music while manosaba runs); memory touched before loading
-  after other apps have filled the phone's memory (nxnative-mkw b8f81e4).
-- 153 · the latency default (`DM_PRESENT_LATENCY=auto`) on a device. 148 · the settings panel on a device.
-- 317a · whether a free-account install receives MetricKit's payloads.
-- 170 · the game's text in the app's language (zh-Hans, zh-Hant), for the user to look at on a device.
-
-## The Mac alone
-
-- 271 · CPU per draw: what the profile still shows is small (pool lookups 6.4 % of the replay, the snapshots' lookup 3.7 %). Not
-  taken so far: 4ppp44 cb21bec / d0d3cb1 (argument blocks reused across a submission's passes, the driver segment filled only where read).
-- 220 · MetalFX frame interpolation: with no motion target the camera's motion would come from the depth and two frames' matrices, and moving
-  things would ghost.
-
-## The user at the Mac
-
-- 97 · a present with a deadline against the GPU clock drop: a window and `powermetrics` (the password).
-- 127 · the window checks by hand: the title bar's drag, the bars.
+- 328 · the chain still carries the removed wide picture's part: the per-axis render scale, the vertex shaders' edge push and its support buffer. The
+  hosts keep the scales at 1 and the push at 0. It rebuilds every shader, which needs Xcode's Metal toolchain (not installed on this Mac now).
 
 ## The user's choices
 
@@ -50,34 +25,10 @@ the launch path, not the pictures).
 
 ## Other hardware
 
-- 66, 67, 299 · a controller: the printed-letter face buttons of a Switch Pro controller (66); gyro and rumble with a controller and the phone
-  (67); Home and Capture kept from the system (nxnative 062cd06), motion (659c69d, cca3333), rumble through `GCHapticsLocalityHandles`
-  (2e07a88) (299).
+- 66, 67, 299 · a controller: the face buttons of a Switch Pro controller by their letters; rumble with a controller and the phone.
 - 71d · a display above 120 Hz (macOS rounds a 60 Hz request to 72 on a 144 Hz panel).
-- 62, 62c2, 62g, 318 · other iPhones and iPads: the cold-texture census (56) under a device's memory limit; BC2 / BC3 / BC7 → ASTC and BC4 /
-  BC5 → EAC on GPUs without BC (62c2); one varying interface as a fallback library if a log shows "not written by vertex shader" (62g); a
-  device before Apple10 to see the shader's LOD bias on (318; the user, 2026-11-10: none for now).
+- 62g · one varying interface as a fallback library if a log shows "not written by vertex shader".
 
-The Android phone (a Redmi K100 Pro Max), for item 301, manosaba on Android:
-- 301d2 · the software keyboard (nx2android draws its own), the motion sensors (ASensorManager → `dm_motion_set`), vibration
-  (`dm_vibration_take` → the Vibrator through JNI).
-- 301e2c · what manosaba never needed: texel buffers, line loops, clears with a channel mask, storage buffers off 64-byte alignment (a chain
-  change) or addressed from a uniform slot; the Adreno findings to check for (a varying not written, more than about 700 draws in a command
-  buffer, LRZ across passes, subgroups) and 284's items.
-- 301e3 · occlusion samples and the counter reports' GPU timestamps, layered passes, the other TBDR rewrites, the write-back of GPU-written
-  CPU-visible memory, the 5-bit formats, memory and bandwidth readings; the trial's pass of 3-4 draws that takes 3.3 of 7.4-7.7 ms a frame;
-  the NVN fence on the game's last own submission (LASRecompAndroid 54686f6).
-- 301f · the interactive class and deadline declaration (performance hint sessions), the energy and per-core readings; the dips left: the
-  wait for an idle GPU before a pool's memory is freed (0.5-0.66 s in all), `vkAllocateMemory` (0.44-0.55 s), the game's own main thread.
-- 313 · from S2Arm (written anew): the BC4 3D table's slices through an RGBA16UI view (a K100 probe of `vkCmdCopyImage`), the 1x1-viewport
-  draw with no target, the vector-indexing workaround (a probe on the 840 and a count first), sub-allocated image memory, occlusion queries,
-  the SampledCubeArray capability.
-- 314c · the Vulkan vertex formats checked for VERTEX_BUFFER support (32-bit UI2F / I2F fall to R32_UINT / SINT); the swapchain acquire in
-  `vk_present.c` bounded (100 ms; S2Arm 4c0bec5).
-- 284 · nxport's frame capture replayed pass by pass on both backends; Adreno 740-799 without the quad / warp32 rewrites, subgroup helpers
-  inlined, BC4 / BC5 as 8-bit where R16G16 does not filter (upstream 2461649, 758f5d4, 17b4baa); nx2apk's Darwin shim headers.
+## The game's own
 
-## When a frame needs it
-
-- 322 · three shaders changed when a run draws with one (`DM_NVN_KEY_WATCH` names the frame and pass): vertex shader 588e242a52f5f7aa's
-  stores with no storage buffer; the sample index (PIXLD.MY_INDEX) of manosaba's pixel shaders a1fe71290083482a and 45eb69b3b99c6600.
+- 333 · every save load leaves a set of Naninovel's script and resource managers behind (about 20 MB of live data). The root reference is not found.

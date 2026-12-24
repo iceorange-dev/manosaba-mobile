@@ -1,5 +1,6 @@
 // What a uniform binding reads at a point of the replay. Draws copy the uniform ranges they bind, so UpdateUniformBuffer can write guest memory at
-// once; only a range a GPU buffer copy of the same submission writes needs care: the copy has not run yet, its bytes are laid over the memory's
+// once. Only what GPU buffer copies write needs care: the bytes of a copy of the same submission, which has not run yet, are laid over the memory's; one
+// of an earlier submission is waited for
 #pragma once
 #include <stdbool.h>
 #include <stdint.h>

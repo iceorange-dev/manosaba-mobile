@@ -1,5 +1,5 @@
 // link: @metal host/config.c
-// run: MTL_DEBUG_LAYER=1 DM_MSL_DIR=build/tests/gfx/render_shaders
+// run: MTL_DEBUG_LAYER=1 DM_MSL_DIR=build/tests/gfx/render_shaders DM_SAVE=build/tests/gfx/render_shaders/save
 // The takeover from the game's side to pixels: commands recorded through NVN's functions, drawn by the Metal backend, read back. The shaders are
 // t_render.metal's, stored as the translator stores the game's (a library and a description each; here the library file holds the source, compiled as
 // it is loaded, which needs no Metal toolchain)
@@ -156,6 +156,15 @@ static void test_copies(void) {
     check("buffer to texture", 0xff000000u + 8 * 3 + 7, pixel(a, 23, 11)); check("... to a layer, to a buffer, to a buffer", 0xff000000u + 8 * 2 + 3, ((uint32_t *)(uintptr_t)end)[1]);
 }
 
+static void test_uniform_after_copies(NVNprogram *flat) {   // a uniform buffer the GPU fills: 32 MB of copies ahead of it, so that it is still busy when the next submission is recorded
+    NVNtexture *t = target(); ptrdiff_t big = take(2 << 20, 256); uint64_t base = (uint64_t)(uintptr_t)(g_mem + big), color = constant(1, 0, 0, 1), green = constant(0, 1, 0, 1), blue = constant(0, 0, 1, 1);
+    begin(); for (int i = 0; i < 32; i++) h_nvnCommandBufferCopyBufferToBuffer(&cb, base, base + (1 << 20), 1 << 20, 0);
+    h_nvnCommandBufferCopyBufferToBuffer(&cb, green, color, 16, 0); NVNcommandHandle h = h_nvnCommandBufferEndRecording(&cb); h_nvnQueueSubmitCommands(&queue, 1, &h);
+    begin(); set_target(t, NULL); h_nvnCommandBufferBindProgram(&cb, flat, 3); set_vertices(k_quad, 4); set_color(color); h_nvnCommandBufferSetScissor(&cb, 0, 0, 32, H); h_nvnCommandBufferDrawArrays(&cb, NVN_DRAW_PRIMITIVE_QUADS, 0, 4);
+    h_nvnCommandBufferCopyBufferToBuffer(&cb, blue, color, 16, 0); h_nvnCommandBufferSetScissor(&cb, 32, 0, 32, H); h_nvnCommandBufferDrawArrays(&cb, NVN_DRAW_PRIMITIVE_QUADS, 0, 4); run();
+    check("a uniform buffer the submission before copies to on the GPU", GREEN, pixel(t, 5, 5)); check("... and one the same submission copied to just before", BLUE, pixel(t, 40, 5));
+}
+
 static void test_compute(NVNprogram *add) {
     uint32_t words[8] = {1, 2, 3, 4, 5, 6, 7, 8}; uint64_t data = store(words, sizeof words);
     begin(); h_nvnCommandBufferBindProgram(&cb, add, 0x20); h_nvnCommandBufferBindStorageBuffer(&cb, NVN_SHADER_STAGE_COMPUTE, 2, data, sizeof words); h_nvnCommandBufferDispatchCompute(&cb, 2, 1, 1); run();
@@ -182,6 +191,7 @@ static void test_present(NVNprogram *flat) {
 
 int main(void) { @autoreleasepool {
     setvbuf(stdout, NULL, _IONBF, 0); g_folder = [@(dm_cfg()->shaders) stringByAppendingPathComponent:@"b-" DMSH_CHAIN];
+    [NSFileManager.defaultManager removeItemAtPath:@(dm_cfg()->shaders) error:nil];   // (also the pipeline list of the run before)
     [NSFileManager.defaultManager createDirectoryAtPath:g_folder withIntermediateDirectories:YES attributes:nil error:nil];
     Class device = object_getClass(MTLCreateSystemDefaultDevice()); SEL load = @selector(newLibraryWithURL:error:);
     class_replaceMethod(device, load, (IMP)library_from_source, method_getTypeEncoding(class_getInstanceMethod(device, load)));
@@ -191,6 +201,6 @@ int main(void) { @autoreleasepool {
     h_nvnTexturePoolInitialize(&textures, &pool, take(512 * 32, 4096), 512); h_nvnSamplerPoolInitialize(&samplers, &pool, take(512 * 32, 4096), 512);
     h_nvnCommandBufferInitialize(&cb, &dev); h_nvnCommandBufferSetMemoryCallback(&cb, add_memory); h_nvnCommandBufferAddCommandMemory(&cb, &pool, take(256, 4096), 256); h_nvnCommandBufferAddControlMemory(&cb, malloc(65536), 65536);
     NVNprogram *flat = program(@"position|", @"flat_color|cbuf:3", nil), *sample = program(@"position|", @"texel|tex:5:texture2d<float>,samp:5,c1:0", nil), *add = program(nil, nil, @"add|sbuf:2,c1:0");
-    test_draws(flat); test_states(flat); test_textures(sample); test_copies(); test_compute(add); test_syncs(); test_present(flat);
+    test_draws(flat); test_states(flat); test_textures(sample); test_copies(); test_uniform_after_copies(flat); test_compute(add); test_syncs(); test_present(flat);
     printf("%d checks, %d failed\n", g_n, g_fail); return g_fail ? 1 : 0;
 } }

@@ -3,6 +3,7 @@
 #include "mtl.h"
 #include "../../../host/config.h"
 #include "../dmsh_chain.h"
+#include <unistd.h>
 
 typedef struct {   // everything a pipeline depends on; unused parts zero. A record of the list on disk
     uint64_t vertex, pixel;
@@ -140,8 +141,10 @@ static id<MTLRenderPipelineState> lookup(NSData *key, bool *known) {
 }
 static void store(NSData *key, id<MTLRenderPipelineState> p) { pthread_mutex_lock(&g_mu); g_made[key] = p ?: (id)NSNull.null; pthread_mutex_unlock(&g_mu); }
 void pipelines_warm(void) {
+    NSData *list = [NSData dataWithContentsOfFile:list_path()]; const NSUInteger n = list.length / sizeof(pipeline_key);
+    if (list.length % sizeof(pipeline_key)) truncate(list_path().fileSystemRepresentation, (off_t)(n * sizeof(pipeline_key)));   // a run ended while it wrote one
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
-        NSData *list = [NSData dataWithContentsOfFile:list_path()]; NSUInteger n = list.length / sizeof(pipeline_key), made = 0;
+        NSUInteger made = 0;
         for (NSUInteger i = 0; i < n; i++) @autoreleasepool {
             NSData *key = [list subdataWithRange:NSMakeRange(i * sizeof(pipeline_key), sizeof(pipeline_key))]; bool known; lookup(key, &known); if (known) continue;
             pipeline_key k; memcpy(&k, key.bytes, sizeof k); id<MTLRenderPipelineState> p = make(&k); if (p) { store(key, p); made++; }
