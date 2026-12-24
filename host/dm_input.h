@@ -1,4 +1,4 @@
-// The front end's input as nn::hid takes it (hle_hid.c, hle_motion.c).
+// The front end's input as nn::hid takes it (hle/hle_hid.c).
 #pragma once
 #include <stdint.h>
 enum {   // nn::hid::NpadButton
@@ -21,14 +21,10 @@ static inline uint64_t dm_stick_dirs(int32_t lx, int32_t ly, int32_t rx, int32_t
 void dm_input_set(uint64_t buttons, int32_t lx, int32_t ly, int32_t rx, int32_t ry);   // the keyboard
 // controllers: buttons add up, a stick counts when the keyboard's rests
 void dm_pad_set(uint64_t buttons, int32_t lx, int32_t ly, int32_t rx, int32_t ry);
-uint64_t dm_input_samples(void);
 // gamepad.m (Apple), main thread
 void dm_gamepad_start(void);
 void dm_gamepad_release_all(void);   // out of focus: a button let go of there never reports it
 // Motion in nn::hid's frame: acceleration in G, angular velocity in revolutions a second, t_ns on now_ns's clock; lost: the source went away
-void dm_motion_set(const float acc[3], const float gyro[3], uint64_t t_ns);
-void dm_motion_lost(void);
 // The game's vibration, left and right {amplitude low, frequency low, amplitude high, frequency high}: the strongest since the last take, so a pulse
 // shorter than the caller's interval is felt once. Returns whether any amplitude is above 0
 int dm_vibration_take(float out[2][4]);
-void dm_vibration_active(int on);

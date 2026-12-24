@@ -119,7 +119,6 @@ static void host_start(NSString *romfs, UIScreen *screen) {
     setenv("DM_ROMFS", romfs.fileSystemRepresentation, 0); keep_out_of_backups(romfs);
     if (fonts) { setenv("DM_SYSFONT", fonts.fileSystemRepresentation, 0); keep_out_of_backups(fonts); }
     setenv("DM_PRODUCT", bundled(@"dm").fileSystemRepresentation, 0);
-    setenv("DM_NVN_SHMAP", bundled(@"dm/shader_map.tsv").fileSystemRepresentation, 0);
     setenv("DM_MSL_DIR", bundled(@"msl").fileSystemRepresentation, 0);
     chdir(app_folder(NSDocumentDirectory).fileSystemRepresentation);   // relative paths in env.txt
     LOG("app: starting the host; RomFS %s, fonts %s", romfs.UTF8String, fonts.UTF8String ?: "none");

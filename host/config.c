@@ -30,7 +30,6 @@ static void load(void) {
     g_cfg = (dm_config){
         .product = text("DM_PRODUCT", under_root(dm_game.ws.product)),
         .romfs = text("DM_ROMFS", under_root(dm_game.ws.romfs)), .sysfont = text("DM_SYSFONT", under_root(dm_game.ws.sysfont)),
-        .shader_map = text("DM_NVN_SHMAP", under_root(dm_game.ws.shader_map)),
         .shaders = text("DM_VK_SHADERS", text("DM_MSL_DIR", under_root(dm_game.ws.msl))),
         .save = text("DM_SAVE", under_root("run/save")), .temp = text("DM_TEMP", under_root("run/temp")),
             .cache = text("DM_CACHE", under_root("run/cache")),
@@ -47,9 +46,3 @@ static void load(void) {
 }
 
 const dm_config *dm_cfg(void) { static pthread_once_t once = PTHREAD_ONCE_INIT; pthread_once(&once, load); return &g_cfg; }
-
-void dm_config_publish(void) {
-    const dm_config *c = dm_cfg();
-    setenv("DM_ROMFS", c->romfs, 0); setenv("DM_SYSFONT", c->sysfont, 0); setenv("DM_NVN_SHMAP", c->shader_map, 0);
-    setenv("DM_MSL_DIR", c->shaders, 0);
-}

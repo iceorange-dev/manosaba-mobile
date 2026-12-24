@@ -1,106 +1,79 @@
-// Host common miscellany: guest object side table, monotonic clock, C library imports that none of the modules define.
-// (The former 136 HLE entries for nn::os/mem/lmem/C++ ABI have been deleted: the SDK brings its own nn::os, and at load time not one of these entries was resolved and used.)
-#include <pthread.h>
-#include "hle.h"
+// The clocks, the end of the program, and the SDK's random numbers.
+#include "hle_local.h"
+#include "front.h"
+#include "plat.h"
+#include <TargetConditionals.h>
 #include <mach/mach_time.h>
-#include <stdatomic.h>
+#include <signal.h>
+#include <unistd.h>
 
-// ---------- Side table ----------
-#define OM_SIZE (1u << 18)
-static struct { const void *k; void *v; } g_om[OM_SIZE];
-static pthread_mutex_t g_om_lock = PTHREAD_MUTEX_INITIALIZER;
-static unsigned om_h(const void *k) { uint64_t x = (uint64_t)k; x ^= x >> 29; x *= 0xbf58476d1ce4e5b9ull; return (unsigned)(x >> 40) & (OM_SIZE - 1); }
-void *objmap_get(const void *k) {
-    pthread_mutex_lock(&g_om_lock);
-    void *r = NULL;
-    for (unsigned i = om_h(k);; i = (i + 1) & (OM_SIZE - 1)) {
-        if (g_om[i].k == k) { r = g_om[i].v; break; }
-        if (!g_om[i].k) break;
-    }
-    pthread_mutex_unlock(&g_om_lock);
-    return r;
-}
-void objmap_put(const void *k, void *v) {
-    pthread_mutex_lock(&g_om_lock);
-    for (unsigned i = om_h(k);; i = (i + 1) & (OM_SIZE - 1))
-        if (g_om[i].k == k || !g_om[i].k || g_om[i].k == (void *)1) { g_om[i].k = k; g_om[i].v = v; break; }
-    pthread_mutex_unlock(&g_om_lock);
-}
-void *objmap_del(const void *k) {
-    pthread_mutex_lock(&g_om_lock);
-    void *r = NULL;
-    for (unsigned i = om_h(k);; i = (i + 1) & (OM_SIZE - 1)) {
-        if (g_om[i].k == k) { r = g_om[i].v; g_om[i].k = (void *)1; g_om[i].v = NULL; break; }
-        if (!g_om[i].k) break;
-    }
-    pthread_mutex_unlock(&g_om_lock);
-    return r;
-}
 uint64_t now_ns(void) {
     static mach_timebase_info_data_t tb;
     if (!tb.denom) mach_timebase_info(&tb);
     return mach_absolute_time() * tb.numer / tb.denom;
 }
-// Guest clock: the system counters the guest can read (mrs cntpct gate, svc GetSystemTick) all go through here. Default = now_ns().
-// Freeze (guest_clock_freeze_for: app in the background, system keyboard open): while frozen the guest clock does not advance ⇒ the game's next tick never comes due; after unfreezing the frozen duration is subtracted, the guest clock is continuous with no jump
-// DM_DETCLOCK=<step ns> (for replay / test runs; product runs do not set it = wall clock): from the first present on the guest clock becomes "advance a fixed step per present", not following the wall clock --
-// the game's per-frame dt is then determined by the present count, so frame N is comparable between two runs with the same input (byte-for-byte picture comparison).
-// Before the first frame the wall clock is still used (the boot period has waits that poll by time, freezing would hang them); at the switch it continues from the guest clock value at that time, no jump. It does not advance while frozen.
-static _Atomic uint64_t g_gfrozen, g_glag, g_gdet, g_guest_frame; static _Atomic int g_gfz, g_gdet_on; static uint64_t g_gdet_step = 1;
-uint64_t dm_guest_frame(void) { return atomic_load(&g_guest_frame); }
-static int detclock_cfg(void) {
-    static int c = -1; if (c < 0) { const char *e = getenv("DM_DETCLOCK"); g_gdet_step = e ? strtoull(e, 0, 0) : 0; c = g_gdet_step > 0; }
-    return c;
-}
-static uint64_t wall_guest_ns(void) { return atomic_load(&g_gfz) ? atomic_load(&g_gfrozen) : now_ns() - atomic_load(&g_glag); }
-uint64_t guest_ns(void) { return atomic_load(&g_gdet_on) ? atomic_load(&g_gdet) : wall_guest_ns(); }
-int dm_detclock_enabled(void) { return detclock_cfg() && atomic_load(&g_gdet_on); }
-void dm_guest_frame_tick(void) {
-    crash_watch_frame();
-    atomic_fetch_add(&g_guest_frame, 1);
-    if (!detclock_cfg()) return;
-    if (!atomic_load(&g_gdet_on)) {
-        atomic_store(&g_gdet, wall_guest_ns()); atomic_store(&g_gdet_on, 1);
-        LOG("DM_DETCLOCK: from the first present the guest clock advances %llu ns per present", (unsigned long long)g_gdet_step); return;
-    }
-    if (!atomic_load(&g_gfz)) { atomic_fetch_add(&g_gdet, g_gdet_step); dm_guest_clock_advanced(); }
-}
-static void guest_clock_freeze_apply(int on) {
-    if (on && !atomic_load(&g_gfz)) { atomic_store(&g_gfrozen, now_ns() - atomic_load(&g_glag)); atomic_store(&g_gfz, 1); }
-    else if (!on && atomic_load(&g_gfz)) { atomic_store(&g_glag, now_ns() - atomic_load(&g_gfrozen)); atomic_store(&g_gfz, 0); }
-}
-// Freezing has several unrelated reasons (0 freeze tick for testing / loading screen, 1 App in background, 2 system keyboard up): freeze if any holds, release only when all are lifted --
-// otherwise "switch to background and back while the keyboard is up" would be released early by the unfreeze on returning to foreground
-static pthread_mutex_t g_gfz_mu = PTHREAD_MUTEX_INITIALIZER; static unsigned g_gfz_reasons;
+
+// ---------- Guest clock: every system counter the game reads ----------
+// It stands still while the app is in the background or the keyboard is up, and goes on from there: the game sees no jump
+static _Atomic uint64_t g_frozen_at, g_lag;   // its time while frozen (0: it runs); how far it is behind the host's
+static unsigned g_freeze_reasons;
+static pthread_mutex_t g_freeze_lock = PTHREAD_MUTEX_INITIALIZER;
+
+uint64_t guest_ns(void) { uint64_t frozen = atomic_load(&g_frozen_at); return frozen ? frozen : now_ns() - atomic_load(&g_lag); }
+
 void guest_clock_freeze_for(int reason, int on) {
-    pthread_mutex_lock(&g_gfz_mu);
-    if (on) g_gfz_reasons |= 1u << reason; else g_gfz_reasons &= ~(1u << reason);
-    guest_clock_freeze_apply(g_gfz_reasons != 0);
-    pthread_mutex_unlock(&g_gfz_mu);
+    HOLD(&g_freeze_lock);
+    unsigned before = g_freeze_reasons, bit = 1u << reason;
+    g_freeze_reasons = on ? before | bit : before & ~bit;
+    if (!before && g_freeze_reasons) atomic_store(&g_frozen_at, now_ns() - atomic_load(&g_lag));
+    if (before && !g_freeze_reasons) {
+        atomic_store(&g_lag, now_ns() - atomic_load(&g_frozen_at));
+        atomic_store(&g_frozen_at, 0);
+    }
 }
-void guest_clock_freeze(int on) { guest_clock_freeze_for(0, on); }
-int guest_clock_frozen_for(int reason) { pthread_mutex_lock(&g_gfz_mu); int r = !!(g_gfz_reasons & (1u << reason)); pthread_mutex_unlock(&g_gfz_mu); return r; }
-// Entropy source: true random by default (arc4random); with DM_DETCLOCK on it becomes a fixed-seed splitmix64 stream (so that replay pictures are byte-for-byte comparable, the camp blue fire particles differed between two passes).
-// The two outlets (libc getentropy, svc GetInfo RandomEntropy) share one stream; the call count is reported in the log (first call and every 1000 calls)
-static _Atomic uint64_t g_detrng = 0x5357444554524e47ull; static _Atomic uint64_t g_detrng_n;
-uint64_t dm_entropy64(void) {
-    if (!detclock_cfg()) return ((uint64_t)arc4random() << 32) | arc4random();
-    uint64_t z = atomic_fetch_add(&g_detrng, 0x9E3779B97F4A7C15ull) + 0x9E3779B97F4A7C15ull;
-    z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ull; z = (z ^ (z >> 27)) * 0x94D049BB133111EBull; z ^= z >> 31;
-    uint64_t n = atomic_fetch_add(&g_detrng_n, 1) + 1; if (n == 1 || n % 1000 == 0) LOG("DM_DETCLOCK: deterministic entropy call %llu", (unsigned long long)n);
-    return z;
-}
-static void entropy_fill(void *p, size_t n) {
-    if (!detclock_cfg()) { arc4random_buf(p, n); return; }
-    for (size_t i = 0; i < n; i += 8) { uint64_t v = dm_entropy64(); memcpy((uint8_t *)p + i, &v, n - i < 8 ? n - i : 8); }
-}
-// Taken over also where a module defines it (plan item 64i; GirlNet does): the sdk's own goes to its random generator, and as both games' sdk
-// does, more than 256 bytes are refused (-1; the sdk sets errno 5 too, which the host cannot reach)
-HLE_FORCE_OPT("getentropy", "libc getentropy: the host's entropy stream", int, g_getentropy, void *p, size_t n) {
+
+int guest_clock_frozen_for(int reason) { HOLD(&g_freeze_lock); return g_freeze_reasons >> reason & 1; }
+
+void dm_guest_frame_tick(void) { crash_watch_frame(); }   // every present: the watchdog sees the game alive
+
+// ---------- Random numbers: the console's come from a service ----------
+static void random_bytes(void *p, size_t n) { arc4random_buf(p, n); }
+TAKEOVERS(k_random) = {
+    ANSWER("_ZN2nn6crypto36GenerateCryptographicallyRandomBytesEPvm", random_bytes),
+    ANSWER("_ZN2nn2os19GenerateRandomBytesEPvm", random_bytes),
+};
+HLE_FORCE("getentropy", "random bytes, at most 256 at once", int, os_getentropy, void *p, size_t n) {
     if (n > 256) return -1;
-    entropy_fill(p, n); return 0;
+    random_bytes(p, n);
+    return 0;
 }
-// The SDK's random bytes (plan item 64i, as armyja's port): on the console they come from a csrng session, a service the host does not have, so a
-// game that asks reached std::terminate (Ace Attorney's save encryption). The host's entropy stream instead, deterministic with DM_DETCLOCK
-HLE_FORCE_OPT("_ZN2nn6crypto36GenerateCryptographicallyRandomBytesEPvm", "crypto random bytes: the host's entropy stream", void, h_crypto_random, void *p, size_t n) { entropy_fill(p, n); }
-HLE_FORCE_OPT("_ZN2nn2os19GenerateRandomBytesEPvm", "os random bytes: the host's entropy stream", void, h_os_random, void *p, size_t n) { entropy_fill(p, n); }
+
+// ---------- The end of the program: SIGTERM, the quit command, the app terminated ----------
+int dm_fs_save_pending(void);   // hle_fs.c: the game wrote to its save and has not committed yet
+int dm_oe_exit_section(void);   // hle_oe.c: the game is inside a section an exit must not cut
+// What a front end may do more, by a function of its own: note an orderly exit (iOS), tell the player that a save was not written
+__attribute__((weak)) void dm_exit_note(void) {}
+__attribute__((weak)) void front_save_failed(int error) { (void)error; }
+
+enum { QUIT_WAIT_S = TARGET_OS_OSX ? 15 : 3 };     // iOS ends a terminating app soon after
+
+static bool busy_saving(void) { return dm_fs_save_pending() || dm_oe_exit_section(); }
+static void exit_late(void) {
+    LOG("[red] exit did not finish within 1.5 s, exiting now");
+    _exit(0);
+}
+
+void dm_host_shutdown(const char *why) {
+    static atomic_flag once = ATOMIC_FLAG_INIT;
+    if (atomic_flag_test_and_set(&once)) return;
+    dm_exit_note();
+    LOG("%s received: exiting", why);
+    for (uint64_t end = now_ns() + QUIT_WAIT_S * 1000000000ull; busy_saving() && now_ns() < end;) usleep(10000);
+    if (busy_saving()) LOG("[red] exiting while the game is saving");
+    dm_after_ms(1500, exit_late);
+    dm_audio_suspend(1);
+    dm_gfx_suspend(1);
+    _exit(0);
+}
+static void on_term(void) { dm_host_shutdown("SIGTERM"); }
+void dm_term_install(void) { dm_on_signal(SIGTERM, on_term); }

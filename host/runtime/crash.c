@@ -1,4 +1,4 @@
-// The crash report, the page fault hooks, and the watch that ends a test run. The unit tests of the graphics layer link this file without the services.
+// The crash report and the watch that ends a test run. The unit tests of the graphics layer link this file without the services.
 #include <dlfcn.h>
 #include <fcntl.h>
 #include <signal.h>
@@ -89,27 +89,13 @@ static void print_frame(void *unused, uint64_t a) {
 }
 void dm_backtrace(uint64_t fp) { fprintf(stderr, "[dm] bt:"); walk(fp, print_frame, NULL); fputc('\n', stderr); }
 
-static void (*g_threads)(void), (*g_graphics)(void);
+static void (*g_threads)(void);
 void crash_set_dump_hook(void (*fn)(void)) { g_threads = fn; }
-void crash_set_wait_dump(void (*fn)(void)) { g_graphics = fn; }
-
-// ---------- Page fault hooks: before any report ----------
-enum { MAX_HOOK = 4 };
-static int (*g_fault[MAX_HOOK])(void *addr, int is_write, void *uc); static int g_nfault;
-static void (*g_write_prep)(void *addr, size_t len);
-void dm_fault_hook_register(int (*fn)(void *addr, int is_write, void *uc)) {
-    if (g_nfault == MAX_HOOK) die("too many fault hooks");
-    g_fault[g_nfault++] = fn;
-}
-void dm_guest_write_prep_register(void (*fn)(void *addr, size_t len)) { g_write_prep = fn; }
-void dm_guest_write_prepare(void *addr, size_t len) { if (g_write_prep) g_write_prep(addr, len); }
 
 static volatile sig_atomic_t g_signal;
 static void give_up(int sig) { (void)sig; _exit(128 + g_signal); }   // the second part waits for a lock the crashing thread holds
 static void on_crash(int sig, siginfo_t *si, void *context) {
     ucontext_t *uc = context;
-    if (sig == SIGSEGV || sig == SIGBUS)
-        for (int i = 0; i < g_nfault; i++) if (g_fault[i](si->si_addr, uc_esr(uc) >> 6 & 1, uc)) return;
     write_report(sig, si, uc);
     g_signal = sig; signal(SIGALRM, give_up); alarm(3);   // (before Android's "not responding" at 5 s)
     fprintf(stderr, "[dm] in"); print_frame(NULL, UC_PC(uc)); print_frame(NULL, UC_LR(uc)); fputc('\n', stderr);
@@ -149,7 +135,6 @@ static void *watch(void *seconds) {
         if (now - last < STUCK_S * 1000000000ull) continue;
         LOG("[red] no frame for %d s: the run is stuck", STUCK_S);
         if (g_threads) g_threads();
-        if (g_graphics) g_graphics();
         _exit(WATCH_EXIT);
     }
 }

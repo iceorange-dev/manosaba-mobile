@@ -7,9 +7,9 @@ RULES := $(wildcard $(GAMEDIR)/rules.py)
 # The product this host expects (loader.c compares): tools/patch_nso.py and the game's rules as they are now
 STAMP := $(shell python3 ../tools/rewriter_stamp.py $(RULES))
 MACOS_MIN = 15.0
-SRC = config.c $(sort $(wildcard runtime/*.[cS] diag/*.c game/*.c hle/*.c front/*.[cm] media/*.m cloud/*.[cm] $(GAMEDIR)/*.c)) $(PROFILE)
+SRC = config.c $(sort $(wildcard runtime/*.[cS] hle/*.c front/*.[cm] media/*.m cloud/*.[cm] $(GAMEDIR)/*.c)) $(PROFILE)
 GFX = $(sort $(wildcard ../gfx/*.c ../gfx/nvn/*.c ../gfx/nvn/core/*.c ../gfx/nvn/metal/*.m ../gfx/tex/*.c))
-HDR = $(wildcard *.h runtime/*.h ../gfx/nvn/*.h ../gfx/nvn/*/*.h ../gfx/nvn/*/*.inc ../gfx/tex/*.h)
+HDR = $(wildcard *.h hle/*.h runtime/*.h ../gfx/nvn/*.h ../gfx/nvn/*/*.h ../gfx/nvn/*/*.inc ../gfx/tex/*.h)
 FRAMEWORKS = $(addprefix -framework ,Cocoa QuartzCore Metal MetalFX AudioToolbox CoreAudio ImageIO UniformTypeIdentifiers GameController CoreHaptics Network \
 	AVFoundation CoreMedia CoreVideo)
 WARN = -Wall -Wextra -Wswitch-enum -Werror -Wno-unused-function -Wno-unused-parameter -Wno-missing-field-initializers

@@ -1,92 +1,41 @@
-// link: host/hle/hle_swkbd.c
-// swkbd unit test (takes seconds): lay out a ShowKeyboardArg by hand following the SDK layout, have swkbd_show write back the String, and all expected bytes are computed by hand.
-#include "../hle.h"
-#include <stdio.h>
+// The software keyboard (hle/hle_swkbd.c): the applet's arguments laid out by hand, the front end's answer written back as the SDK's String.
+#include "../hle/hle_swkbd.c"
 
-Result swkbd_show(void *out, const void *arg, int (*input)(const char *, const char *, const char *, const char *, int, char *, int));
-int front_text_input(const char *t, const char *s, const char *g, const char *i, int m, char *o, int c) { (void)t; (void)s; (void)g; (void)i; (void)m; (void)o; (void)c; return -1; }
-
-static int fails, checks;
-#define CHECK(c, ...) do { checks++; if (!(c)) { fails++; printf("  FAIL "); printf(__VA_ARGS__); printf("\n"); } } while (0)
-
-// Input stub: record the arguments received and return as configured
-static const char *g_reply; static int g_ret, g_called; static char g_title[256], g_init[256]; static int g_max;
-static int stub(const char *t, const char *s, const char *g, const char *i, int m, char *o, int c) {
-    (void)s; (void)g; g_called++; snprintf(g_title, sizeof g_title, "%s", t); snprintf(g_init, sizeof g_init, "%s", i); g_max = m;
-    if (g_ret > 0) snprintf(o, c, "%s", g_reply);
-    return g_ret;
+static const char *g_typed;   // NULL: cancelled
+static char g_title[64], g_text[64];
+static int g_frozen;
+void guest_clock_freeze_for(int reason, int on) { g_frozen += on ? reason : -reason; }
+int front_text_input(const char *title, const char *subtitle, const char *guide, const char *text, int max, char *out, int capacity) {
+    (void)subtitle; (void)guide; (void)max;
+    strlcpy(g_title, title, sizeof g_title);
+    strlcpy(g_text, text, sizeof g_text);
+    if (g_typed && g_frozen) strlcpy(out, g_typed, (size_t)capacity);
+    return g_typed != NULL;
 }
+static int g_checks, g_failed;
+#define CHECK(c) do { g_checks++; if (!(c)) { g_failed++; printf("line %d: %s\n", __LINE__, #c); } } while (0)
 
-static uint8_t arg[0x500], work[0x1000], sbuf[0x7d4];
-static struct { uint8_t *p; uint64_t n; } str = {sbuf, sizeof sbuf};
-static void mkarg(int utf8, int maxlen, const uint16_t *init, int ilen) {
-    memset(arg, 0, sizeof arg); memset(work, 0, sizeof work); memset(sbuf, 0xAA, sizeof sbuf);
-    static const uint16_t title[] = {0x8D77, 0x540D, 0};                 // U+8D77 U+540D, "Name" in Chinese
-    memcpy(arg + 0x24, title, sizeof title);
-    memcpy(arg + 0x3ac, &maxlen, 4); arg[0x3bd] = (uint8_t)utf8;
-    int off = 0x14; memcpy(arg + 0x3c0, &off, 4); memcpy(arg + 0x3c4, &ilen, 4);   // the way SetInitialTextUtf8 writes it
-    memcpy(work + off, init, (size_t)ilen * 2);
-    uint8_t *w = work; memcpy(arg + 0x4d0, &w, 8);
-    g_called = 0;
+static uint8_t g_out[0x7d4];
+static Result show(const char *typed, bool utf8, int max) {
+    static uint16_t work[] = {0, 0, 'H', 0xD83D, 0xDE00, 0};   // "H" and U+1F600, 4 bytes in
+    keyboard_arg arg = {.title = {0x8D77, 0x540D}, .max_units = max, .wants_utf8 = utf8, .text_offset = 4, .text_units = 3, .work = (uint8_t *)work};
+    keyboard_text out = {g_out, sizeof g_out};
+    memset(g_out, 0xAA, sizeof g_out);
+    g_typed = typed;
+    return keyboard_show(&out, &arg);
 }
-static int bytes_eq(const uint8_t *want, size_t n) {   // the first n bytes equal the expectation, and everything after to the end of the buffer is 0
-    if (memcmp(sbuf, want, n)) return 0;
-    for (size_t i = n; i < sizeof sbuf; i++) if (sbuf[i]) return 0;
-    return 1;
+static bool wrote(const void *bytes, size_t n) {   // and zeros after them
+    for (size_t i = n; i < sizeof g_out; i++) if (g_out[i]) return false;
+    return !memcmp(g_out, bytes, n);
 }
-
-void guest_clock_freeze_for(int reason, int on) { (void)reason; (void)on; }   // the real implementation is in hle_os.c; the unit test does not care about the clock
 int main(void) {
-    unsetenv("DM_KBD");
-    static const uint16_t hero[] = {'H', 'e', 'r', 'o'};
-
-    printf("1 confirmed, UTF-8 output (as games use it)\n");
-    mkarg(1, 16, hero, 4); g_ret = 1; g_reply = "\u00dcn\u00ef\u540d";
-    Result r = swkbd_show(&str, arg, stub);
-    static const uint8_t w1[] = {0xC3, 0x9C, 0x6E, 0xC3, 0xAF, 0xE5, 0x90, 0x8D, 0x00};   // U+00DC n U+00EF U+540D + terminating 0
-    CHECK(r == 0, "Result %#x, want 0", r);
-    CHECK(bytes_eq(w1, sizeof w1), "UTF-8 bytes written back differ");
-    CHECK(!strcmp(g_title, "\xE8\xB5\xB7\xE5\x90\x8D"), "title decoded as \"%s\", want U+8D77 U+540D", g_title);
-    CHECK(!strcmp(g_init, "Hero"), "initial text decoded as \"%s\", want Hero", g_init);
-    CHECK(g_max == 16, "limit %d, want 16", g_max);
-
-    printf("2 cancelled -> 0x29F, buffer untouched\n");
-    mkarg(1, 16, hero, 4); g_ret = 0;
-    r = swkbd_show(&str, arg, stub);
-    CHECK(r == 0x29F, "Result %#x, want 0x29F", r);
-    CHECK(sbuf[0] == 0xAA && sbuf[sizeof sbuf - 1] == 0xAA, "buffer changed on cancel");
-
-    printf("3 no window (input returns -1) -> cancel, 0x29F\n");
-    mkarg(1, 16, hero, 4); g_ret = -1;
-    CHECK(swkbd_show(&str, arg, stub) == 0x29F, "no window did not return cancel");
-
-    printf("4 UTF-16 output (isUseUtf8 = 0)\n");
-    mkarg(0, 16, hero, 0); g_ret = 1; g_reply = "A\u540d";
-    r = swkbd_show(&str, arg, stub);
-    static const uint8_t w4[] = {0x41, 0x00, 0x0D, 0x54, 0x00, 0x00};   // 'A' U+540D terminating 0 (little endian)
-    CHECK(r == 0 && bytes_eq(w4, sizeof w4), "UTF-16 bytes written back differ");
-    CHECK(g_init[0] == 0, "initial length 0 must give no initial text");
-
-    printf("5 truncated to the maximum length (3 characters)\n");
-    mkarg(1, 3, hero, 4); g_ret = 1; g_reply = "ABCDE";
-    swkbd_show(&str, arg, stub);
-    static const uint8_t w5[] = {'A', 'B', 'C', 0};
-    CHECK(bytes_eq(w5, sizeof w5), "truncation result differs");
-
-    printf("6 truncation keeps surrogate pairs whole (limit 2 units, a + U+1F600 needs 3)\n");
-    mkarg(1, 2, hero, 4); g_ret = 1; g_reply = "a\xF0\x9F\x98\x80";
-    swkbd_show(&str, arg, stub);
-    static const uint8_t w6[] = {'a', 0};
-    CHECK(bytes_eq(w6, sizeof w6), "surrogate pair split, or not truncated");
-
-    printf("7 DM_KBD gives the text: no input box\n");
-    setenv("DM_KBD", "Kbd", 1);
-    mkarg(1, 16, hero, 4); g_ret = 0;
-    r = swkbd_show(&str, arg, stub);
-    static const uint8_t w7[] = {'K', 'b', 'd', 0};
-    CHECK(r == 0 && bytes_eq(w7, sizeof w7) && g_called == 0, "DM_KBD path differs (input box called %d times)", g_called);
-    unsetenv("DM_KBD");
-
-    printf("t_swkbd: %d/%d passed\n", checks - fails, checks);
-    return fails != 0;
+    CHECK(show("\u00dcn\u540d", true, 16) == RES_OK && wrote("\u00dcn\u540d", 6) && !g_frozen);
+    CHECK(!strcmp(g_title, "\u8d77\u540d") && !strcmp(g_text, "H\U0001F600"));
+    CHECK(show(NULL, true, 16) == RESULT_CANCELLED && g_out[0] == 0xAA);
+    CHECK(show("A\u540d", false, 16) == RES_OK && wrote((uint16_t[]){'A', 0x540D}, 4));
+    CHECK(show("ABCDE", true, 3) == RES_OK && wrote("ABC", 3));
+    CHECK(show("a\U0001F600", true, 2) == RES_OK && wrote("a", 1));     // no half of a pair
+    CHECK(show("a\U0001F600", false, 0) == RES_OK && wrote((uint16_t[]){'a', 0xD83D, 0xDE00}, 6));
+    printf("t_swkbd: %d checks, %d failed\n", g_checks, g_failed);
+    return g_failed != 0;
 }

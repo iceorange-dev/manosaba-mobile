@@ -16,9 +16,7 @@
 
 static CAMetalLayer *g_layer;
 static CADisplayLink *g_rate;
-static _Atomic int g_screen_hz;
 void *front_metal_layer(void) { return (__bridge void *)g_layer; }
-int front_ios_screen_hz(void) { return atomic_load(&g_screen_hz); }   // gfx/nvn/mtl/texdump.m
 
 // ---------- The picture and its touches ----------
 @interface DmPicture : UIView
@@ -71,7 +69,6 @@ static DmPicture *g_picture;
     if (!screen) return;
     dm_rect r = dm_fit_rect((dm_rect){0, 0, s.width, s.height}, (double)dm_game.screen_w / dm_game.screen_h, cut, [self cutouts:cut on:screen]);
     g_picture.frame = CGRectMake(r.x, r.y, r.w, r.h);
-    atomic_store(&g_screen_hz, (int)screen.maximumFramesPerSecond);
     if (app_renders_native) dm_game_native_screen((unsigned)px.width, (unsigned)px.height);
 }
 - (void)safeAreaInsetsDidChange { [super safeAreaInsetsDidChange]; [self setNeedsLayout]; }

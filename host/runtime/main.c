@@ -29,7 +29,6 @@ static void load(void) {
     LOG("game %s %s, product %s", dm_game.id, dm_game.version, c->product);
     crash_install(); crash_set_dump_hook(svc_thread_dump); dm_term_install();
     if (c->watch_s) crash_watch_start(c->watch_s);
-    dm_config_publish();
     load_modules(c->product, dm_game.modules);
     hid_keys_init(); dm_cmd_start();
 }

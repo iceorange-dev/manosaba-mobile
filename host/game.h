@@ -25,7 +25,3 @@ extern const dm_game_profile dm_game;
 // games/<id>/graphics.c
 void dm_game_boot(void);                               // on the guest's main thread, right before nnMain
 void dm_game_native_screen(unsigned w, unsigned h);    // the setting "Native": the window is on a screen of w x h pixels now (any thread)
-
-// hle_fs.c still calls these two; they do nothing (game/game.c)
-void dm_game_mount_save(const char *dir);
-void dm_game_save_precommit(const char *workdir);

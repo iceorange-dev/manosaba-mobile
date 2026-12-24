@@ -28,8 +28,6 @@ static void bad_frame(void) { crash_install(); __asm__ volatile("mov x29, #0x100
 static int recurse(int n) { volatile char b[4096]; b[0] = (char)n; return recurse(n + 1) + b[0]; }
 static void *overflow(void *u) { (void)u; crash_thread_init(); return (void *)(intptr_t)recurse(0); }
 static void small_stack(void) { crash_install(); pthread_t t; pthread_create(&t, NULL, overflow, NULL); pthread_join(t, NULL); }
-static int handled(void *addr, int is_write, void *uc) { _exit(addr == (void *)16 && is_write && uc ? 7 : 8); }
-static void hooked(void) { crash_install(); dm_fault_hook_register(handled); crash(); }
 static void timed(void) { crash_watch_start(1); for (;;) { crash_watch_frame(); usleep(10000); } }
 
 int main(void) {
@@ -40,7 +38,6 @@ int main(void) {
         "stderr's lock held elsewhere: the first part, and an end after 3 s (%.0f s)", g_took);
     CHECK(child(bad_frame) == 128 + SIGSEGV && strstr(g_err, "CRASH signal 11"), "a corrupt frame pointer: %s", g_err);
     CHECK(child(small_stack) == 128 + SIGSEGV || strstr(g_err, "CRASH signal 10"), "a stack overflow, on the thread's signal stack: %s", g_err);
-    CHECK(child(hooked) == 7, "a fault hook comes first, told of the write");
     CHECK(child(timed) == 128 + SIGALRM && strstr(g_err, "time is up"), "the watch ends a run at its time: %s", g_err);
     return checked();
 }

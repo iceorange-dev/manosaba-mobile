@@ -2,7 +2,6 @@
 // The loader's symbol binding and relocation on modules made here: rtld's order, visibility, weak imports, takeovers, packed relocations.
 #include "../runtime/loader.c"
 #include "check.h"
-struct dm_flags g_flag;
 static int asked_weak = -1;
 uint64_t resolve_import(module_t *m, const char *name, int weak) { (void)m; asked_weak = weak; return strcmp(name, "from_host") ? 0 : 0x77; }
 void gate_register(uint64_t ret, const char *kind, int arg, uint64_t orig) { (void)ret; (void)kind; (void)arg; (void)orig; }

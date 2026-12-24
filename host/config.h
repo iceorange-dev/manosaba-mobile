@@ -10,7 +10,7 @@ typedef struct {
     // Folders and files; the first six default to the profile's workspace under DM_ROOT
     const char *product;                       // DM_PRODUCT, or dmhost's argument: the rewritten modules (tools/build_product.sh)
     const char *romfs, *sysfont;               // DM_ROMFS, DM_SYSFONT
-    const char *shader_map, *shaders;          // DM_NVN_SHMAP; DM_MSL_DIR (Metal libraries) or DM_VK_SHADERS (Vulkan bundle)
+    const char *shaders;                       // DM_MSL_DIR (Metal libraries) or DM_VK_SHADERS (Vulkan bundle)
     const char *save, *temp, *cache;           // DM_SAVE, DM_TEMP, DM_CACHE
     const char *pipeline_cache;                // DM_VK_PCACHE; NULL: none kept
     // The player's choices
@@ -26,4 +26,3 @@ typedef struct {
 } dm_config;
 
 const dm_config *dm_cfg(void);
-void dm_config_publish(void);   // the workspace defaults as environment variables, for the readers in host/hle and gfx that still use getenv

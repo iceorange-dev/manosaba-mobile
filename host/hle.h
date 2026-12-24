@@ -20,16 +20,12 @@ typedef struct { const char *name; void *fn; } hle_force_ent;
     static ret cname(__VA_ARGS__);                                                                \
     DM_TABLE(swforce) static const hle_force_ent hle_force_##cname = {mangled, (void *)cname}; \
     static ret cname(__VA_ARGS__)
-#define HLE_FORCE_OPT HLE_FORCE
 uint64_t resolve_import(module_t *m, const char *name, int weak);     // what a reference no module defines gets
 void gate_register(uint64_t ret_addr, const char *kind, int arg, uint64_t orig);
 
-uint64_t dm_guest_frame(void);
 int dm_fs_host_file(const char *path, char *out, size_t n);           // the host file behind a guest path; 0: none
 
 // The front end's side of a console's state
-int dm_opmode(void);                    // 0 handheld, 1 docked
-void dm_set_opmode(int m);
 void dm_focus_set(int st);              // 1 in focus, 2 out of focus, 3 background
 int dm_focus_now(void);
 void dm_audio_suspend(int on);

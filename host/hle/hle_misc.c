@@ -1,75 +1,120 @@
-// Miscellaneous service layer: add-on content / shop / error applet / profanity filter / server name resolution / parental controls / software keyboard.
-// On the real device each goes through IPC or a system applet; the host gives results as single-player offline. Pure-computation SDK parts (hash, util, software Opus) are not taken over, the original implementation is used directly.
-#include "game.h"
-#include "hle.h"
+// Small services: the user, add-on content, the error applet, the word filter, and what the SDK asks about its own modules.
+#include "hle_local.h"
 
-// ---------- aoc add-on content / ec shop ----------
-// Owned add-on content = the profile's aoc list (game.json "aoc", default none). Only for DLC that is an unlock ticket whose content already ships in
-// the main RomFS: the host mounts no add-on content data
-HLE_FORCE("_ZN2nn3aoc17CountAddOnContentEv", "add-on content count: the profile's aoc list", int, h_aoc_Count, void) { return dm_game.aoc_n; }
-// ListAddOnContent(out, start index, max count): writes the owned indices from the start index on, returns how many
-HLE_FORCE("_ZN2nn3aoc16ListAddOnContentEPiii", "add-on content list: the profile's aoc list", int, h_aoc_List, int *out, int off, int n) {
-    int w = 0;
-    for (int i = off; i >= 0 && i < dm_game.aoc_n && w < n; i++) out[w++] = dm_game.aoc[i];
-    return w;
+// ---------- nn::account: one local user, always signed in ----------
+typedef struct { uint64_t v[2]; } user_id;
+typedef struct { user_id user; uint64_t open; } user_handle;
+static const user_id k_user = {{0x78626c0000000001, 0x53574e4154495645}};   // (any but 0)
+
+HLE_FORCE("_ZN2nn7account13ListOpenUsersEPiPNS0_3UidEi", "the local user", Result, user_list, int *count, user_id *out, int max) {
+    *count = max > 0;
+    if (max > 0) *out = k_user;
+    return RES_OK;
 }
-// The event object is created on demand by the nn::os side table (not signaled), the game waiting on it only times out / gets not-signaled
-HLE_FORCE("_ZN2nn3aoc31GetAddOnContentListChangedEventEPNS_2os11SystemEventE", "add-on content change event: bound to a kernel event, never signalled (games poll it with TryWait and abort when it is not initialized)", void, h_aoc_GetEv, void *ev) { hle_bind_system_event(ev, 0); }
-HLE_FORCE("_ZN2nn2ec24ShowShopAddOnContentListEv", "shop applet (out of scope): no-op", void, h_ec_ShowShop, void) { LOG("ec::ShowShopAddOnContentList (cut)"); }
-
-// ---------- prepo play reports (telemetry): saving / sending report success, nothing is kept or sent. The Add / Set calls only fill the game's own
-// buffer and stay in the SDK; Save goes to the prepo service through sm (TotK aborted there). From nxnative's hle_offline.c (seedds, MIT) ----------
-HLE_FORCE_OPT("_ZN2nn5prepo10PlayReport4SaveERKNS_7account3UidE", "play report save (user): not sent, success", Result, h_prepo_SaveU, void *self, const void *uid) { (void)self; (void)uid; return RES_OK; }
-HLE_FORCE_OPT("_ZN2nn5prepo10PlayReport4SaveEv", "play report save: not sent, success", Result, h_prepo_Save, void *self) { (void)self; return RES_OK; }
-HLE_FORCE_OPT("_ZN2nn5prepo27AddInternetConnectionStatusEPNS0_10PlayReportEPKcS4_S4_", "play report connection status: asks the service on the console; nothing added, success",
-              Result, h_prepo_AddNet, void *rep, const char *a, const char *b, const char *c) { (void)rep; (void)a; (void)b; (void)c; return RES_OK; }
-HLE_FORCE_OPT("_ZN2nn5prepo28RequestImmediateTransmissionEv", "play report upload now: not sent, success", Result, h_prepo_Tx, void) { return RES_OK; }
-
-// ---------- err error applet: printed by the host ----------
-HLE_FORCE("_ZN2nn3err9ShowErrorENS_6ResultE", "error applet; the host logs module / description", void, h_err_ShowError, Result r) {
-    LOG("err::ShowError Result=%#x (module %u, description %u)", r, r & 0x1ff, (r >> 9) & 0x1fff);
+HLE_FORCE("_ZN2nn7account16ShowUserSelectorEPNS0_3UidERKNS0_21UserSelectionSettingsE", "the local user", Result, user_select, user_id *out) {
+    *out = k_user;
+    return RES_OK;
 }
-
-// ---------- ngc profanity filter: the word list is in a system data save (mounted via IPC); single-player has no text visible to others, always judged as no profanity ----------
-HLE_FORCE("_ZN2nn3ngc15ProfanityFilterC1Ev", "profanity filter (word list in system save data); not created", void, h_ngc_Ctor, void *self) { (void)self; }
-HLE_FORCE("_ZN2nn3ngc15ProfanityFilterD1Ev", "profanity filter", void, h_ngc_Dtor, void *self) { (void)self; }
-HLE_FORCE("_ZN2nn3ngc15ProfanityFilter10InitializeEPvm", "profanity filter initialization; no word list", Result, h_ngc_Init, void *self, void *work, uint64_t sz) { (void)self; (void)work; (void)sz; return RES_OK; }
-HLE_FORCE("_ZN2nn3ngc15ProfanityFilter17GetContentVersionEv", "word list version: 0", uint32_t, h_ngc_Ver, void *self) { (void)self; return 0; }
-HLE_FORCE("_ZN2nn3ngc15ProfanityFilter19CheckProfanityWordsEPjjPPKcm", "profanity check: never matches", Result, h_ngc_Check, void *self, uint32_t *masks, uint32_t pat, const char **words, uint64_t n) {
-    (void)self; (void)pat; (void)words;
-    for (uint64_t i = 0; i < n; i++) masks[i] = 0;
+HLE_FORCE("_ZN2nn7account22TryOpenPreselectedUserEPNS0_10UserHandleE", "the local user", unsigned, user_preselected, user_handle *out) {
+    *out = (user_handle){k_user, 1};
+    return 1;
+}
+HLE_FORCE("_ZN2nn7account8OpenUserEPNS0_10UserHandleERKNS0_3UidE", "the handle holds the id", Result, user_open, user_handle *out, const user_id *id) {
+    *out = (user_handle){*id, 1};
+    return RES_OK;
+}
+HLE_FORCE("_ZN2nn7account9GetUserIdEPNS0_3UidERKNS0_10UserHandleE", "the id in the handle", Result, user_get_id, user_id *out, const user_handle *h) {
+    *out = h->user;
+    return RES_OK;
+}
+HLE_FORCE("_ZN2nn7account11GetNicknameEPNS0_8NicknameERKNS0_3UidE", "33 bytes of UTF-8", Result, user_nickname, char *out) {
+    strncpy(out, "Player", 33);
     return RES_OK;
 }
 
-// ---------- nsd server name resolution / pctl free communication: networking, out of scope ----------
-HLE_FORCE("_ZN2nn3nsd7ResolveEPNS0_4FqdnERKS1_", "server name resolution (online, out of scope): fails", Result, h_nsd_Resolve, void *out, const void *in) { (void)out; (void)in; return RES_FAIL; }
-HLE_FORCE("_ZN2nn3nsd9ResolveExEPNS0_4FqdnERKS1_", "server name resolution (online, out of scope): fails", Result, h_nsd_ResolveEx, void *out, const void *in) { (void)out; (void)in; return RES_FAIL; }
-// bool arguments only look at the low 8 bits; returns bool
-HLE_FORCE("_ZN2nn4pctl25TryBeginFreeCommunicationEb", "parental control, free communication (online, out of scope): never allowed", unsigned, h_pctl_TryBegin, unsigned show_ui) { (void)show_ui; return 0; }
-HLE_FORCE("_ZN2nn4pctl20EndFreeCommunicationEv", "parental control, free communication", void, h_pctl_End, void) {}
+// ---------- Add-on content: the game has none; it aborts when the event of its list is not initialized ----------
+TAKEOVERS(k_add_on) = {
+    ANSWER("_ZN2nn3aoc17CountAddOnContentEv", answer_zero),
+    ANSWER("_ZN2nn3aoc16ListAddOnContentEPiii", answer_zero),
+};
+HLE_FORCE("_ZN2nn3aoc31GetAddOnContentListChangedEventEPNS_2os11SystemEventE", "never set", void, add_on_event, void *event) {
+    hle_bind_system_event(event, 0);
+}
 
-// swkbd software keyboard: see hle_swkbd.c
+HLE_FORCE("_ZN2nn3err9ShowErrorENS_6ResultE", "logged", void, error_show, Result r) {
+    LOG("[red] the game shows an error: Result %#x (module %u, description %u)", r, r & 0x1ff, r >> 9 & 0x1fff);
+}
+HLE_FORCE("_ZN2nn3ngc15ProfanityFilter19CheckProfanityWordsEPjjPPKcm", "no word is one", Result, words_check, void *filter, uint32_t *found, uint32_t patterns,
+          const char **words, uint64_t n) {
+    (void)filter; (void)patterns; (void)words;
+    memset(found, 0, n * sizeof *found);
+    return RES_OK;
+}
 
-// ---------- libc getenv: the guest's environment ----------
-// The console gives an application no environment variables, but libraries still read settings from it: IL2CPP's garbage collector (Boehm) reads
-// GC_PRINT_STATS, GC_FREE_SPACE_DIVISOR, GC_MAXIMUM_HEAP_SIZE, … when it starts. DM_GUEST_ENV="NAME=value;NAME=value" gives the guest such
-// variables; any other name goes to the SDK's own getenv.
-#include <string.h>
-HLE_FORCE_OPT("getenv", "guest environment: DM_GUEST_ENV, then the SDK's getenv", char *, h_getenv, const char *name) {
-    static char *(*orig)(const char *); static char env[2048]; static int init;
-    if (!init) { init = 1; const char *e = getenv("DM_GUEST_ENV"); if (e) { snprintf(env, sizeof env, "%s", e); LOG("DM_GUEST_ENV: %s", env); }
-                 for (int i = 0; i < g_nmod; i++) if (!strcmp(g_mod[i].name, "sdk")) orig = (char *(*)(const char *))module_sym(&g_mod[i], "getenv"); }
-    size_t n = name ? strlen(name) : 0;
-    for (char *p = env; n && *p; ) {
-        char *end = strchr(p, ';'); size_t len = end ? (size_t)(end - p) : strlen(p);
-        if (len > n && p[n] == '=' && !strncmp(p, name, n)) {
-            static char val[16][256]; static int k; char *v = val[k++ & 15]; size_t vl = len - n - 1; if (vl > 255) vl = 255;
-            memcpy(v, p + n + 1, vl); v[vl] = 0;
-            { static int said; if (said++ < 32) LOG("guest getenv(\"%s\") = \"%s\" (DM_GUEST_ENV)", name, v); }
-            return v;
-        }
-        p += len + (end != NULL);
+// ---------- The modules: the SDK finds its own in the console's memory map, where the host's are not ----------
+HLE_FORCE("_ZN2nn2ro13GetBufferSizeEPmPKv", "none is loaded while the game runs", Result, modules_buffer, size_t *out) { *out = 0; return RES_OK; }
+HLE_FORCE("_ZN2nn2ro12LookupSymbolEPmPKc", "as dlsym", Result, modules_symbol, uint64_t *out, const char *name) {
+    uint64_t p = (uint64_t)guest_sym(name);
+    if (!p) return RES_FAIL;
+    *out = p;
+    return RES_OK;
+}
+
+// For the SDK's C++ unwinder: the module pc is in and where its eh_frame_hdr is (from the MOD0 header, offsets relative to it)
+typedef struct { uint64_t base, size, eh_offset, eh_size; } exception_info;
+HLE_FORCE("_ZN2nn2ro6detail16GetExceptionInfoEPNS1_13ExceptionInfoEm", "from the MOD0 header", uint32_t, modules_exception, exception_info *out, uint64_t pc) {
+    const module_t *m = module_of((const void *)pc);
+    if (!m) return 0;
+    uint32_t mod0;
+    int32_t eh[2];
+    memcpy(&mod0, m->base + 4, sizeof mod0);
+    memcpy(eh, m->base + mod0 + 0x10, sizeof eh);
+    *out = (exception_info){(uint64_t)m->base, m->size, mod0 + (uint64_t)(int64_t)eh[0], (uint64_t)(eh[1] - eh[0])};
+    return 1;
+}
+
+// nn::diag's list of modules: ModuleInfo entries from the front of the buffer, their paths and build ids from its end backward. Unity finds main by its
+// path, which the linker leaves at the start of .rodata: {.., u32 length at +0x10, text}. The id is the module's GNU build id note
+typedef struct { const char *path; uint64_t base, size; const uint8_t *id; uint64_t id_size, flags; } module_info;
+_Static_assert(sizeof(module_info) == 0x30, "nn::diag::ModuleInfo");
+static module_info g_info[MAX_MOD];
+
+static module_info describe(const module_t *m) {
+    enum { NOTE_BUILD_ID = 3 };
+    const uint8_t *ro = m->base + m->ro_off;
+    module_info info = {.path = (const char *)ro + 0x14, .base = (uint64_t)m->base, .size = m->size};
+    const uint32_t *note = (const uint32_t *)ro, *end = (const uint32_t *)(m->base + m->size - 0x30);   // {name size, id size, type, "GNU", id}
+    while (note < end && !(note[0] == 4 && note[2] == NOTE_BUILD_ID && !memcmp(&note[3], "GNU", 4))) note++;
+    if (note < end) { info.id = (const uint8_t *)&note[4]; info.id_size = note[1]; }
+    return info;
+}
+static int by_address(const void *a, const void *b) { const module_info *x = a, *y = b; return (x->base > y->base) - (x->base < y->base); }
+static void describe_all(void) {
+    for (int i = 0; i < g_nmod; i++) g_info[i] = describe(&g_mod[i]);
+    qsort(g_info, (size_t)g_nmod, sizeof *g_info, by_address);
+}
+static const module_info *all_modules(void) {
+    static pthread_once_t once = PTHREAD_ONCE_INIT;
+    pthread_once(&once, describe_all);
+    return g_info;
+}
+static size_t text_size(const module_info *m) { return strlen(m->path) + 1 + m->id_size; }
+
+HLE_FORCE("_ZN2nn4diag40GetRequiredBufferSizeForGetAllModuleInfoEv", "for the loaded modules", size_t, modules_list_size, void) {
+    size_t n = 0;
+    for (int i = 0; i < g_nmod; i++) n += sizeof(module_info) + text_size(&all_modules()[i]);
+    return n;
+}
+HLE_FORCE("_ZN2nn4diag16GetAllModuleInfoEPPNS0_10ModuleInfoEPvm", "the loaded modules", int, modules_list, module_info **out, uint8_t *buffer, size_t size) {
+    module_info *entry = *out = (module_info *)buffer;
+    uint8_t *text = buffer + size;
+    for (int i = 0; i < g_nmod; i++) {
+        const module_info *m = &all_modules()[i];
+        if ((size_t)(text - (uint8_t *)entry) < sizeof *entry + text_size(m)) return i;
+        *entry = *m;
+        entry->path = strcpy((char *)(text -= strlen(m->path) + 1), m->path);
+        entry->id = memcpy(text -= m->id_size, m->id, m->id_size);
+        entry++;
     }
-    { static int said; if (env[0] && said++ < 32) LOG("guest getenv(\"%s\") → the SDK's", name ? name : "(null)"); }   // listed only when DM_GUEST_ENV is in use
-    return orig ? orig(name) : NULL;
+    return g_nmod;
 }

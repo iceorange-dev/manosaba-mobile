@@ -33,7 +33,7 @@ static void *vsync_thread(void *a) {
     return NULL;
 }
 static void vsync_start(void) { pthread_t th; if (pthread_create(&th, NULL, vsync_thread, NULL)) die("cannot start the vsync thread"); pthread_detach(th); }
-HLE_FORCE_OPT("_ZN2nn2vi20GetDisplayVsyncEventEPNS_2os15SystemEventTypeEPNS0_7DisplayE", "display vsync event: bound to a kernel event, signaled at 60 Hz by a host thread", Result, h_vi_VsyncEv, void *ev, void *disp) {
+HLE_FORCE("_ZN2nn2vi20GetDisplayVsyncEventEPNS_2os15SystemEventTypeEPNS0_7DisplayE", "display vsync event: bound to a kernel event, signaled at 60 Hz by a host thread", Result, h_vi_VsyncEv, void *ev, void *disp) {
     (void)disp;
     if (g_vsync_ev && g_vsync_ev != ev) LOG("[red] vi::GetDisplayVsyncEvent: second event %p (only the first, %p, is driven)", ev, g_vsync_ev);
     if (!g_vsync_ev) { hle_bind_system_event(ev, 1); g_vsync_ev = ev; pthread_once(&g_vsync_once, vsync_start); }
