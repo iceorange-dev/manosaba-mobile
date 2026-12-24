@@ -1,15 +1,21 @@
 #!/usr/bin/env python3
-"""The rewriter's stamp: the first 16 hex digits of the SHA-256 of tools/patch_nso.py followed by the game's rules.py (when it has one).
-patch_nso.py writes it into each module's fixups.tsv header (# REWRITER), host/Makefile compiles the same value into the host
-(DM_REWRITER_STAMP), and the loader says so when a product was made by another rewriter or other rules (rebuild it with
-tools/build_product.sh). Idea from mush8's nxpatch stamp (GPL-3.0, idea only).
-Usage: rewriter_stamp.py [rules.py]  → prints the stamp"""
-import hashlib, os, sys
+"""Prints the rewriter's stamp for a game's rules: rewriter_stamp.py [rules.py]
 
-def stamp(rules=None):
-    h = hashlib.sha256(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'patch_nso.py'), 'rb').read())
-    if rules: h.update(open(rules, 'rb').read())
-    return h.hexdigest()[:16]
+The first 16 hex digits of the SHA-256 of the rewriter's sources and the rules. Every product carries it and every host is compiled with it, so the
+loader can say that a product was made by another rewriter (tools/build_product.sh makes it again)."""
+import hashlib
+import sys
+from pathlib import Path
+
+SOURCES = ('patch_nso.py', 'nso.py', 'a64.py')
+
+
+def stamp(rules: Path | None) -> str:
+    digest = hashlib.sha256()
+    for path in [Path(__file__).resolve().parent / name for name in SOURCES] + ([rules] if rules else []):
+        digest.update(path.read_bytes())
+    return digest.hexdigest()[:16]
+
 
 if __name__ == '__main__':
-    print(stamp(sys.argv[1] if len(sys.argv) > 1 and sys.argv[1] else None))
+    print(stamp(Path(sys.argv[1]) if len(sys.argv) > 1 else None))

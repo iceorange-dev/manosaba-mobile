@@ -6,15 +6,15 @@ what to check before going on. The game's profile, rewriter rules and host code 
 ```
 your console ──► ExeFS + RomFS + system fonts            (data/switch/…)
 tools/build_product.sh ─► product (rewritten modules)   ─► verify/regress.sh
-shaders: shader_extract.py ─► shmap_from_capture.py ─► dmsh_build.py ─► c1_guard.py
+shaders: shader_extract.py ─► dmsh_build.py (Android: dmsh_vk.py)
 make -C host ─► dmhost, a run on the Mac
-ios/run.sh build / install / push-data / launch;  android/run.sh;  tools/mac_app.sh
+ios/run.sh build / install / push-data / launch;  android/run.sh
 ```
 
 ## 0. Machine and workspace
 
-- Apple silicon Mac, macOS 26 (the host uses Metal 4; `make -C host dmhost_m3` builds for macOS 15+), Xcode with the iOS SDK and the Metal
-  toolchain (used: Xcode 27.0).
+- Apple silicon Mac, macOS 26 (the shader libraries for the Mac are still built for it; the host itself needs macOS 15), Xcode with the iOS SDK
+  and the Metal toolchain (`xcodebuild -downloadComponent MetalToolchain`).
 - Homebrew: `dotnet` (shader translator), `spirv-cross`, `xcodegen` (iOS project); `libimobiledevice` only for the live iOS log (`iproxy`).
 - Python 3 venv at `$DM_ROOT/build/cache/dm/venv` (the scripts' default interpreter, `DM_PY` overrides):
   `pip install -r tools/requirements.txt` and `pip install --no-deps -r engines/unity/requirements.txt`.
@@ -31,7 +31,7 @@ ios/run.sh build / install / push-data / launch;  android/run.sh;  tools/mac_app
 $DM_ROOT/data/switch/manosaba-2.0.4b/ExeFS    main, sdk, subsdk0, main.npdm
 $DM_ROOT/data/switch/manosaba-2.0.4b/RomFS
 $DM_ROOT/data/switch/sysfont                  *.bfttf (the console's shared fonts)
-$DM_ROOT/build/…                              product, shaders, stage map (paths in game.json)
+$DM_ROOT/build/…                              product, shaders (paths in game.json)
 $DM_ROOT/run/…                                logs, screenshots, saves of test runs
 ```
 
@@ -67,20 +67,18 @@ tools/build_product.sh            # output: the profile's workspace.product
 verify/regress.sh --fuzz          # must end with REGRESS OK
 ```
 
-Run both again whenever `tools/patch_nso.py` or `games/manosaba/rules.py` changes (the rewriter's stamp changes with them, and the host
-checks it).
+Run both again whenever `tools/patch_nso.py`, `nso.py`, `a64.py` or `games/manosaba/rules.py` changes (the rewriter's stamp changes with them, and the
+host checks it).
 
 ## 3. Shaders
 
-Every shader of the game is extracted from its files ([engines/unity/README.md](engines/unity/README.md)), mapped and translated. With
+Every shader of the game is extracted from its files ([engines/unity/README.md](engines/unity/README.md)) and translated. With
 `ws() { echo "$DM_ROOT/$(python3 tools/gen_game.py games/manosaba/game.json --get workspace.$1)"; }` and
 `PY=$DM_ROOT/build/cache/dm/venv/bin/python`:
 
 ```sh
 $PY engines/unity/shader_extract.py "$(ws romfs)/Data" "$(ws exefs)/main" "$(ws shader_capture)"
-python3 gfx/tools/shmap_from_capture.py "$(ws shader_capture)" "$(ws shader_map)"
 IOSOUT="$(ws msl_ios)" $PY gfx/tools/dmsh_build.py "$(ws shader_capture)" "$(ws msl_mac)"
-python3 gfx/tools/c1_guard.py "$(ws msl_mac)/b-$(python3 gfx/tools/dmsh_chain.py)" "$(ws c1)"
 ```
 
 `dmsh_build.py` prints a summary; every shader should be `ok`. If `gfx/tools/dmsh_chain.py --check-tools` reports that your spirv-cross or
@@ -98,19 +96,17 @@ DM_ROOT=$DM_ROOT DM_SAVE=… DM_TEMP=… DM_KEYS="RIGHT@8+0.2,A@10+0.2" DM_NVN_S
 ```
 
 `DM_KEYS` scripts input (buttons, sticks, touches) and `DM_NVN_SHOT` saves screenshots at given frames, so a run can be repeated; `DM_WATCH=<s>`
-stops it (exit 142 is the watchdog, not a crash). Every log line with `[red]` is something to look at. The switches are listed in
-[host/README.md](host/README.md) and [gfx/README.md](gfx/README.md); for a crash: `tools/fdis.py` / `symaddr.py` (disassembly with symbols),
-`DM_PROBE=module:offset`, `DM_CRASH_MEM`, `DM_WATCHPOINT`. Keep `tools/test.py` and `verify/regress.sh`
-passing ([DEVELOPMENT.md § Testing](DEVELOPMENT.md#testing)).
+stops it (exit 142 is the watchdog, not a crash). Every log line with `[red]` is something to look at. The settings are listed in
+[host/README.md](host/README.md#settings); for a crash: the report in the log and `tools/sdis.py` (disassembly with symbols). Keep `tools/test.py` and
+`verify/regress.sh` passing ([DEVELOPMENT.md § Testing](DEVELOPMENT.md#testing)).
 
-## 5. iPhone / iPad, Android and the Mac app
+## 5. iPhone / iPad and Android
 
 ```sh
 cp ios/local.env.example ios/local.env     # team, bundle ID, device; DM_FREE_ACCOUNT=1 for a free account
 ios/run.sh build && ios/run.sh install && ios/run.sh push-data && ios/run.sh launch
 DM_TARGET=android tools/build_product.sh $DM_ROOT/build/android/manosaba.b301    # Android: its product, then the shader bundle of step 3
 android/run.sh build && android/run.sh install && android/run.sh launch && android/run.sh push-data && android/run.sh launch
-tools/mac_app.sh                           # $DM_ROOT/out/macapp/<title>.app
 ```
 
 See [ios/README.md](ios/README.md); for Android, [DEVELOPMENT.md § Testing](DEVELOPMENT.md#testing). The app icon comes from the profile's

@@ -76,7 +76,8 @@ void mtl_init(void) {
 
 // ---------- Recording ----------
 void vk_begin(VkCommandBuffer cb) {
-    VkCommandBufferBeginInfo bi = {VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO, .flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT}; VK(vkBeginCommandBuffer(cb, &bi));
+    VkCommandBufferBeginInfo bi = {VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO, .flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT};
+    VK(vkBeginCommandBuffer(cb, &bi));
 }
 static void barrier(VkCommandBuffer cb, VkPipelineStageFlags2 to, VkAccessFlags2 access) {
     VkMemoryBarrier2 mb = {VK_STRUCTURE_TYPE_MEMORY_BARRIER_2, .srcStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, .srcAccessMask = VK_ACCESS_2_MEMORY_WRITE_BIT,
@@ -129,7 +130,9 @@ uint64_t mtl_sub_commit(void) {
     pthread_mutex_unlock(&g_mu);
     return f;
 }
-void vk_queue_submit(const VkSubmitInfo2 *si, VkFence fence) { pthread_mutex_lock(&V.qmu); VK(vkQueueSubmit2(V.q, 1, si, fence)); pthread_mutex_unlock(&V.qmu); }
+void vk_queue_submit(const VkSubmitInfo2 *si, VkFence fence) {
+    pthread_mutex_lock(&V.qmu); VK(vkQueueSubmit2(V.q, 1, si, fence)); pthread_mutex_unlock(&V.qmu);
+}
 static void queue_idle(void) { pthread_mutex_lock(&V.qmu); vkQueueWaitIdle(V.q); pthread_mutex_unlock(&V.qmu); }
 VkCommandBuffer vk_now_begin(void) { VK(vkResetCommandPool(V.dev, g_now_pool, 0)); vk_begin(g_now); vk_barrier_all(g_now); return g_now; }
 void vk_now_end(void) {

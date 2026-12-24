@@ -5,5 +5,4 @@ Sources/Info.plist
 Sources/DmIOS.entitlements
 # local device and signing settings (local.env.example)
 local.env
-project_free.yml
-project_m3.yml
+project.generated.yml

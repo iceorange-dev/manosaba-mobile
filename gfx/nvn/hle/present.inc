@@ -24,7 +24,8 @@ NVN(nvnWindowInitialize, NVNboolean, NVNwindow *w, const NVNwindowBuilder *b) {
     *o = (win_t){.magic = MAGIC('W', 'I', 'N', 'D'), .ntex = s->ntex, .interval = s->interval,
                  .nactive = s->nactive > 0 && s->nactive <= s->ntex ? s->nactive : s->ntex};
     memcpy(o->tex, s->tex, sizeof o->tex);
-    const nvn_texdesc *d = &((const tex_t *)o->tex[0])->d; LOG("[nvn] window: %d textures of %ux%u, format %#x, present interval %d", o->ntex, d->width, d->height, d->format, o->interval);
+    const nvn_texdesc *d = &((const tex_t *)o->tex[0])->d;
+    LOG("[nvn] window: %d textures of %ux%u, format %#x, present interval %d", o->ntex, d->width, d->height, d->format, o->interval);
     return 1;
 }
 GETTER(nvnWindowGetPresentInterval, int, NVNwindow, win_t, interval)
@@ -80,7 +81,8 @@ static void measure_frame(uint64_t ticket) {
 NVN(nvnQueuePresentTexture, void, NVNqueue *q, NVNwindow *w, int idx) {
     (void)q; win_t *o = (win_t *)w; uint64_t period = frame_period_ns(o);
     if (idx < 0 || idx >= o->ntex) { LOG("[red] PresentTexture: texture %d of %d", idx, o->ntex); return; }
-    gfx_enter(); o->ticket[idx] = mtl_present((const tex_t *)o->tex[idx], (double)period / 1e9, o->crop); gfx_leave();   // enqueued; the submission is already committed
+    // enqueued; the submission is already committed
+    gfx_enter(); o->ticket[idx] = mtl_present((const tex_t *)o->tex[idx], (double)period / 1e9, o->crop); gfx_leave();
     measure_frame(o->ticket[idx]);
     mtl_set_frame(++g_frame); dm_guest_frame_tick();
     uint64_t now = now_ns(); nvn_pacer p = {o->pace};

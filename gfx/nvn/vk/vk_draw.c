@@ -60,7 +60,8 @@ void nvn_be_clear_rect(const p_clear_color *color, const p_clear_ds *ds) {
     VkClearAttachment a = {0}; VkClearRect r = {scissor(), 0, 1};
     if (color) {
         if (color->mask != 0xf) RED_ONCE("a colour clear of channels %#x clears all four", (unsigned)color->mask);
-        a.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT; a.colorAttachment = (uint32_t)color->index; memcpy(a.clearValue.color.float32, color->rgba, sizeof color->rgba);
+        a.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT; a.colorAttachment = (uint32_t)color->index;
+        memcpy(a.clearValue.color.float32, color->rgba, sizeof color->rgba);
     } else {
         if (ds->depth_mask && P.depth) a.aspectMask |= VK_IMAGE_ASPECT_DEPTH_BIT;
         if (ds->stencil_mask & 255 && P.stencil) a.aspectMask |= VK_IMAGE_ASPECT_STENCIL_BIT;
@@ -121,7 +122,8 @@ static void *read_file(const char *path, size_t *n) {   // NULL: none
 static VkPipelineCache cache(void) {
     if (g_cache) return g_cache;
     size_t n = 0; void *data = read_file(dm_cfg()->pipeline_cache, &n);
-    VkPipelineCacheCreateInfo ci = {VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO, .initialDataSize = n, .pInitialData = data};   // (the driver ignores another driver's data)
+    // (the driver ignores another driver's data)
+    VkPipelineCacheCreateInfo ci = {VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO, .initialDataSize = n, .pInitialData = data};
     if (vkCreatePipelineCache(V.dev, &ci, NULL, &g_cache) != VK_SUCCESS) { ci.initialDataSize = 0; VK(vkCreatePipelineCache(V.dev, &ci, NULL, &g_cache)); }
     free(data); return g_cache;
 }
@@ -193,8 +195,10 @@ static void set_state(VkCommandBuffer cb) {
     p_scissor all = {0, 0, (int32_t)P.w, (int32_t)P.h}, *v = S.has_viewport ? &S.viewport : &all; VkRect2D sc = scissor();
     VkViewport flipped = {(float)v->x, (float)(v->y + v->h), (float)v->w, -(float)v->h, S.depth_range[0], S.depth_range[1]};
     vkCmdSetViewport(cb, 0, 1, &flipped); vkCmdSetScissor(cb, 0, 1, &sc);
-    vkCmdSetDepthBiasEnable(cb, (S.poly.offset_en & 4) != 0); vkCmdSetDepthBias(cb, S.offset.units, S.offset.clamp, S.offset.factor);   // (the bit for filled polygons)
-    vkCmdSetCullMode(cb, k_cull[S.poly.cull]); vkCmdSetFrontFace(cb, S.poly.front == NVN_FRONT_FACE_CCW ? VK_FRONT_FACE_COUNTER_CLOCKWISE : VK_FRONT_FACE_CLOCKWISE);
+    // (the bit for filled polygons)
+    vkCmdSetDepthBiasEnable(cb, (S.poly.offset_en & 4) != 0); vkCmdSetDepthBias(cb, S.offset.units, S.offset.clamp, S.offset.factor);
+    vkCmdSetCullMode(cb, k_cull[S.poly.cull]);
+    vkCmdSetFrontFace(cb, S.poly.front == NVN_FRONT_FACE_CCW ? VK_FRONT_FACE_COUNTER_CLOCKWISE : VK_FRONT_FACE_CLOCKWISE);
     vkCmdSetDepthTestEnable(cb, P.depth && S.ds.dt); vkCmdSetDepthWriteEnable(cb, P.depth && S.ds.dw); vkCmdSetDepthCompareOp(cb, vk_compare_op(S.ds.df));
     vkCmdSetStencilTestEnable(cb, P.stencil && S.ds.st);
     vkCmdSetStencilOp(cb, VK_STENCIL_FACE_FRONT_BIT, k_stencil_op[S.ds.fail_f], k_stencil_op[S.ds.zpass_f], k_stencil_op[S.ds.zfail_f], vk_compare_op(S.ds.sf_f));

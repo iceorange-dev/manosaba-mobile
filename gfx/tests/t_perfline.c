@@ -1,10 +1,5 @@
-// The fps / GPU line (nvn_perfline.h, plan item 106) fed with made-up times: 60 presents a second read 60 fps, then after a switch to 30 a second
-// read 30 once a second has passed (the window is the last second, not the run); frames on screen at 60 a second with every other one discarded
-// read "on screen 30" beside the game's 60, and a time that is not newer is not counted again; the GPU mean is that of the last 32 frames (32 at
-// 8 ms then 32 at 4 ms read 4.0); the ring wraps at 240 Hz and still reads 240; before any frame "no frame yet", before any GPU time "GPU –",
-// without screen times no screen part, 3 s after the last present "no frame for 3.0 s". Every time kept since the start
-// (-DDM_TEST_PERFLINE_SINCE_START) fails 3. No screen time for 1.5 s of presents (plan item 215: a mirrored iPhone reports none) reads
-// "on screen –", and the rate again once frames are shown; the old rate kept (-DDM_TEST_PERFLINE_STALE_SCREEN) fails 1.
+// The frame rate line (nvn_perfline.h) fed with made-up times: the rate of the last second, frames the display dropped, the GPU mean of the last 32
+// frames, a stall, a display that reports nothing (a mirrored iPhone), the ring at 240 Hz
 #include "../nvn/nvn_perfline.h"
 #include <string.h>
 static int n, fail;

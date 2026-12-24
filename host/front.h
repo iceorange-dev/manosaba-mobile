@@ -1,4 +1,4 @@
-// What a front end gives the host: front/front_mac.m, ios/Sources/front_ios.m, android/front_android.c, android/front_headless.c.
+// What a front end gives the host: front/front_mac.m, ios/Sources/front_ios.m, android/front_android.c.
 #pragma once
 #include <stdint.h>
 void front_run(void (*guest)(void));      // runs the guest; with a window, on a thread of its own

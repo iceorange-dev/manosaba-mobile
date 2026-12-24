@@ -19,7 +19,8 @@ void vk_bind_init(void) {
 }
 
 // ---------- Samplers ----------
-static struct { samp_par p; VkSampler made[2]; } g_samp[1 << 12] = {[0] = {.p = {.minf = NVN_MIN_FILTER_LINEAR, .magf = NVN_MAG_FILTER_LINEAR}}};   // by ID; 0: none bound
+// by ID; 0: none bound
+static struct { samp_par p; VkSampler made[2]; } g_samp[1 << 12] = {[0] = {.p = {.minf = NVN_MIN_FILTER_LINEAR, .magf = NVN_MAG_FILTER_LINEAR}}};
 static pthread_mutex_t g_mu = PTHREAD_MUTEX_INITIALIZER;
 void mtl_reg_samp(int id, const samp_par *p) {
     if (id <= 0 || id >= (int)(sizeof g_samp / sizeof *g_samp)) { RED_ONCE("sampler ID %d is not one of those kept", id); return; }

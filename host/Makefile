@@ -4,6 +4,7 @@ GAME ?= manosaba
 GAMEDIR := ../games/$(GAME)
 PROFILE := gen/$(GAME)/game_profile.c
 RULES := $(wildcard $(GAMEDIR)/rules.py)
+REWRITER = $(addprefix ../tools/,patch_nso.py nso.py a64.py) $(RULES)
 # The product this host expects (loader.c compares): tools/patch_nso.py and the game's rules as they are now
 STAMP := $(shell python3 ../tools/rewriter_stamp.py $(RULES))
 MACOS_MIN = 15.0
@@ -18,7 +19,7 @@ FLAGS = -O1 -g $(WARN) -DDM_REWRITER_STAMP=0x$(STAMP)ull -I. -I../gfx/nvn/includ
 .DEFAULT_GOAL := dmhost
 .PHONY: FORCE profile print-macos-min
 
-dmhost: $(SRC) $(GFX) $(HDR) gen/last_game ../tools/patch_nso.py $(RULES)
+dmhost: $(SRC) $(GFX) $(HDR) gen/last_game $(REWRITER)
 	clang $(FLAGS) -mmacosx-version-min=$(MACOS_MIN) -o $@ $(SRC) $(GFX) $(FRAMEWORKS)
 
 $(PROFILE): $(GAMEDIR)/game.json ../tools/gen_game.py

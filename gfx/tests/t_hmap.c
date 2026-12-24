@@ -1,4 +1,3 @@
-// Plan item 271: 8-byte keys apart only in their high half are two entries (an 8-byte key compared by its low half, -DDM_TEST_HM_KEQ_HALF: 1 fails).
 // Hash table unit tests: random insert / overwrite / delete / clear checked against a naive array model; small key space, key lengths 8 and 20 (including a tail that is not a multiple of 8), to force long probe chains and backward-shift deletion.
 #include "../nvn/nvn_hmap.h"
 #include <stdio.h>

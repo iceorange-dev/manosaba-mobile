@@ -16,7 +16,8 @@ static bool chunk(FILE *f, const char *type, const void *d, uint32_t n) {
     return fwrite(&length, 4, 1, f) && fwrite(type, 4, 1, f) && fwrite(d, 1, n, f) == n && fwrite(&sum, 4, 1, f);
 }
 static bool png_write(const char *path, const uint8_t *rgba, uint32_t w, uint32_t h) {
-    size_t line = 3 * (size_t)w + 1; uLongf n = compressBound(line * h); uint8_t *rows = calloc(line, h), *packed = malloc(n);   // (each row's first byte: no filter)
+    // (each row's first byte: no filter)
+    size_t line = 3 * (size_t)w + 1; uLongf n = compressBound(line * h); uint8_t *rows = calloc(line, h), *packed = malloc(n);
     for (size_t i = 0; rows && i < (size_t)w * h; i++) memcpy(rows + i / w * line + 1 + 3 * (i % w), rgba + 4 * i, 3);
     FILE *f = rows && packed && compress2(packed, &n, rows, line * h, 6) == Z_OK ? fopen(path, "wb") : NULL;
     const struct __attribute__((packed)) { uint32_t w, h; uint8_t depth, type, rest[3]; } head = {htonl(w), htonl(h), 8, 2, {0}};

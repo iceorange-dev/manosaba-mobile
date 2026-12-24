@@ -1,6 +1,6 @@
 # Plan: finished items
 
-The plan items the tree still points to, one record each, by number (as of 2026-11-24): the ids that code comments and documents cite as
+The plan items the tree still points to, one record each, by number (as of 2026-12-25): the ids that code comments and documents cite as
 "plan item N", and those of [plan.md](plan.md)'s open entries. A record leaves with the last line that cites it; the commit whose subject
 starts with "Plan batch N" keeps the full account. Until 2026-11-24 the repository also ran Tears of the Kingdom (the tag `totk-last`).
 
@@ -36,384 +36,64 @@ licence. The long text these records were written from: `git show e683f23:DEVELO
 
 ## Items
 
-- 42 · b8 · draws that sample what their own pass draws: the replay copies only where NVN defines the read; copying for every such draw put
-  prologue shots outside the console footage's brightness ranges (`DM_NVN_FBX=all` / `=0`).
-- 45 · not taken (b8) · an inline system counter read: about 1.5 ms of CPU a second in all in Tears of the Kingdom.
-- 46 · not taken (b9) · a smaller render area: no pass of either game draws only a top-left part.
-- 47 · b10 · a live command channel, `DM_CMD=<file>` (after MacNativeGames' `TOTK_INPUT_FILE`).
-- 49 · b12 · per-pass GPU time, `DM_NVN_PASSGPU=<tsv>` (after upstream 44a6770, MIT).
-- 50 · b13 · soak and fixed-scene measurement, `tools/soak.py` (after MacNativeGames' `mac_v143_soak.py` / `mac_v143_smoke.py`).
-- 51 · b13 · lifecycle and swipe-away tests (upstream `ios/tools/lifecycle.sh`, `logred.sh`). The home button and the app
-  switcher were for the phone (70).
-- 55 · not taken (b17) · moving the AudioUnit open (tomodachi-native d7f52e1 moved it after a 40 s stall): 22-26 ms in the games here.
-- 56 · not taken (b18) · cold uploaded textures (justr4mzi's mush8 fork aafef22, ideas only): about 3 % of Tears of the Kingdom's Metal memory.
-- 60 · not taken (b21) · indirect draws and dispatches: no game calls one yet (396 logs); implemented when a game calls them (item 64).
-- 61 · b55 · NVN translation on a thread of its own (`DM_NVN_XLAT`; D2R Mobile b94670c and MacNativeGames' TOTK_ASYNC_REPLAY, MIT,
-  written anew): the default for Tears of the Kingdom (prologue at 30 fps frame p95 46.3 → 33.9 ms), off for manosaba (p95 17.8 → 20.5 ms).
-- 61a · b54 · LASRecomp's render-queue cases as a test first; `nvnCommandBufferFenceSync` a record.
-- 61b · b54 · deferred bindings frozen at submit.
-- 61c · b54 · a per-frame critical-path trace (`DM_NVN_TRACE=<first>+<frames>:<path>`, `tools/trace_report.py`;
-  totk-mobile's host/timeline.c, Apache-2.0, written anew).
-- 61d · b69 · the translation thread's time-constraint policy (MacNativeGames' job queue sets it on its translation thread: without it,
-  replay 6.6 → 13 ms) against none (`DM_NVN_XLAT_RT=0`): no consistent difference on the iPhone 17 Pro (frame time p50 19.1 / 19.4 against
-  19.4 / 22.1 ms); kept.
-- 62 · part (b54, b55, b64, b65, b66, b67, b76) · Tears of the Kingdom on iOS; code options (57) through embedded changed pages
-  (tomodachi-native afd88e9). First device run 2026-10-21 (iPhone 17 Pro): 30 fps. T5eng: about 6 GiB of address space below 2^39 on iOS 27,
-  arm64-iphoneos metallibs. totk-mobile: "do not push the large resource files with devicectl directly". Bayonetta 3 on an iPhone Air:
-  footprint 2.4 GB. MacNativeGames e099353: ~8,800 kept metallib mappings filled an A16 iPad's 11,400 vnodes (103).
-  Left: other devices, the cold-texture census of 56 under a memory limit.
-- 62a · b54 · guest memory reserved at the top of `main()`, before UIKit and Metal; the iPhone 17 Pro gave the whole 6144 MB.
 - 62c · b54 · BC1 → ASTC 4x4 on the GPU on GPUs without BC (MacNativeGames `nvn_bc1astc.c`, `nvn_bctc.metal`; `DM_NVN_BC1_ASTC=0`): the
   prologue 2,314 MB against 3,545 MB decompressed and 1,984 MB with BC.
 - 62c3 · b55 · BC textures the GPU writes, decoded after the pass on GPUs without BC (Apple's Metal Feature Set Tables of 2026-05-21: every
   iPhone with an A14, A15 or A16); BC6H / BC7 still left out.
-- 62f · b54 · `maxBufferLength` and the recommended working set on the "Metal device" line (mush8 PR #3); `DM_COOL_START=nominal` (or `fair`)
-  waits for that thermal state (T5eng: the same scene at 60 fps on a cool phone, 30 on a hot one).
-- 62i · b64 · after the first device run: the game data located off the main thread; `DM_CACHE` in Library/Caches on iOS.
-- 62j · b64, b76, b187 · the TBDR rewrites on the phone: clears drawn as quads now mark their attachments written (`sd_note_quad`;
-  186's lead from DavidZande/MacNativeGames 907138d). They stay off on iOS: `DM_NVN_TBDR=1` frames 66.6 against 33.4 ms on the iPhone 17 Pro.
-  Its leads (186) worked under 219 (b187): see 219.
-- 62k · b65 · a cave wall missing from some camera angles: draws bound after `upd_flush` got the uniform snapshot without the submission's
-  updates; private copies now follow every update.
-- 62l · b67 · a 60 fps iPhone build: `ios/run.sh` with `DM_PRODUCT=build/totk/product60 DM_OPTIONS=fps60,realtime,scene`;
-  `DM_RENDER_HEIGHT` reaches Tears of the Kingdom.
-- 64a · b54 · the 47 NVN functions bayonetta3-mobile has and we lack: 27 now.
-- 64b · b54 · CopyCommands as a copy made at the call (the SDK copies, as dr3-mobile read it).
-- 64c · b54 · depth bounds through `setDepthTestMinBound:maxBound:` (bayonetta3's vectors).
-- 64d · b54 · rasterizer discard, `SetScissors` / `SetDepthRanges` batches, a second queue on the one Metal queue.
-- 64e · b54 · several texture and sampler pools (bayonetta3's descriptors, lordran's checks).
 - 64g · b150 · HSETP2 `.H_AND` combines each half with the predicate first, then ANDs the two, the second result its complement
   (`InstEmitFloatComparison.cs`; LASRecomp d4c2ff6, MIT; yuzu's rule); no shader of either game changed. `XLATE_DEBUG=0` refused (item 200).
-- 64h · b54 · symbol resolution as Horizon's rtld, by the ISC-licensed oss-rtld's rules; the default, DM_RTLD=0 binds by ours.
-- 64i · b54 · `getentropy` as HLE_FORCE; `nn::pl::GetSharedFont` every shared font at once. Not taken: IL2CPP's `SystemNative_Stat` / `LStat`
-  (armyja patches them by offsets: with a Unity game that needs it).
-- 64j · b54 · AudioOut volume and counters with the SDK reference's and yuzu's semantics (facts only); FlushTexels as a CPU write unless
-  WriteTexels wrote the texture since its last flush.
-- 64k · b54 · named time-zone rules, `IsSaveDataExisting`, OpenPreselectedUser, ShowControllerSupport's result. Not taken: Unity shader
-  layouts (our shaders come from the NVN calls).
-- 64l · b54 · the control section length by GPU code version (0x838-0x880, at +0x20; bayonetta3-mobile's nvn_control.h as data).
-- 64m · b54 · guards against Metal aborts (super-mario-odyssey-ios 693bc6b / 356ab26, MIT, written anew).
-- 65 · b63 · a personal team signs the increased memory limit (BotWRecomp `PORTING.md` and mush8 `make-ios.sh` say a free account can;
-  MacNativeGames played 1.4.3 with it on a personal team; decided on 2026-10-21), so `ios/tools/project_free.py` keeps it (manosaba,
-  iPhone 17 Pro: about 3.4 → 6.1 GB); extended virtual addressing is refused to personal teams.
 - 67 · b59 · gyro and rumble (67a-67e). Left: the checks with the controller and the phone.
-- 67b · b59 · the Pro Controller's IMU and HD rumble over IOHID on the Mac (atone; atone's axes, dekuNukem's rumble encoding):
-  `host/front/procon_mac.m`; `DM_PROCON=0` leaves it to GameController.
-- 67c · b58 · CoreHaptics with plain players (atone f6dba3d): `host/haptics_map.h` (dekuNukem's table); without a controller the phone
-  pulses with acnh-mobile's limits (`DM_PHONE_HAPTICS=0`: none).
-- 67d · b58 · gyro fusion with the rest bias learned: atone/nxnative 185cfda's method (Mahony's filter, written anew), zero point from
-  still samples (BotWRecomp's idea). GameController's axes measured (`DM_PAD_MOTION_LOG=1`): with 67.
-- 71b · part (b190) · the Mac's window checks: manosaba covered by an opaque window (27, `DM_WINDOW=1 DM_TEST_COVER=30,10`) goes on at 60 fps
-  with its presents dropped; Tears of the Kingdom's product60 (53) is paced at the window's 60 Hz. Fixed: the on-screen statistics ask for a
-  present's time by its own ticket (`nvn_pace.h` nvn_pres_time, `hle/pacing.inc`). Left: the device checks (19, 20), 127's by hand, 153's default.
-- 94 · b24 · the experiment `DM_NVN_WB_IDLE=1` (after totk-mobile's write-back, Apache-2.0, reimplemented), off by default: it makes
-  Link close to the camera solid. Which is the console's picture: 94a.
-- 98 · b25 · the audio renderer paced by its own clock (after SkyRecomp 0620de9, MIT): catch-up frames 3,731 → 10 in 75 s.
 - 100 · b26 · the Ultrahand mask shader's integer output: `games/<id>/fout.tsv` (nxnative PR #11's shader_fout.tsv, MIT).
 - 106 · b27 · run diagnostics (lordran-native f5834c5 / 9567c94, MIT; the code is ours): log stamps, `boot.interrupted.txt`, Export
   Diagnostics, the fps / GPU line.
-- 107 · b27 · the frames-stopped dump, `DM_FREEZE_DUMP` (justr4mzi's mush8 fork 979317e, GPL: the idea only).
-- 108 · b27 · the Metal 4 iOS build compiles for `apple-a14` (was a18; lordran 78dd33d).
 - 111 · b27 · `make -C host/tests run-ubsan` and `tools/audit_public.py` (bayonetta3-mobile's idea, MIT) in CI; LDC.64 with the address
   register among its destinations (LASRecomp a179452's cases, MIT).
-- 112 · not taken (b55) · conditional rendering on the GPU (totk-mobile's nvn_query_gpu / nvn_conditional_draw): 0-2 % of the prologue's
-  conditionals wait on a pending result, 0 of 11,298 on the iPhone 17 Pro.
-- 113 · not taken (b56) · framebuffer fetch for in-pass reads of the current pixel: before a texture barrier the replay must read memory as
-  the console does (42); the one after a barrier (fcd1a8d9): done as 181.
-- 114 · b57 · an iOS Simulator build for the touch controls, safe areas and lifecycle: `ios/run.sh sim-build` / `sim-run [s]` / `sim-stop`.
-- 115 · b28 · pipeline keys carry zeros for the blend state of targets whose blending is off: Tears of the Kingdom's 729 keys → 397.
-- 116 · b28 · SyncWait on a sync never fenced returns FAILED (was TIMEOUT_EXPIRED).
-- 117 · b28 · the Metal 3 buffer table grows (acnh-mobile c2af194's case, MIT): the old 512 cap left s1800 black.
-- 118 · b28 · a write released through one range stamps every range on that host page; acnh-mobile's `t_dirty_shared.c` (MIT) as is.
-- 119 · not taken (b28) · not needed: no draw sampled a texture that shares an attachment's storage under another serial.
-- 120 · b28 · cull FRONT_AND_BACK drops polygons only.
-- 121 · b28 · a pass without attachments takes the viewport's extent when no scissor is set (it was 1x1, bayonetta3-mobile's case).
-- 122 · b28 · the silent audio sink starts again from now when more than 100 ms behind (acnh-mobile, nxnative 3bd1e9e).
-- 123 · b28, b190 · the display-link step from the rate the link runs at: on the 30 Hz link interval 2 takes one tick (30 fps; was 15).
-  In a window with the 30 fps setting (b190): 33.34 ms a frame, 30 on screen.
-- 124 · part (b28) · the sticks set NpadButton StickL / StickR Left, Up, Right, Down at half the axis range or more (blade2-mobile 34755e9,
-  MIT). Left: a diagonal with both axes under half is not checked on a console.
-- 125 · b29 · crash and diagnostics fixes, among them: the backtrace reads each frame with vm_read_overwrite (totk-mobile does so); the svc
-  gate hands `svc_dispatch` the svc's address.
-- 127 · part (b29) · the Mac window: a press on the title bar goes to AppKit with its drag; App Nap held off while a window runs
-  (blade2-mobile). Left: the window checks are for the user.
-- 128 · b30 · the deep review's tests (their vectors as data, the code ours): totk-mobile's regions, dr3-mobile's UNORM8 and NaN payloads,
-  acnh-mobile's zones, bayonetta3-mobile's NaN alpha reference; the core table stays Atmosphère's where totk-mobile expects otherwise.
-- 129 · b31 · rewriter: a jump table whose add has the loaded entry first is found; decoding goes past a word Capstone cannot decode; equiv
-  takes an exclusive store's success path; a synthetic module in CI (smo's selftest words, bayonetta3-mobile's sequences).
-- 131 · b33 · the game's GPU time: each TIMESTAMP report takes its place inside the submission (`gfx/nvn/nvn_ts.h`); the game reads p50
-  6.33 ms. `DM_NVN_GPU_TS=completion` restores the old timing.
-- 134 · b36 · iOS audio: the session asks for 48 kHz and a 5 ms I/O buffer (nxnative 18c6143); a watchdog (after nxnative b301431, MIT)
-  retries silent units.
-- 135 · b37 · iOS: the frame rate setting held at 30 in Low Power Mode or from thermal state Serious up (after super-mario-odyssey-ios's
-  frame pacer, MIT).
-- 135a · b67 · the thermal hold a switch, the player's choice (the user, 2026-10-22): "Hold 30 fps when hot" (`dm.hot_hold`).
-- 135b · b67 · the target paces the game too (`nvn_pace_hold`): at a 30 Hz link Tears of the Kingdom's 60 fps build had 149-151 of every
-  300 presents discarded.
-- 137 · b40 · vertex / pixel pairs noted at bind time in `<DM_SHDUMP>/pairs.tsv`; the union-interface library moved to 62g.
-- 138 · b41 · render targets of virtual pools in a heap (`DM_NVN_RT_HEAP=1`; the placement rule is totk-mobile's `nvn_texture_alias.inc`,
-  Apache-2.0, written anew in `gfx/nvn/nvn_rtheap.h`).
-- 140 · b42 · FIFO frame consumption for manosaba (`DM_PRESENT_CONSUME=newest|fifo`; after acnh-mobile c2af194, MIT, written anew).
-- 141 · b43 · IL2CPP class names in crash reports and memory snapshots (armyja's nxnative-aa-port reads the same fields, MIT, written anew).
-- 142 · b44 · swapchain acquires before the image's last GPU work finished, counted (after blade2-mobile 43e760e, MIT): 0 in both games;
-  `DM_NVN_ACQ_GPU=wait` stays off.
-- 143 · b30 · svc details as Horizon (switchbrew's results; totk-mobile's vectors).
-- 144 · b30 · the DT_RELR table checked whole before any slot is touched.
-- 145 · b45 · small diagnostics (bayonetta3-mobile's copy of blade2-mobile, MIT, written anew): `DM_NVN_TSV_MAX_MB`, `DM_PRESENT_LUMA=<file>`.
-- 146 · b46 · NCZ input (`tools/game_extract/Ncz.cs`; the layout as totk-mobile's `extract_romfs.py` reads it, Apache-2.0, written anew;
-  ZstdSharp.Port 0.8.8 (MIT)). Not run on a real .nsz.
-- 147 · b47 · the game's own SDK code run against the host (`DM_SDK_TEST=time,font`; after totk-mobile's `tests/test_time_sdk.c` and
-  `test_font_sdk.c`, Apache-2.0, written anew). Vibration waits for 67.
 - 148 · b48 · an in-game settings panel and a layout editor for the on-screen controls (BotWRecomp's settings button and lordran-native's
   control editor, MIT, the ideas).
-- 149 · b60 · face buttons by position for PlayStation and Xbox controllers (MacNativeGames 31052d6, MIT, written anew):
-  `DM_FACE_BUTTONS=position`; unset as before (the user plays with an Xbox controller by its letters).
-- 153 · b61 · frame latency 2 at 30 Hz (lfkdsk/switch-appletv-port-skill references/05-perf.md §5.3, MIT: present-to-present standard
-  deviation 0.603 → 0.301 ms, for 33 ms more latency): `DM_PRESENT_LATENCY=auto`. Left: the default waits for a device check.
-- 155 · b49 · the present viewport rounded before it is centred (Touchable 5cab3ac, MIT).
-- 156 · b49 · dropped and slow frames judged against each frame's hold (after nxnative e7a84c7, MIT).
-- 157 · b49 · the oe notification event set and cleared under the queue lock (after nxnative ee51071, MIT).
-- 158 · b49 · the user clock context in Horizon's layout (after nxnative a35e964, MIT).
-- 159 · b49 · the Metal 4 feedback queue drains its autorelease pool per work item (lordran-native 6145d1d, MIT).
-- 160 · b49 · GetInfo of an unknown type answers InvalidEnumValue 0xF001 (Atmosphère's GetInfo default; Touchable the same).
-- 161 · part (b50) · finished: sampler border colours Metal lacks (after MacNativeGames b6231e6 / 874a32d, #49, MIT, written anew):
-  a variant of the stage; iOS reads the edge colour. Left: the user's checks (grass that stands up away from Link and can be cut).
 - 162 · b51 · one pixel shader bound to float and to integer targets: an integer-output variant per key of `games/totk/fout.tsv`, the 23 keys
   of ours in MacNativeGames' shared list (MIT, keys as data).
-- 165 · b53 · decals that read their own G-buffer pass (`DM_NVN_FBX=split`; MacNativeGames PR #67, open, MIT, written anew in `fbx_prepare`),
-  default off. Left (the user): a turning camera over paved ground or decals.
-- 166 · b54 · a three-hour soak of the 60 fps product (MacNativeGames #57, #72, #74; upstream #90): the cliff save stopped after 47 min above
-  the GPU budget, with DM_NVN_RT_HEAP=1 180.2 min: the heap is the default where it can be.
-- 168 · not taken (b53) · no second BC4 encoder in Tears of the Kingdom's runs; a 2D-to-3D copy waits for a scene that shows it.
-- 169 · b53 · shader functional keys as a fallback (Touchable's internal/tools/shader_keys.py, MIT, written anew).
 - 170 · b53 · the game language from the app's own language setting (Touchable's switch_language / CFBundleLocalizations, MIT, written anew).
   Left: the game's text in Tears of the Kingdom (62).
-- 171 · b53 · the touch controls below the iPadOS window controls and controllers (Touchable, MIT, written anew). Left (the user): an iPad
-  window, a controller.
-- 173 · b53 · install checks and a Documents backup in `run.sh install` (Touchable's launcher install, MIT, written anew).
-- 174 · b53 · the iOS shader directory checked complete before packing (acnh-mobile 67afe52 check_invariance, MIT).
-- 175 · b53 · the game data verified once, then a marker (super-mario-odyssey-ios ea19678, MIT; DM_ROMFS_RECHECK=1 walks again).
-- 176 · b53 · residency sets only on an Apple6-family GPU (GirlNet d2r-mobile 3e051f1, MIT); CI job `gfx-m3`. Not run on GitHub yet.
-- 177 · not taken (b53) · the wait for the fence before the newest submission (LASRecomp dc1d28f): manosaba waits 1.00 times a frame on the
-  newest still running (1.6-1.8 ms); whether it misses frames on a phone decides it (97 / 142).
-- 178 · b53 · the diagnostics export redacted (lordran 40a9a72's rules, MIT, written anew in `host/rundiag.h`); memory read every 60 frames
-  (lordran 24740d4).
-- 179 · b54 · tests to take: overlapping `UpdateUniformBuffer` writes (Touchable), a 512 re-upload soak (lordran), the pass-continuation cases
-  (GirlNet `t_p5r_rt_continue_gpu.m`, written anew in `gfx/tests/t_rt_continue.m`).
 - 180 · b34 · screens judged by TypeSafe's Jev model drive the test runs (the d2r-mobile author's method): `tools/jevdrive.py`.
-- 185 · b75 · the replay's CPU per draw: `bf_fn`'s cache key is binary (`bf_key` in an `nvn_hmap`), `arena_alloc` hands its buffer back
-  unretained. iPhone 17 Pro: 28,500-28,900 → 22,700-23,500 instructions a draw. Not taken, as measured: `-O2`, `prog_get`, `g_rmu`.
-  Sources: DavidZande/MacNativeGames b484570, nxnative 697df75, nxnative 9b7cb76, MacNativeGames 5f5de5e, dfa7ec4; GirlNet's
-  `DM_NVN_SUBPROF`.
-- 187 · not taken (b75) · lazy clears without the TBDR set (nxnative f5646ef) took about 2 clears a frame in the prologue, 0-1 in the
-  shrine, removed; narrower encoder-start barriers (tvc97 12ca537): GPU p50 7.35-8.82 ms against 7.85-9.34 ms, inside the spread.
-- 191 · b74 · from the review: gather offsets (totk-mobile eaec4e4) in place since 686b81e (after nxnative 771f62f); `host/lang.h`
-  reads the script before the region (Touchable 69ddbd5); 64-bit driver handles (aerolithink e218be4) not needed; the BC kernel's bytes
-  widened before the shift (aerolithink 4e98460); write-back batched into one command buffer (`wb_textures`, `DM_NVN_WB_BATCH=0`;
-  DavidZande/MacNativeGames 8c46687, MIT, written anew); SDK 27's Metal4FX barrier properties (bayonetta3): nothing to do.
-- 193 · b74 · the iOS logs' `thermal -1`: `dm_thermal_now` had no iOS definition; `host/diag/thermal.m` gives NSProcessInfo's thermal state.
-- 195 · b70 · a replaced sampler released once the GPU is done with it (acnh-mobile 029dd30; `mtl_reg_samp`).
-- 196 · b70 · `ReadFile` prepares its destination again on `EFAULT`, up to 8 times (nxnative 53d7aad; 191's part from yokeyhh v18): the
-  dirty-page tracker write-protects pool pages again before `pread`.
-- 198 · b70 · a cube array whose depth is not a multiple of 6 named in red (blade2-mobile 4ebabb2).
-- 199 · b70 · `tools/sdis.py --xref` / `--callers` to the end of the PLT, and an image without sized exports (nxnative 108d483).
 - 200 · b72, b150 · `XLATE_DEBUG=0` refused by `dmsh_build.py` and `dmsh_chain.py` (batch 150; left in batch 72 for the next chain rebuild):
   it gives Tears of the Kingdom 306 failures and 4,175 modules with unreachable else-if bodies (nsCHaojIMaLiAo, nxport's 0001 / 0002).
   `Program.cs`'s comment corrected.
-- 201 · b71 · the rewriter's red zone: `verify/equiv.py` refuses a patched side touching memory more than 128 bytes below the CURRENT
-  sp ("redzone"; upstream 373b402, 4f0603f: the Android form); none of our modules has such a pop.
-- 202 · b71 · a guest thread stopped inside a rewrite block is resumed and stopped again until pc is outside the patch area
-  (`hle_thread.c`, `in_patch_area`), up to 2,000 tries. Not observed.
-- 203 · b70 · GPU write-back decided by the texture's own bytes (MacNativeGames 8a29e0a, PR #188): `wb_note` keeps a copy of a texture
-  up to 256 KiB; `DM_NVN_WB_EXACT=0` decides by pages.
-- 204 · b70 · border colours per axis (MacNativeGames PR #148 / be82504): `dm_border_sample` returns the border only on the axes whose
-  wrap mode is a border. Not taken: the filtered edge of PR #205.
-- 205 · b70 · pipeline prediction scans again after a scan that stopped at its budget (MacNativeGames PR #166: pipeline time in long
-  frames 35.8 / 7.1 / 2.3 s → 5.5 / 2.9 / 1.05 s, M4 Max, world entry): `DM_NVN_PSO_RESCANS` (32; 0 as before).
 - 206 · b72 · CPU Read / WriteTexels of a region copy only the region's block-linear bytes (MacNativeGames PR #185: frames over 40 ms
   25.9 → 1.0 a minute, M5 Max, 1.1.2): `nvn_region_move`; Tears of the Kingdom's cliff save makes no such call.
-- 209 · b72 · 184's warm-up seed from the players' `pso_user.tsv` lists merged (upstream 08f51a8): `tools/pso_merge.py` writes
-  `pso_seed.tsv`, `ios/run.sh build` packs it as the app's `pso_manifest.tsv`. Not for the Mac host: 55 long frames against 29.
-  Noted for 184's archives: nxport 17d527f, MacNativeGames 30a1b93.
-- 211 · b71 · the unsigned IPA signed ad hoc with the increased memory limit alone (`ios/tools/ipa_sign.py`; LNPANDY c3bccb5: AltStore
-  keeps the ~3,375 MB default without it).
-- 212 · b71 · `-Werror=unguarded-availability-new` for the iOS 18 build (acnh-mobile a98d127; `ios/tools/project_m3.py`).
-- 213 · b71 · the fps line's "·" shown as "¬∑" (NSString's `%s` reads Mac Roman): `host/ns_text.h` `dm_ns_text` in `log_overlay.m`
-  and `front_mac.m`.
-- 214 · b73 · sampler border colours Metal lacks on iOS (161 there): `ios/tools/border_msl.py` copies the .metal of the shaders in
-  `games/totk/border_msl.txt`, `border_variant` compiles the variant on the device (MacNativeGames 852f862 builds its variants into
-  the app ahead of time).
 - 215 · b73 · the fps line kept its last "on screen" rate when no frame came with a screen time; now "on screen –" after 1.5 s of
   presents without one.
-- 219 · part (b186, b187, b194) · the TBDR rewrites that merge or defer passes. Great Sky Island: 228's set 230 MB loaded and 231 stored a frame
-  against 251 and 241 on the Mac (b186), 30.0 fps against 29.8 on the Air under the hold. b187 (62j's leads): shared storage left alone
-  (`core/rt.h` tex_shared). manosaba: `DM_NVN_TBDR=0` changes no store, GPU time, picture or memory (b194): left on. Left: 228's set on the Air.
-- 224 · not taken · the GPU one frame behind the game (LASRecomp dc1d28f, MIT): on the phone 44 fps against 47.5, and not safe for Tears of the
-  Kingdom. `DM_NVN_GPUWATCH` now also compares the vertex and index ranges draws read in place.
-- 225 · b77 · the translation thread made cheaper: uniform range copies made from their previous one, vertex streams bound once per encoder, the
-  uniform copies under one fault guard a run. The phone's island at 120 Hz: sustained 50.6 → 56.0 fps.
-- 228 · b78 · mid-submission commits with the TBDR rewrites that neither merge nor defer passes; store decisions and same-target continuation
-  alone: 55.1 fps against 56.0 on the phone. Not a default.
-- 229 · not taken (b183) · the guest main thread's QoS class (`DM_MAIN_QOS=ui` gives it user-interactive, batch 79): its A/B on the
-  iPhone Air shows no difference: 27.44 fps under the hold against 27.40-27.65 (after 230 the limit is the power split).
-- 230 · b79 · `DM_PWRTEST=<threads>[:gpu[<busy %>]][:<seconds>]` (`ios/Sources/pwrtest.m`, `host/pwrspec.h`): the app runs a plain load instead of
-  the game.
-- 231 · b80 · command memory (nxnative 0b3c7b1, its issue #61): 16 bytes kept after every record but the END (`OP_KEEP`); ours kept 24, the END
-  included.
-- 232 · b83 · load-exclusives as acquire loads (nxport ce8f1c3, MIT): `tools/patch_nso.py` sets bit 15 of every LDXR / LDXP / LDXRB / LDXRH.
-- 233 · b80 · a storage binding that runs past its pool binds from the pool it starts in (nxport 79b736d; `sbuf_gpu_addr`) and gets a red line.
-- 236 · b80 · the system fonts' `.bfttf` in both word orders, told apart by the magic word (LASRecomp PR #330, b159129; LASRecomp issue #48).
 - 239 · b81 · early fragment tests for the fragment shaders whose control section sets them (+0x718 bit 0, the driver's EarlyZForce; after
   MacNativeGames PR #222 and nxport, MIT): chain ba19de4f1d15 → f9e7d3ecf49e. The iPhone's island at 120 Hz: 55.4 / 56.4 → 59.5 / 59.6 fps.
-- 245 · b82 · the Metal calls on a worker thread of their own (nxnative PR #62, `nvn_rec.h`): our encode stage (`nvn_render_stream.h`) is on by
-  default on iOS (`DM_NVN_RENDER_STREAM=0 / 1` chooses): the phone's island, sustained 60.0 / 60.6 fps against 59.6 / 53.4. PR #62's wider worker
-  not done.
-- 246 · b81 · the player's pipeline list written on a serial queue of its own (AnySwitch c483c04), off the submit / translation thread.
-- 247 · b81 · `passdump` returns before reading the frame number when off (shh632058099 e460049).
-- 248 · not taken (b81) · the real-time computation declared covers 1.1 × the 120-frame peak too (nxnative 65d4a4d; `DM_RT_PEAK=1`): on the
-  phone's island 58.4 fps against 59.6 without it. Not a default.
-- 253 · b81 · pipeline keys with the write mask and blend bit of the colour targets a normal pass lacks cleared (MacNativeGames f3e2f66;
-  `pso_key_target_canon`): the player's list from the phone 3,645 → 3,617 keys. MacNativeGames f134a7b's scan budget is not taken.
-- 255 · b82 · `DM_SCHED_STATS=1` (`host/schedstats.h`): waits per kind with the wake-to-run latency (totkrecomp 65a9411), system calls a second
-  by number (AnySwitch 477f749).
-- 256 · b82 · `DM_NVN_PASSGPU_EVERY=<n>`, `DM_NVN_PASSGPU_FROM=<frame>`, `DM_NVN_PASSGPU_FRAMES=<n>` (shh632058099 9ecf169, GirlNet 9dc64f9): a
-  submission left out takes no heap and writes no row.
-- 257 · b81 · `DM_CLEAR_SHADER_CACHE=1`: the iOS app starts with an empty Metal shader cache (AnySwitch ec152a8; `host/shadercache.h`).
-- 258 · b81 · the address space a free-signed install gets (LASRecomp PR #238 8dd3116; previousdolphin): the user's free-account install (the
-  increased memory limit, no extended virtual addressing) reserves the whole 6 GB on the iPhone 17 Pro, iOS 26.4.
 - 260 · b85 · min / max / clamp give Maxwell's result for a NaN operand on every GPU: `precise::` instead of spirv-cross's `fast::`
   (`gfx/tools/msl_helpers.py` `precise_minmax`, applied by `dmsh_build.py`; seedds/nxnative 56704a0, MIT, written anew). The M5 already
   agreed, an A20 Pro does not. Chain f9e7d3ecf49e → ae6a8bd1acdd. The iPhone 17 Pro's (A19 Pro) own `fast::` results were not measured.
-- 261 · b86 · the Metal backend split by subject: `gfx/nvn/nvn_mtl.m` (10,113 lines) keeps the device, queues, residency and deferred
-  releases (295 lines) and includes 38 parts from `gfx/nvn/mtl/` in the original order; one translation unit as before, the preprocessed
-  text the same but for blank lines and the 19 `__LINE__` values of 217's `KP_NO`.
-- 263 · b95 · the two switches off by default traced and removed: `DM_NVN_RT_RANGE` (a pass continued across a SetRenderTargets that only
-  narrows a colour view's levels; from the initial release 46578a2, no measurement on record, spread over ten parts) and `DM_NVN_DEPTH_PLAIN`
-  (plan item 99's A/B: the same picture either way). The default path is unchanged; in `DM_NVN_TBDR_OFF` "range" now names nothing.
-- 264 · b88-b94, b96-b107, b189, b192, b195 · the replay core and the Metal backend apart (the user, 2026-10-24: the 10,000-line Metal file
-  first, before Android; headers with a Vulkan backend in mind): what the replay decides in plain C in `gfx/nvn/core/`, each step with its header
-  and a test that needs no GPU; `gfx/nvn/nvn_backend.h` with the replay loop in `core/exec.c` (`nvn_exec`); the backend's private headers
-  `mtl/mtl.h`, `mtl/enc.h`, `mtl/reg.h` and its own units `mtl/keepalive.m`, `frame_timing.m`, `passgpu.m`, `present_pipe.m`, `texdump.m`,
-  `lod_bias.m`, `present.m` (the presentation layer, b195); `gfx/nvn/hle_nvn.c` in 17 `gfx/nvn/hle/` parts, `host/`'s 62 sources in directories.
-  Not taken: the other parts as units (alone each lacks 9 to 59 of the main unit's file-scope names, or the draw reads it at every call).
-- 270 · not taken (b120) · a 720-row drawable (`DM_IOS_DRAWABLE_H=720`, added in b109; the compositor scales it) against the native one on the
-  iPhone Air, standing on Great Sky Island: at 30 fps GPU p50 27.62 / 28.25 against 27.60 / 27.07 ms, at 60 fps (hold60) 15.57 / 15.13 native
-  against 15.64 / 15.57 ms. No gain the runs tell apart from their spread: the switch stays, off.
 - 271 · b116, b119, b120, b187, b191 · CPU per draw: b116 took off the texture views made again on the same base texture (`mtl/descriptors.inc`);
   b119 the memcmp of 8-byte hash keys (`gfx/nvn/nvn_hmap.h` nvn_hm_keq; MacNativeGames PR #750, MIT, written anew); b187 a uniform update's private
   copy holds only what its reader reads (`nvn_refl.h` crn, `core/upd.c` upd_shadow_at's need): 5.5 → 1.6 MB copied a frame; b191 a uniform binding's
   pool looked up only when no private copy or snapshot stands for it (`mtl/encode_args.inc`): 67.83-68.94 → 67.16-68.00 M instructions a frame.
   Not taken from that PR (all its switches: +11 % fps on an M4 MacBook Air): `TOTK_CBUF_CACHE`, `TOTK_AB_SAME`, `TOTK_POOL_HASH`, `TOTK_DIRTY_FAST`,
   dispatch arguments before the encode stage's wait, the per-shader border key (border_variant 0.0 %); 4ppp44 cb21bec / d0d3cb1: no verdict.
-- 277 · not taken (b111) · heap members keep lossless compression (GPU p50 with it off 7.21 / 7.37 ms against 6.66 / 9.83 on, within the runs'
-  spread); no `MTL4VisibilityOptionResourceAlias`: nxnative's case is two Metal buffers over the same bytes, which ours never makes (of Tears
-  of the Kingdom's 2,686 pools none overlaps another's guest range).
-- 278 · b112 · GPU results written back after the game's fence waits (MacNativeGames 1bffa28, MIT, written anew; `mtl/writeback.inc`
-  `mtl_wb_fence_done`): a target up to 64 KiB in a CPU-visible pool whose rendering has completed is written back with no invalidate, as
-  on the console (Tears of the Kingdom's grass cut map, 128x128 RGBA8). DM_NVN_WB_FENCE=0 turns it off. Not yet seen in a grass field here.
-- 279 · b111 · the GPU memory budget waits before it stops (MacNativeGames 4de7b4e, MIT, written anew; `mtl/commit.inc` `gpu_budget_settle`):
-  over the budget, deferred releases and completed batches' upload staging are released while running work completes, at most 2 s; only
-  memory still allocated stops it. A zero-copy pool buffer Metal refuses is retried 8 times, 2 ms apart doubling (MacNativeGames 11ea252).
 - 280 · part (b113, b114, b188, b193) · manosaba's trial peak. b114: a finalized pool's shared textures go after 16 submissions (`mtl/textures.inc`).
   b188: depth / stencil targets memoryless (`DM_NVN_DS_MEMORYLESS=1`, `gfx/nvn/mtl/rtheap.inc`): RSS 2,458-2,656 → 2,120-2,199 MB on the Mac. b193:
   the validity ledger off (`DM_NVN_XV=0`). Left: the peak on the phone; an asset change for the user to decide (PR #2's `patch_character_ppu.py`).
 - 281 · part (b109, b121) · native resolution, iOS setting "Native" (`dm.render_height` -1). manosaba (b109): Unity's two constant 1920x1080
   answers cut to host call 0x81 (`rules.py`, `graphics.c`). Tears of the Kingdom (b121) docked at 1920x1080 (`games/totk/frame_step.c`): Air frame
   p50 46.4 against 33.3 ms. Left: above 1080; other games by the backend route (LASRecomp's "Match display", AnySwitch's `DM_INTERNAL_RES`).
-- 282 · b111 · res_add / res_remove in their own autorelease pool (nxnative 7d368c4): the weak table's containsObject: autoreleased the object
-  on guest threads, whose pool never drains. Tears of the Kingdom on the Mac (DM_RES_CENSUS=1, standing): retired but not destroyed 25
-  textures → 0, RSS 12 MB less, GPU allocated the same.
-- 283 · b116 · the pipeline guesses compile on at most two threads, the oldest kick first, and a draw needing one no thread has started yet
-  compiles it on the submit thread (4ppp44 cb21bec, MIT, written anew; `mtl/pipeline.inc`; `DM_NVN_PP_WORKERS=<n>`, 0 as before). iPhone
-  Air, manosaba's first trial, cold shader cache: long frames 37 for 2,688 ms in all against 60 for 3,338 ms. The tile-read pipelines
-  MacNativeGames 59e240a added to its seed are in ours already.
-- 288 · b122 · tenth review (2026-10-30, [sources.md](sources.md)): SDK functions with the wrong return type (seedds/nxnative 971d336,
-  MIT, written anew); Tears of the Kingdom's main imports both, manosaba's neither: `nn::time::CalculateSpanBetween` returns bool, true when
-  computed (ours returned a Result, 0 on success), and `nn::audio::AcquireAudioDeviceNotificationForOutput` returns a Result (ours was void).
 - 289 · b122 · the SDK's address-region node area cut from 0x3fe00000 (1022 MB) to 0x3e00000 (62 MB) for both games' sdk builds (nxnative
   7deea8e / d1b7444, nx2android 8056043, MIT; the words and the constructor checked here): `games/totk/rules.py` sdk 574284b40c06 +0x145d0c
   / +0x145d78, `games/manosaba/rules.py` sdk ab3835b2a37b +0x14fbf0 / +0x14fc5c. Highest offset used on the Mac: Tears of the Kingdom 1715
   → 749 MB, manosaba 2460 → 1518 MB. `hle_svc.c` logs the highest region end at each 512 MB and a refusal red.
-- 290 · b141 · texture reads of guest memory the game took back, guarded (MacNativeGames f3bb714, MIT: SIGBUS in the deswizzle, the Depths;
-  written anew): `gfx/nvn/core/guard.c`'s guard_run catches a fault inside the read's range on that thread (one sigsetjmp, 213 ns on the M5);
-  the Metal backend's CPU upload and content hash keep the texture it had with a red line, the Vulkan upload tries again at the next use.
-- 291 · b141 · quad strips (MacNativeGames bff585f, MIT, written anew: the Hero's Path's route): `gfx/nvn/nvn_quad_strip.h` makes each pair
-  after the first a quad a b d c (triangles a b d / c a d). The Metal backend skipped them (a red line), now draws them from shared indices
-  or indices rewritten into the arena; the Vulkan backend drew them as triangle strips, now the same as Metal.
 - 295 · b182 · the translator's BRX in the sequential form from here on, not the chained (nx2android 02e336f, MIT), each logged into the
   reflection's notes (`InstEmitFlowControl.cs`): 91 shaders, 237 BRX, each sequential; translated both ways ours lost no case. Chain
   ba6c7622e044, one rebuild for 292, 294 and 295. The other two nx2android translator fixes not needed with our `XLATE_DEBUG=1` (plan item 200).
-- 296 · b142 · smaller correctness after seedds/nxnative (MIT, written anew), the Metal backend unless said: a draw whose argument binding
-  ended its pass is begun again in a new one (81ccacf, tex_upgrade_pfv); reused argument blocks follow the serial table's steps (971d336 after
-  MacNativeGames e49aa55); a compatible view (tex_fit) of a view is made from the texture under it (d9c2d5e); a texture of another type in a
-  3D slot binds the zero 3D texture (2bccdcc); a writable storage binding of size 0 drops the uniform snapshots over the rest of its pool
-  (f293a70); a vertex shader reading past a stream's bound size is reported (1c54ea0; the zero-padded copy to do when a game shows the line);
-  the host (ce99604): the audio renderer's command list bounded, audio outputs and new guest threads registered once made, thread priority under G.
-- 298 · b141 · the crash report with a time limit (jhaizhou-ops/d2r-mobile 3ebb29bd, MIT, written anew; n2ray's f697868f in its review
-  branch): the first part (CRASH line, registers, frame-pointer backtrace through dm_mem_read) is built on the stack and written with
-  write(2), no allocation or lock; the second part (symbols, thread dump) runs under a 3 s alarm that ends the process with a line saying so.
 - 301 · part · manosaba on Android (the user: under way from 2026-10-30; 301 next after the tenth review) on a Redmi K100 Pro Max (Adreno
   840, Android 17): the replay core shared with iOS, a Vulkan backend behind `nvn_backend.h`, in steps.
-- 301a · b125 · the pool memory, a probe of ours on the K100 (2026-10-30), in the app domain: all four ways work at a fixed 4 KB-aligned guest
-  address: AHardwareBuffer mapped over the pool (nx2android; HyperOS's gralloc refused it on a POCO F7 Ultra, BOTWRecompAndroid 4fc0d28), an
-  exported fd mapped at the pool's address (PKShield-Android `nvn_vk.c`), `VK_EXT_map_memory_placed`, copied pools with write-back.
-- 301b · b123 · the rewriter's android target (`DM_TARGET=android`, `tools/patch_nso.py`; after shirai91/nx2android's DM_TARGET and
-  jhaizhou-ops/d2r-mobile's NOREDZONE / sp_frame, MIT, written anew): the slot block at bionic's TLS_SLOT_APP; no red zone on Linux, so each
-  block moves sp down and an x18 instruction on sp is re-addressed by 16 (`sp_moved`); a site that cannot be encoded keeps the red-zone form
-  (`<name>.belowsp.tsv`): manosaba 0 of its 55,245 sites, Tears of the Kingdom 7. The verification knows the target (`TARGET_ANDROID`).
-- 301c · b124 · the host under adb on the phone (`android/`: `make -C android GAME=manosaba`, NDK r30 at API 35): manosaba headless at 60 fps
-  from its 600th frame (frame time p50 16.6 ms). OS differences go through `plat.h` (`runtime/plat_apple.c`, `android/plat_linux.c`: xattrs in
-  `user.` (jhaizhou-ops `hle_fs.c`), the thread stack without bionic's guard page (RogelioLB/nxnative-android)), `slots.h`, `uc.h`, `table.h`,
-  `runtime/asm.h`, `android/compat/`; the null backend `gfx/nvn/null/null.c` draws nothing; the loader refuses a product of the other target.
-- 301d · b125 · the app (`make -C android GAME=manosaba apk`, `android/run.sh`): manosaba on the Redmi K100 Pro Max at 60 fps from its 600th
-  frame with sound, touch, controllers and saves, nothing drawn yet. APK by `android/tools/apk.py` (after shirai91/nx2android's mkapk.py, MIT,
-  written anew; Python and the openssl command, no Android SDK), APK Signature Scheme v2 by a self-signed key in `~/.config/dm-android`;
-  host `libdmhost.so`, `android/app_android.c`, `android/front_android.c` with `input_map.h`, AAudio in `hle_audio.c`, `android/movie_android.c`.
-- 301e · part · the Vulkan backend, `gfx/nvn/vk/`. No other Android port (2026-10-30 survey, docs/sources.md) keeps pools at their
-  addresses on Qualcomm's driver; the 840's has `VK_EXT_map_memory_placed`, so ours does.
-- 301e1 · b126 · the Vulkan backend's base (`gfx/nvn/vk/`, the app's; adb shell's host keeps the null backend): the app presents through Vulkan
-  on the K100 at 60 fps, draws and dispatches dropped until 301e2. `vk_device.c` (Vulkan 1.3 on the 840's 1.4.295), `vk_pools.c` (memory pools
-  placed at the guest's addresses, VK_EXT_map_memory_placed), `vk_submit.c` (a ring of 8 command buffers, a timeline semaphore whose value is
-  the NVN fence), `vk_tex.c`, `vk_fmt.c`, `vk_ops.c` (copies, clears), `vk_present.c` (FIFO swapchain, the crop letterboxed by a linear blit).
-- 301e2 · b127 · shaders and draws on Vulkan: the app draws manosaba's title on the K100 at 60 fps, no red line. `gfx/tools/dmsh_vk.py` builds
-  the Vulkan bundle (`<game>.dmvk`, in the APK as `shaders.dmvk`, `DM_VK_SHADERS`; pixel bindings +64 so a program's stages share one set;
-  manosaba's 2740 shaders, 50.8 MB; not part of the chain version). `vk_shader.c`; `vk_draw.c`: dynamic rendering, a pipeline per program,
-  pushed descriptors, quads through shared indices, 8-bit indices (VK_KHR_index_type_uint8); `vk_tex.c`: uploads take the dirty-page stamp first.
-- 301e2b · b128 · dispatches, images and the rest of the bindings on Vulkan: manosaba played on the K100 through the prologue into the first
-  trial at 60 fps, no red line. `vk_bind.c` (layouts pushed when they fit, else a set of their own; `DM_VK_PUSH=0`; storage images; texel
-  buffers null with a red line), `vk_draw.c` (dispatches, indexed quads), `vk_tex.c` (storage views; in the trial 116 images alive, 444 MB);
-  `work/scripts/android_live.sh` / `android_play.sh` drive the app through its command channel (keys, not touches).
-- 301e3 · part (b129, b130, b131, b132, b133, b134, b148) · Vulkan passes kept open and measured: the same-target continuation (`nvn_be_reset`)
-  and renamed uniform updates (`core/upd.h`, `vk_upd_flush`; b129), each submission's GPU span for the fps line (`mtl_set_frame`; b130), barriers
-  kept in the pass (`vk_pass_barrier`; b131), each pass's GPU time by its targets (`vk_ptime.c`, `DM_VK_PASS_GPU=1`; b132), the arena waits only
-  for a block entered anew (`nvn_be_arena`; batch 133), ranges only known writes reach get a snapshot (`us_gw_note`, `pend_lay`, `pend_begin`):
-  debate 58-60 fps on the phone, flushes of renamed updates none since b134; the 16-bit formats, their order settled by 303e (b148). `vk_shot.c`
-  (`DM_NVN_SHOT`). Pre-rotation costs no GPU pass (2026-10-30). Left: the rest of the set (the NVN fence: LASRecompAndroid 54686f6).
-- 301f · part (b124, b135, b136, b137, b140) · frame rate and heat on the phone (nx2android #8 / #11: pinning to the prime core, the present wait
-  counted as work). The debate's dips were the render thread making and dropping texture pools (b135), mapping and unmapping their memory (b136),
-  copying out a pool's content the game gave back unread (b140): pages /proc/self/pagemap shows never written are not copied in; a pool gone stays
-  placed, not copied out, until the host gives its memory back (`dm_guest_unmap_register`): debate copying 0.14 s against 2.0. `alias_phys`
-  (`host/hle/hle_svc.c`): one `mprotect` to map, one `mmap` a run of host pages to unmap. `dm_thermal_now` (`android/diag_android.c`) follows
-  AThermal (b137), `nvn_fps_policy` holds 30 fps from serious up unless `DM_HOT_HOLD=0`. Left: the rest (scheduling for an app, b124).
-- 301g · b138 · the settings panel on Android (the user, 2026-10-30: an interface like the iPhone's for anyone): Back or three fingers open it
-  (`android/front_android.c`); Java widgets (`android/java/io/github/iceorange_dev/dm/Panel.java`, `apk.py --dex`) write `files/settings.txt`.
-  `android/settings.c`: env.txt wins, `DM_SETTINGS=0` leaves the file out; native by `host/native_size.h`. Three-finger tap not tried on the phone.
-- 301h · part (b139) · the game's data for a player without adb (the user, 2026-10-30): `make apk-data` writes manosaba's APK with its data
-  (2769 MB, 19 s); on its first start the app copies the data into the external files folder (`android/data_apk.c`, `Progress.java`'s dialog):
-  674 files, 2714 MB, in 2.3 s on the phone; the everyday `make apk` carries no data. Left: Tears of the Kingdom's data imported by the app.
 - 302 · b143, b144, b145 · manosaba on the iPhone Duo (the user's main phone; the user, 2026-11-01). The refresh rate comes from the screen
   the window is on (`mtl_display_hz` through `front_ios_screen_hz`; Apple's app-resizability skill, Xcode 27.1). "Native" follows the
   display (the user, 2026-11-01): `games/manosaba/graphics.c` `step_gate` calls Screen.SetResolution for `dm_game_native_screen`: opened
   2852x1604, closed 2034x1144, two frames after the window moved; StopAudioOut releases the queued buffers and signals the event (Ryujinx's
   AudioDeviceSession.Stop, MIT, written anew). The picture clear of the outer front camera (the user, 2026-11-01): `host/fit_rect.h`
   `dm_fit_rect`, `dm_known_cutout`. Upstream d2r-mobile's iPhone Duo support (v2.0 b811b90, MIT); d-date/iphone-duo-skill (MIT, 31bdab9).
-- 303h · b146 · the Mac app out of Game Mode (`LSSupportsGameMode` false in `tools/mac_app.sh`; nxnative cb59a67).
-- 307 · b147 · the lookahead guesses no attach mode without the depth a draw tests or writes, nor without the stencil it tests
-  (`pp_variant_ok`; MacNativeGames 3578d66).
-- 308f · b148 · the manifest's `configChanges` with mcc, mnc, locale, touchscreen, layoutDirection, colorMode, grammaticalGender,
-  fontWeightAdjustment and fontScale (0x5000ffff with the rest; the values from Android's ActivityInfo; nx2android d47cb00).
-- 309 · b148 · the game's frame rate voted for the window once it has held for 60 presents (`ANativeWindow_setFrameRate`, fixed source;
-  nx2android 70c8cb8; `DM_VK_VOTE=0` off): 60 voted and taken a second in.
 - 310 · part (b152) · a pool's zero-copy buffer no longer made over read-only pages (`mtl_pool_add`; nxnative 2d544e0 / issue #1591, MIT,
   written anew); `gfx/nvn/mtl/fp16_probe.h` (nxnative PR #1128); commits every 75 draws kept (nxnative PR #1123); the half-float rounding went
   to 315d, the pad's redraw to 315e. Left: sound with other apps' (acnh-mobile 8dcd00c), memory touched before loading (nxnative-mkw b8f81e4).
@@ -422,57 +102,12 @@ licence. The long text these records were written from: `git show e683f23:DEVELO
   control bytes the translator does not read (`dmsh_build.py` `xlate_identity` / `xlate_share`, `gfx/tools/dmsh_vk.py`; MacNativeGames
   fb9b734, facts): the Vulkan bundle 50.8 → 32.5 MB. An app carries only its game's libraries (`gfx/tools/shader_pack.py`, `twins.tsv`):
   manosaba's IPA carried Tears of the Kingdom's 28,652 libraries (447 MB), now 4,842 files, 24.1 MB, 59 MB as an IPA.
-- 312 · b147 · WaitSynchronization ends with the index of the handle whose signal woke it (nxnative db206a4): an event signalled and
-  cleared before the waiter ran sent it back to sleep.
-- 313 · part (b149, b151) · kept: early fragment tests (nxnative), the 1 GiB pool cap (MacNativeGames' 4K failure is not ours), the pass-end barrier
-  (nxnative PR #1572), no pre-rotation on the K100 (nx2android f7a3371). Left: Tears of the Kingdom on Android (301e2c / e3): the eleventh review's
-  ports (PKShield f4f9f1c, mleo2003 77f6586 and 3f5467d, triasbrata 41beb51 and 8bb3212, AurelioB/totk-android `VULKAN.md`, nx2android e154eec,
-  diablo3-port 5bb14e8), 300's 1/256-texel lookups, the twelfth's Vulkan items (S2Arm, written anew; Ryujinx's `hasVectorIndexingBug`).
-- 314a · b153 · the dirty tracking checks `mprotect`'s result: a page that did not become writable stays PROT and its fault is not claimed,
-  one that did not become read-only counts as written until a protection succeeds; failures counted and logged outside the fault path
-  (S2Arm 4c0bec5, Apache-2.0, written anew).
-- 314b · b153 · the argument buffer's length from the reflection, 8 bytes an id up to the highest (`shaders.inc` `shader_arg_len`); Metal
-  is asked only with `DM_NVN_ARGCHECK=1`: a function Metal gives no argument buffer makes `newArgumentEncoderWithBufferIndex` assert,
-  which stopped the game at the shader's load (S2Arm 4c0bec5, Apache-2.0, written anew).
-- 314d · b153 · the app's `CFBundleDisplayName` is the game's id in ASCII, the home screen's title in `<loc>.lproj/InfoPlist.strings` for
-  each of the game's localizations and en (`ios/tools/app_names.py`, `Gen/Names`; S2Arm 4c0bec5, Apache-2.0, written anew).
-- 314e · b153 · the phone's CoreHaptics engine plays haptics only, as the controllers' do (S2Arm 4c0bec5, Apache-2.0, written anew);
-  S2Arm's 2,049 ms sound stall at an engine's start was not seen here. A running app is now asked about before any launch.
-- 315a · b154 · the store of an attachment a pass loaded and did not write is dropped with the TBDR rewrites off too (S2Arm 4c0bec5,
-  Apache-2.0, written anew): `sd_decide` applies the rule (udc), `DM_NVN_UNWRITTEN_DC=0` off. Tears of the Kingdom's prologue on the M5: 379 →
-  304 MB stored a frame, GPU p50 7.0 → 6.7 ms; on the iPhone Air (Great Sky Island) 37-46 MB a frame saved, energy inside the scene's spread.
-- 315b · b155 · a mid-submission commit waits while the game's work is on the GPU (`g_inflight`) and is made at the first encoder boundary
-  after the GPU has run out; `DM_NVN_CHUNK_BUSY=0` as before (S2Arm 4c0bec5, Apache-2.0, written anew; S2Arm: "the GPU waited 5-40 ms with the
-  next one already committed"). Commits a frame 9.9 → 3.0 on the M5, 13.2 → 2.1-2.2 on the iPhone Air; kept on for the command buffers it saves.
-- 315c · b155 · pools only textures come from kept out of the residency set (583 pools, about 919 MB resident on the Air): a texture upload
-  from a pool not yet resident reads the storage through a zero-copy buffer over the texture's own pages, retired with the batch's staging;
-  `DM_NVN_UP_TEXBUF=0` as before (S2Arm 4c0bec5, Apache-2.0, written anew). Pools resident 896 → 335 MB on the M5, 969 → 406-408 MB on the Air.
-- 315d · not taken (b156) · S2Arm's rounding of unblended half-float colour outputs toward zero in the shader by a per-pipeline mask (nx-port's
-  clamp was not taken because it hit R32F targets): the M5 rounds toward zero (0x3c00), the iPhone Air's A19 Pro to nearest (0x3c01); Tears of
-  the Kingdom's targets hold nothing at ±65504 or ±inf, no difference seen (port when a game needs it). In: `texdump -` counts them and NaN.
-- 316 · b158 · manosaba's short sleeps (88) backed off (S2Arm 4c0bec5, Apache-2.0, written anew; S2Arm on a Unity game: 5.13 W for the
-  device, 4.03 W at 100 µs): in a run of sleeps under 1 ms from one return address each sleep after 2 ms of the run is max(asked, run / 8)
-  up to 100 µs (`DM_SLEEP_BACKOFF=<µs>`, `host/sleepstats.h`). M5: 24,000 → 9,200 a second; iPhone Air 17,700 → 12,300, CPU 0.13 → 0.10 W.
-- 316b · b159 · from 316's counts: Tears of the Kingdom's 64,000-122,000 SleepThread(20 µs) calls a second returned at once (`sleep_precise`
-  kept a 20 µs margin; ModuleSystem's waits, `main+0x794b0`); now one asked within 20 µs of its deadline sleeps once (`DM_SLEEP_SHORT_REAL=0` as
-  before). The M5: 130,000 → 7,200 calls a second, CPU 0.97 → 0.80 W; the iPhone Air: CPU 137-187 → 124-146 %; frame time and GPU p50 the same.
-- 317a · part (b160) · iOS diagnostics, MetricKit (`ios/Sources/metrickit.m`, `ios/Sources/mxseen.h`; S2Arm 4c0bec5, Apache-2.0, written anew):
-  the reports the system kept are taken at launch, exits, crashes, hangs and CPU and disk-write exceptions logged, each report saved once as JSON
-  in Documents/metrickit (payloads kept by their own time span, named at the next launch). Left: whether a free-account install receives payloads.
-- 317b · b160 · the signature's expiry read from `embedded.mobileprovision` (`ios/Sources/provexp.h`), given in the boot log, and with less
-  than 48 hours left shown over the game for 12 s in the device's language (S2Arm 4c0bec5, Apache-2.0, written anew).
 - 317c · b179 · the translator's own warnings kept in the reflection's notes as `translator: <message>` (`dmsh_xlate`, chain 47b5de2aa276).
   Across the 31,415 shaders: 7,776 "invalid instruction" notes in 324 of Tears of the Kingdom's compute shaders, 5 global stores without a
   storage buffer in one vertex shader, PIXLD left out in two of manosaba's pixel shaders (item 322); no dropped reduction (S2Arm found 398).
-- 318 · part (b161, b181, b184) · sampler LOD bias and min / max reduction on GPUs before Apple10 (S2Arm's probes, Apache-2.0, written anew):
-  b161 a probe and a red line (`gfx/nvn/mtl/samp_probe.h`); b181 the bias by a shader variant where it is ignored (`mtl/lod_bias.inc`); b184
-  sample_compare too, and `games/totk/lodbias_msl.txt`'s MSL in the iOS app. Left: a device before Apple10 (the user, 2026-11-10: none for now).
 - 319 · b162 · the install with the player's own free account without `local.env`, the weekly renewal without a build (S2Arm 4c0bec5,
   Apache-2.0, written anew; the user asked for all of it): `ios/tools/acct.py` finds the team, the one paired phone and the bundle ID;
   `ios/run.sh resign` (`ios/tools/resign.py`, `ios/tools/prov`) signs again in 4-9 s on the M5; `push-data` by content (`ios/tools/push_hash.py`).
-- 320 · b163-b177 · Tears of the Kingdom filling the iPhone's and the iPhone Duo's screen with the HUD at its own size, split into its parts.
-  The route chosen by the user on 2026-11-09: S2Arm's, whole (graphics/widen and graphics/nvn/widen_glue.inc at 4c0bec5, Apache-2.0,
-  written anew): 16:9 render targets wider by k, viewports × k, the projection's x row ÷ k, the UI layer at its size (2868x1320 → 2346x1080).
 - 320f · b170, b171, b172 · the translator scales x and y apart (S2Arm's change, written anew in `third_party/ryujinx`): the support buffer
   gains `render_scale_y` (`mtl/args.inc`, `vk/vk_bind.c`); b171 the scales per draw; b172 every vertex shader ends with S2Arm's edge push,
   written anew (`EmitterContext.EmitWidenPush`, `widen_push`; chain 28614768c859): the title's side bands 187 / 105 of 255 → 0 / 0.
@@ -482,12 +117,6 @@ licence. The long text these records were written from: `git show e683f23:DEVELO
   `widen_rw.h` `wrw_block_r`; chain 36a510fd7866): iPhone Air, Great Sky Island standing, widened 27.3 fps against 28.3 unwidened; b176 the
   setting "Wide screen (next launch)" (`ios/Settings.bundle/Root.plist` `dm.widen`, and the in-game panel; the user, 2026-11-09: a setting,
   off unless chosen); b177 the edge push per axis (`EmitterContext.EmitWidenPushAxis`, `widen_push_y`; chain 1f985598396c). Left: the Duo.
-- 322 · part (b180) · the translator's warnings (317c, b179): 324 of Tears of the Kingdom's compute shaders decoded through 24 zero words;
-  vertex shader 588e242a52f5f7aa's stores with no storage buffer; manosaba's pixel shaders a1fe71290083482a and 45eb69b3b99c6600 reading a
-  multisample texture at PIXLD.MY_INDEX, left out. `DM_NVN_KEY_WATCH` found none of the three drawn. Left: each changed when a run draws with it.
-- 324 · b184 · the iPhone Air started hot ran 15.0 fps: with the target 30 the game's interval 3 (20 fps) took 2 ticks of the 30 Hz link.
-  Now the 30 Hz link only while a frame is a whole number of its ticks (`gfx/nvn/nvn_pace.h` nvn_link30_step, `present_thread.inc` link_sync),
-  a ProMotion screen presents at 120 while the target is below 60 too (`nvn_promotion_hz`). The Air (2026-11-10, `DM_FPS=30`): 29.0-30.0 fps.
 - 325 · b185 · the decals' tile reads lost behind the edge push (from chain 28614768c859, b172): `gfx/tools/dmsh_fetch.py` screen_locn now
   takes x and y from before the push and is made in the build's second stage (`dmsh_build.py`), `mtl/draw.inc` wd_push_ok never pushes
   a draw that reads the tile; chain fd1036a8b871. Mac: 508 → 315 MB loaded a frame; the Air: 27.4 fps with the loss, 29.8 again (with 326).
@@ -500,3 +129,8 @@ licence. The long text these records were written from: `git show e683f23:DEVELO
   with libvpx (329; the game's clips are H.264 and AAC in MP4), the virtual cores, the translation thread, the
   RomFS overlay and the RomFS parts, the rewriter's code options, code caves and host page, the Mac's wide picture, the widening
   (320; the user, 2026-11-25: the game stays at 16:9). Left: plan.md.
+- 332 · part (b210, b211) · the code cut to less than a third (the user, 2026-12-24: "ruthlessly cut the number of branches and LOC by 2-4x"): 73,521 →
+  22,400 lines, 28,440 → 6,800 branches, 1.34 M → 0.35 M code tokens, 649 → 245 files. One Metal backend on the classic API for one app from iOS 18 on;
+  commands as one tagged union; the functions of NVN the game cannot call left out (main reads 250 of its 534 pointers: the linker put the others'
+  slots apart, and nothing but the loader touches them); settings one typed value; the lint rules in DEVELOPMENT.md. The Mac's trial: 455 MB of GPU
+  memory (a peak of 1,593-2,221 before), the same pictures, the same GPU and CPU time. Left: plan.md.

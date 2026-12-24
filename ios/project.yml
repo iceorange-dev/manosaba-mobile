@@ -17,15 +17,15 @@ targets:
       - Gen/AppAssets.xcassets        # app icon (run.sh: the game's icon from the local workspace; game art is not committed)
       - path: Settings.bundle         # Settings app page: graphics settings (Sources/main.m) and on-screen log switches (Sources/overlay.m)
         buildPhase: resources
-      - path: Gen/embed.S             # the rewritten game modules, embedded as code sections (tools/gen_embed.py)
-      - path: Gen/dm                  # product tables and the shader stage map (DM_NVN_SHMAP)
+      - path: Gen/embed.S             # the rewritten game modules, embedded as code sections (tools/bundle.py)
+      - path: Gen/dm                  # product tables
         type: folder
         buildPhase: resources
       - path: Gen/msl                 # iOS metallibs + reflection json (DM_MSL_DIR)
         type: folder
         buildPhase: resources
-      - path: Gen/src                 # host sources from host/Makefile (tools/gen_build.py)
-      - path: Gen/Names               # <loc>.lproj/InfoPlist.strings: the title the home screen shows (tools/app_names.py)
+      - path: Gen/src                 # host sources from host/Makefile (tools/bundle.py)
+      - path: Gen/Names               # <loc>.lproj/InfoPlist.strings: the title the home screen shows (tools/bundle.py)
         buildPhase: resources
       - path: Gen/main/main.c
         compilerFlags: "-Dmain=dm_main"
@@ -62,7 +62,7 @@ targets:
                 UISceneDelegateClassName: SceneDelegate
     entitlements:
       path: Sources/DmIOS.entitlements
-      properties:   # tools/project_free.py removes all but the increased memory limit for a free (personal team) account
+      properties:   # tools/app.py removes all but the increased memory limit for a free (personal team) account
         com.apple.developer.kernel.increased-memory-limit: true
         com.apple.developer.kernel.extended-virtual-addressing: true
         com.apple.developer.sustained-execution: true

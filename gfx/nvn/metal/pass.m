@@ -215,8 +215,10 @@ static id<MTLRenderPipelineState> clear_pipeline(int target_, uint32_t channels)
     NSString *src = [NSString stringWithFormat:@"#include <metal_stdlib>\nusing namespace metal;\n"
         "vertex float4 vs(uint i [[vertex_id]], constant float &z [[buffer(0)]]) { return float4(float2((i << 1) & 2, i & 2) * 2 - 1, z, 1); }\n"
         "struct O { float4 c [[color(%d)]]; }; fragment O fs(constant float4 &c [[buffer(0)]]) { return {c}; }\n", MAX(target_, 0)];
-    NSError *e = nil; id<MTLLibrary> lib = [g_dev newLibraryWithSource:src options:nil error:&e]; MTLRenderPipelineDescriptor *d = [MTLRenderPipelineDescriptor new];
-    d.vertexFunction = [lib newFunctionWithName:@"vs"]; d.fragmentFunction = target_ < 0 ? nil : [lib newFunctionWithName:@"fs"]; d.rasterSampleCount = k.f.samples;
+    NSError *e = nil; id<MTLLibrary> lib = [g_dev newLibraryWithSource:src options:nil error:&e];
+    MTLRenderPipelineDescriptor *d = [MTLRenderPipelineDescriptor new];
+    d.vertexFunction = [lib newFunctionWithName:@"vs"]; d.fragmentFunction = target_ < 0 ? nil : [lib newFunctionWithName:@"fs"];
+    d.rasterSampleCount = k.f.samples;
     d.depthAttachmentPixelFormat = k.f.depth; d.stencilAttachmentPixelFormat = k.f.stencil;
     for (int i = 0; i < 8; i++) { d.colorAttachments[i].pixelFormat = k.f.color[i]; d.colorAttachments[i].writeMask = MTLColorWriteMaskNone; }
     if (target_ >= 0) d.colorAttachments[target_].writeMask = (channels & 1 ? MTLColorWriteMaskRed : 0) | (channels & 2 ? MTLColorWriteMaskGreen : 0) | (channels & 4 ? MTLColorWriteMaskBlue : 0) | (channels & 8 ? MTLColorWriteMaskAlpha : 0);
@@ -227,17 +229,20 @@ static id<MTLRenderPipelineState> clear_pipeline(int target_, uint32_t channels)
 static id<MTLDepthStencilState> clear_state(const p_clear_ds *ds) {
     MTLDepthStencilDescriptor *d = [MTLDepthStencilDescriptor new]; d.depthWriteEnabled = ds && ds->depth_mask;
     if (ds && ds->stencil_mask) {
-        MTLStencilDescriptor *s = [MTLStencilDescriptor new]; s.writeMask = (uint32_t)ds->stencil_mask; s.depthStencilPassOperation = MTLStencilOperationReplace;
+        MTLStencilDescriptor *s = [MTLStencilDescriptor new]; s.writeMask = (uint32_t)ds->stencil_mask;
+        s.depthStencilPassOperation = MTLStencilOperationReplace;
         d.frontFaceStencil = d.backFaceStencil = s;
     }
     return [g_dev newDepthStencilStateWithDescriptor:d];
 }
 void nvn_be_clear_rect(const p_clear_color *color, const p_clear_ds *ds) { @autoreleasepool {
     if (!pass_begin()) return;
-    id<MTLRenderCommandEncoder> e = g_pass.enc; id<MTLRenderPipelineState> p = clear_pipeline(color ? color->index : -1, color ? (uint32_t)color->mask : 0); float z = ds ? ds->depth : 0;
+    id<MTLRenderCommandEncoder> e = g_pass.enc; id<MTLRenderPipelineState> p = clear_pipeline(color ? color->index : -1, color ? (uint32_t)color->mask : 0);
+    float z = ds ? ds->depth : 0;
     if (!p || !set_scissor(e)) return;
     [e setRenderPipelineState:p]; [e setDepthStencilState:clear_state(ds)]; [e setStencilReferenceValue:ds ? (uint32_t)ds->stencil : 0];
-    [e setViewport:(MTLViewport){0, 0, (double)g_pass.width, (double)g_pass.height, 0, 1}]; [e setCullMode:MTLCullModeNone]; [e setTriangleFillMode:MTLTriangleFillModeFill];
+    [e setViewport:(MTLViewport){0, 0, (double)g_pass.width, (double)g_pass.height, 0, 1}]; [e setCullMode:MTLCullModeNone];
+    [e setTriangleFillMode:MTLTriangleFillModeFill];
     [e setDepthBias:0 slopeScale:0 clamp:0]; [e setDepthClipMode:MTLDepthClipModeClamp];
     [e setVertexBytes:&z length:sizeof z atIndex:0]; if (color) [e setFragmentBytes:color->rgba length:sizeof color->rgba atIndex:0];
     [e drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:3];

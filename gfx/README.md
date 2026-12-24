@@ -12,7 +12,7 @@ Switch games draw with NVN, the console's graphics API. This layer is NVN for th
 | Replay | `nvn/core/` | `exec.c` walks a submission's lists; `state.c` keeps what draws use (`S`) and the render targets with the clears waiting for them (`R`); `uniforms.c` keeps uniform data as each draw should see it |
 | The backend | `nvn/nvn_backend.h` | What a backend implements: objects, submissions, the replay's commands, presents |
 | Metal | `nvn/metal/` | One file for each job: `submit.m` command buffers, their memory and fences; `memory.m` the memory pools; `texture.m`, `upload.m`; `shader.m`, `pipeline.m`; `pass.m` render passes and draws; `present.m` |
-| Vulkan | `nvn/vk/` | The same for Android; `nvn/null/` draws nothing (tests under adb) |
+| Vulkan | `nvn/vk/` | The same for Android |
 | Texture storage | `nvn/nvn_tex.c`, `tex/` | Sizes and offsets of block-linear textures, their formats in Metal, moving texels, BC decoding |
 
 The game's code can call 250 of the 534 functions it asks for: the others' pointers are read by nothing but the loader that stores them. Those 250 are
@@ -23,11 +23,11 @@ implemented except 16 that no run has called (indirect draws, sample masks, ...)
 - **One address space.** A memory pool is the game's own memory, seen by the GPU at the same address (zero-copy buffers), so only devices with unified
   memory are supported.
 - **One queue, in order.** A sync object is the number of a submission; waiting for one from the GPU's side is nothing to do.
-- **The classic Metal API**, for iOS 18 and macOS 15 and later: Metal orders passes and copies itself. Measured on the Mac against the Metal 4 backend
-  and its render pass rewrites (merged, deferred and elided passes): the same pictures and the same GPU time, 1.3 ms a frame in the story.
+- **The classic Metal API**, for iOS 18 and macOS 15 and later: Metal orders passes and copies itself. On the Mac the pictures and the GPU
+  time are those of the Metal 4 backend it replaced, with its merged, deferred and elided passes (1.2 to 1.3 ms a frame in the story, single runs).
 - **A texture is its storage.** Texture objects over the same memory, format and shape are one Metal texture. One the GPU has not drawn holds what the CPU
   put there; the game streams new pictures in without telling, so 256 samples of the storage are compared once a submission.
-- **Depth targets every pass clears** live in tile memory only: 300 to 570 MB less in a trial.
+- **Depth targets every pass clears** live in tile memory only: 300 to 570 MB less in a trial, whose GPU memory is about 455 MB on the Mac.
 - **Everything is set for every draw.** Metal drops what repeats; tracking it here would cost more code than time.
 - **Pipelines** used by a run are written to a list beside the save folder and compiled in the background at the next launch.
 - **Presents** are shown in order, each for its present interval, at a display link's pace (`nvn/nvn_pace.h`); a hidden window's frames are dropped.
@@ -41,7 +41,6 @@ control section alone is not enough: different code can have the same one).
 
 ```
 engines/unity/shader_extract.py     the game's files → <key>.ctl + <key>.data
-gfx/tools/shmap_from_capture.py     → the shader map (<key> TAB vs|ps|cs), for the tools
 gfx/tools/dmsh_build.py             Maxwell → SPIR-V (dmsh_xlate, Ryujinx's translator) → MSL (spirv-cross) → <DM_MSL_DIR>/b-<V>/<key>_b.metallib + .json
 gfx/tools/dmsh_vk.py                the same SPIR-V → <game>.dmvk, the Android app's bundle
 ```

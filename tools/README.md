@@ -1,39 +1,17 @@
-# tools — porting tools
+# tools
 
-Usage is in each file's header. Python tools need the packages in `requirements.txt`; workspace paths come from the game profile
-(`games/<id>/game.json`, selected with `DM_GAME`, relative to `DM_ROOT`).
-
-## Porting a game
+Each file's first lines say how to use it. The Python tools need Python 3.14 and `requirements.txt`; workspace paths come from
+`games/<id>/game.json` and are relative to `DM_ROOT`.
 
 | File | What it does |
 |---|---|
-| `game_extract.sh` | Your `prod.keys` + game packages (`.nsp` / `.xci`, base game and updates) → ExeFS and the merged RomFS; builds and runs `game_extract/` (C#, LibHac 0.19.0, pinned by content hash in `packages.lock.json`). Reads only the keys common to all consoles; key values are never printed |
-| `build_product.sh` | Rewrites the profile's modules into the product directory (`workspace.product`) with `patch_nso.py` and the game's `rules.py` |
-| `patch_nso.py` | The rewriter: changes only the instructions that cannot run unchanged under Apple's kernel (x18, `tpidr_el0`, `tpidrro_el0`, `svc`, timer reads), makes plain load-exclusives acquire loads (Apple's cores reorder the reads after a plain `ldxr`; `<module>.acq.tsv`) and applies the game's rules; everything else stays byte-for-byte |
-| `gen_game.py` | `game.json` → `host/gen/<id>/game_profile.c`; `--get <key>` prints a field for shell scripts |
-| `mac_app.sh` | Packages the Mac host as a double-clickable `.app` for the game |
+| `game_extract.sh` | Your game packages → ExeFS and RomFS (`game_extract/`, C# with LibHac). Reads only the keys all consoles share and prints none |
+| `build_product.sh`, `patch_nso.py` | The rewriter: the game's modules → modules that run natively, with the game's `rules.py` |
+| `rewriter_stamp.py` | The stamp that ties a product to the rewriter and rules it was made with |
+| `gen_game.py` | `game.json` → the host's C profile, or one field for a script |
+| `nso.py`, `a64.py` | A module's image, symbols and functions; AArch64 instructions. For the tools here and in `verify/` |
+| `sdis.py` | Disassembly with symbols, callers, references: for reading a crash or finding a place for a rule |
+| `audit_public.py` | Refuses keys and game data in what git would publish: run it before every push |
+| `test.py` | All tests: `tools/test.py [-k NAME] [host gfx tex tools]` |
 
-## Reverse engineering helpers
-
-| File | What it does |
-|---|---|
-| `fdis.py` | Disassembles a function of an NSO with call / branch targets named (local symbols, PLT imports) |
-| `symaddr.py` | Maps module offsets to the nearest preceding dynamic symbol, optionally with disassembly |
-| `nso.py` | NSO → memory image (`<module>.orig.bin`) |
-| `sdis.py` | Disassembly of a memory image with symbols; symbol / cross-reference / caller / containing-function queries |
-| `sampagg.py` | Aggregates the host's guest thread sampling log (`DM_SAMPLE`) into hot functions and wait points |
-| `hle_inventory.py` | Lists every host implementation of a system function (`HLE`, `HLE_FORCE`, libc passthrough, svc) as TSV, for auditing |
-
-## Memory tests
-
-| File | What it does |
-|---|---|
-| `memstat_cycles.py` | One row per load cycle of the host's memory accounting (`DM_MEMSTAT`), for `games/manosaba/reload_loop.sh` |
-| `gc_stats.py` | The IL2CPP garbage collector's statistics from a host log (`DM_GUEST_ENV="GC_PRINT_STATS=1" DM_DBG=1`) |
-
-## Long runs and lifecycle
-
-| File | What it does |
-|---|---|
-| `soak.py` | `run`: the host for M minutes with memory accounting and screenshots through the command channel, then what drifts (memory after the warm-up in MB an hour, frame and GPU time early against late, red lines first seen late); `window`: N runs to a frame and their frame and GPU time over a fixed frame window (the noise an A/B comparison has to beat) |
-| `lifecycle_check.py` | One trip to the background and back judged from a host log (a Mac run with `DM_TEST_BG`, or an iPhone's `boot.txt` from `ios/run.sh lifecycle`): suspended while away, no game time lost, audio back, presenting on, no new red line |
+Python is checked by ruff and pyright (`pyproject.toml`): `ruff check` and `pyright` in the repository's folder.

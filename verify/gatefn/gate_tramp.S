@@ -1,5 +1,4 @@
-// gate_call(in, out): save the host's callee-saved registers → load in[0..29] into x0..x29 (skipping x18: the Apple platform register) → blr _dm_gate
-// → store x0..x30 into out[0..30] and NZCV into out[31] → restore the host registers and return. The out pointer is kept on the stack (all general-purpose registers are occupied during the call).
+// gate_call(in, out) for gate_test.c. The pointer to out waits on the stack: during the call every register holds a pattern
     .text
     .globl _gate_call
     .p2align 2

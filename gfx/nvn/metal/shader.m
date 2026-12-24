@@ -39,7 +39,8 @@ static NSString *parse_binding(NSDictionary *b, shader_binding *out) {   // retu
     return nil;
 }
 static id<MTLBuffer> constant_bank(NSString *hex) {
-    id<MTLBuffer> bank = [g_dev newBufferWithLength:64 << 10 options:MTLResourceStorageModeShared]; uint8_t *to = bank.contents; const char *digits = hex.UTF8String;
+    id<MTLBuffer> bank = [g_dev newBufferWithLength:64 << 10 options:MTLResourceStorageModeShared]; uint8_t *to = bank.contents;
+    const char *digits = hex.UTF8String;
     for (NSUInteger i = 0; i < hex.length / 2; i++) { char byte[3] = {digits[2 * i], digits[2 * i + 1], 0}; to[i] = (uint8_t)strtoul(byte, NULL, 16); }
     return bank;
 }
@@ -47,9 +48,11 @@ static id<MTLBuffer> constant_bank(NSString *hex) {
 static Shader *load(NSString *key) {
     NSString *name = [key stringByAppendingString:@"_b"], *base = [folder() stringByAppendingPathComponent:name]; NSError *e = nil;
     NSString *library = [folder() stringByAppendingPathComponent:twins()[[name stringByAppendingString:@".metallib"]] ?: [name stringByAppendingString:@".metallib"]];
-    NSData *json = [NSData dataWithContentsOfFile:[base stringByAppendingString:@".json"]]; NSDictionary *j = json ? [NSJSONSerialization JSONObjectWithData:json options:0 error:&e] : nil;
+    NSData *json = [NSData dataWithContentsOfFile:[base stringByAppendingString:@".json"]];
+    NSDictionary *j = json ? [NSJSONSerialization JSONObjectWithData:json options:0 error:&e] : nil;
     if (![j[@"chain"] isEqual:@DMSH_CHAIN]) { LOG("[red] [nvn] shader %s is not in %s (gfx/tools/dmsh_build.py makes it)", key.UTF8String, folder().UTF8String); return nil; }
-    Shader *s = [Shader new]; s->key = key; s->lib = [g_dev newLibraryWithURL:[NSURL fileURLWithPath:library] error:&e]; s->fn = [s->lib newFunctionWithName:j[@"entry"]];
+    Shader *s = [Shader new]; s->key = key; s->lib = [g_dev newLibraryWithURL:[NSURL fileURLWithPath:library] error:&e];
+    s->fn = [s->lib newFunctionWithName:j[@"entry"]];
     if (!s->fn) { LOG("[red] [nvn] shader %s: %s", key.UTF8String, e ? e.localizedDescription.UTF8String : "no entry point"); return nil; }
     for (NSDictionary *b in j[@"bindings"]) {
         NSString *bad = s->nbind == 32 ? @"more than 32 bindings" : parse_binding(b, &s->bind[s->nbind]);

@@ -1,0 +1,38 @@
+# How the Python here is checked: `ruff check` and `pyright`, both run by the CI job "lint". The rules are those that keep code written by an agent small
+# and honest: few branches, arguments and statements a function, every type said, no silent excepts, no commented-out code.
+
+[tool.ruff]
+line-length = 150
+target-version = "py314"
+include = ["tools/**/*.py", "verify/**/*.py", "ios/tools/**/*.py", "android/tools/**/*.py", "gfx/tools/**/*.py", "engines/**/*.py"]
+extend-exclude = ["tools/jevdrive.py", "tools/tests/t_jevdrive.py"]   # an experiment, not part of the port
+
+[tool.ruff.lint]
+select = ["F", "E", "W", "I", "UP", "B", "SIM", "RET", "ARG", "PTH", "TRY", "ANN", "ERA001", "BLE001", "S110", "C901",
+          "PLR0911", "PLR0912", "PLR0913", "PLR0915"]
+ignore = [
+    "TRY003",   # an exception's text is written where it is raised: that is what the person at the command line reads
+]
+
+[tool.ruff.lint.mccabe]
+max-complexity = 10
+
+[tool.ruff.lint.pylint]   # ruff's defaults, said here because they are the point
+max-returns = 6
+max-branches = 12
+max-args = 5
+max-statements = 50
+
+[tool.ruff.lint.per-file-ignores]
+# The shader chain: its version is a hash over these files, and changing one means building 2,740 shaders again. Rewrite them at the next chain change
+"gfx/tools/{dmsh_build,dmsh_chain,dmsh_fetch,ios_metal,msl_helpers}.py" = ["ALL"]
+
+[tool.pyright]
+include = ["tools", "verify", "ios/tools", "android/tools", "gfx/tools", "engines"]
+ignore = ["tools/jevdrive.py", "tools/tests/t_jevdrive.py", "gfx/tools/dmsh_build.py", "gfx/tools/dmsh_chain.py", "gfx/tools/dmsh_fetch.py",
+          "gfx/tools/ios_metal.py", "gfx/tools/msl_helpers.py"]
+extraPaths = ["tools", "verify", "ios/tools", "android/tools", "gfx/tools"]
+pythonVersion = "3.14"
+typeCheckingMode = "standard"   # files that say "# pyright: standard" border on a library without types; all others are strict
+strict = ["tools", "verify", "ios/tools", "android/tools", "gfx/tools", "engines"]
+reportMissingImports = false    # capstone, lz4, unicorn and UnityPy are not installed for the check

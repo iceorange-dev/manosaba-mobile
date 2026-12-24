@@ -1,83 +1,108 @@
 #!/usr/bin/env python3
-"""Public-content audit (plan item 111; the repository is public; bayonetta3-mobile tools/audit_public.py's idea, MIT, the code is ours): every file
-git tracks (the index; --history also every blob reachable from any ref) is checked before it can be published. Refused: the user's own game data,
-keys and console backups by path (keys/, dump/, work/, sd_backup_*, RomFS / ExeFS folders, *.keys, PRODINFO, BISKEY) and by extension (game
-containers, executables, signing material, media, archives, Metal libraries); content that starts like a game container, an executable or an
-archive; key and token patterns (a "name_key = <32+ hex digits>" line, a title key "rights id = title key" line, private keys, GitHub / AWS
-tokens); binary content (not UTF-8, or a NUL); a file over 3 MiB; a symlink or submodule. Findings name the file and the rule, never the value.
-Usage: audit_public.py [--history] [--repo <dir>]   (exit 1 with findings)   Unit test: tools/tests/t_audit_public.py"""
-import argparse, os, re, subprocess, sys
-from pathlib import PurePosixPath
+"""Checks what git would publish, as the repository is public: audit_public.py [--history] [--repo <folder>]   (exit 1 with findings)
 
-PRIVATE_DIRS = {'keys', 'dump', 'work', 'extracted', 'analysis', 'romfs', 'exefs'}
-PRIVATE_NAME = re.compile(r'(?i)^(sd_backup_.*|prod\.keys|title\.keys|dev\.keys|.*\.keys|prodinfo.*|biskey.*|\.env(?!\.example$).*)$')
-FORBIDDEN_EXT = set('nsp nsz xci xcz nca ncz tik cert nso nro npdm pfs0 hfs0 bin img sav zs zst sarc pack bfres bntx bnsh byml bars bfstm bwav '
-                    'metallib air ipa o a dylib so dll exe p12 pfx pem key cer mobileprovision provisionprofile mp4 webm mov wav mp3 ogg opus '
+Every file of the index (with --history also every file any commit held) is refused when its path or its first bytes say game data, keys, a console
+backup, a program, media or an archive; when it holds a key or a token; when it is binary, over 3 MiB, a link or a submodule. A finding names the
+file and the rule, never the value. (The idea is from bayonetta3-mobile, MIT.)"""
+import argparse
+import re
+import subprocess
+import sys
+from collections.abc import Iterator
+from pathlib import Path, PurePosixPath
+
+PRIVATE_FOLDERS = {'keys', 'dump', 'work', 'extracted', 'analysis', 'romfs', 'exefs'}
+PRIVATE_NAME = re.compile(r'(?i)(sd_backup_.*|.*\.keys|prodinfo.*|biskey.*|\.env(?!\.example$).*)')
+PRIVATE_KINDS = set('nsp nsz xci xcz nca ncz tik cert nso nro npdm pfs0 hfs0 bin img sav zs zst sarc pack bfres bntx bnsh byml bars bfstm bwav '
+                    'metallib air ipa apk o a dylib so dll exe p12 pfx pem key cer mobileprovision provisionprofile mp4 webm mov wav mp3 ogg opus '
                     'zip 7z rar gz xz png jpg jpeg log'.split())
 MAGIC = (b'PFS0', b'HFS0', b'NSO0', b'NRO0', b'PK\x03\x04', b'\x28\xb5\x2f\xfd', b'\x1f\x8b', b'7z\xbc\xaf\x27\x1c', b'Rar!',
          b'\xcf\xfa\xed\xfe', b'\xce\xfa\xed\xfe', b'\xca\xfe\xba\xbe', b'\x7fELF', b'MZ', b'BNTX', b'BNSH', b'FRES', b'SARC', b'Yaz0', b'MTLB')
-SECRETS = (
-    re.compile(rb'(?im)^\s*[a-z0-9_]*(?:key|kek|seed)[a-z0-9_]*\s*=\s*[0-9a-f]{32,}\s*$'),   # prod.keys lines (master_key_00 = ..., header_key = ...)
-    re.compile(rb'(?im)^\s*[0-9a-f]{32}\s*=\s*[0-9a-f]{32}\s*$'),                              # title.keys lines (rights id = title key)
-    re.compile(rb'-----BEGIN (?:RSA |EC |OPENSSH |DSA |ENCRYPTED )?PRIVATE KEY-----'),
-    re.compile(rb'\bgh[pousr]_[A-Za-z0-9]{30,}\b'), re.compile(rb'\bgithub_pat_[A-Za-z0-9_]{50,}\b'), re.compile(rb'\bAKIA[0-9A-Z]{16}\b'),
-)
-MAX = 3 << 20
+SECRETS = [re.compile(pattern) for pattern in (
+    rb'(?im)^\s*[a-z0-9_]*(?:key|kek|seed)[a-z0-9_]*\s*=\s*[0-9a-f]{32,}\s*$',   # a line of prod.keys
+    rb'(?im)^\s*[0-9a-f]{32}\s*=\s*[0-9a-f]{32}\s*$',                              # a line of title.keys
+    rb'-----BEGIN (?:RSA |EC |OPENSSH |DSA |ENCRYPTED )?PRIVATE KEY-----',
+    rb'\bgh[pousr]_[A-Za-z0-9]{30,}\b', rb'\bgithub_pat_[A-Za-z0-9_]{50,}\b', rb'\bAKIA[0-9A-Z]{16}\b')]
+MOST = 3 << 20
 
-def path_error(path):
-    p = PurePosixPath(path)
-    if any(part.lower() in PRIVATE_DIRS for part in p.parts[:-1]): return 'a private folder (game data, keys, workspace)'
-    if PRIVATE_NAME.match(p.name): return 'a private file name (keys, console backup, local environment)'
-    if p.suffix.lower().lstrip('.') in FORBIDDEN_EXT: return f'a file type never published ({p.suffix})'
+
+def path_problem(path: str) -> str | None:
+    name = PurePosixPath(path)
+    if PRIVATE_FOLDERS & {part.lower() for part in name.parts[:-1]}:
+        return 'a private folder (game data, keys, workspace)'
+    if PRIVATE_NAME.fullmatch(name.name):
+        return 'a private file name (keys, console backup, local environment)'
+    if name.suffix.lower().removeprefix('.') in PRIVATE_KINDS:
+        return f'a file type never published ({name.suffix})'
     return None
 
-def content_error(data):
-    if os.environ.get('DM_TEST_AUDIT_NO_CONTENT') == '1': return None   # broken variant for t_audit_public only
-    if data.startswith(MAGIC) or data[0x200:0x204] in (b'NCA2', b'NCA3'): return 'starts like a game container, executable or archive'
-    if any(r.search(data) for r in SECRETS): return 'a key or token pattern (value not shown)'
-    if b'\0' in data: return 'binary content (a NUL byte)'
-    try: data.decode('utf-8')
-    except UnicodeDecodeError: return 'binary content (not UTF-8)'
+
+def content_problem(data: bytes) -> str | None:
+    if data.startswith(MAGIC) or data[0x200:0x204] in (b'NCA2', b'NCA3'):
+        return 'starts like a game container, a program or an archive'
+    if any(secret.search(data) for secret in SECRETS):
+        return 'a key or token pattern (value not shown)'
+    if b'\0' in data or len(data) > MOST:
+        return 'binary content, or over 3 MiB'
+    try:
+        data.decode()
+    except UnicodeDecodeError:
+        return 'binary content (not UTF-8)'
     return None
 
-def audit(repo, history=False):
-    """[(path, reason)], number of blobs read, bytes read"""
-    git = lambda *a, **k: subprocess.run(['git', '-C', repo, *a], capture_output=True, check=True, **k).stdout
-    found, blobs = [], set()
-    for e in filter(None, git('ls-files', '--stage', '-z').split(b'\0')):
-        meta, path = e.split(b'\t', 1); mode, oid, stage = meta.decode().split(); path = path.decode('utf-8', 'replace')
-        if mode not in ('100644', '100755') or stage != '0': found.append((path, 'a symlink, submodule or unmerged entry')); continue
-        blobs.add((oid, path))
-    if history:
-        for line in git('rev-list', '--objects', '--all').decode('utf-8', 'replace').splitlines():
-            oid, _, path = line.partition(' ')
-            if path: blobs.add((oid, path))
-    order = sorted(blobs)
-    info = git('cat-file', '--batch-check', input=''.join(o + '\n' for o, _ in order).encode()).decode().splitlines()
-    read = []
-    for (oid, path), inf in zip(order, info):
-        f = inf.split()
-        if len(f) != 3 or f[1] != 'blob': continue
-        why = path_error(path) or (f'over {MAX >> 20} MiB' if int(f[2]) > MAX else None)
-        if why: found.append((path, why))
-        else: read.append((oid, path))
-    total = 0
-    if read:
-        out = git('cat-file', '--batch', input=''.join(o + '\n' for o, _ in read).encode()); at = 0
-        for oid, path in read:
-            nl = out.index(b'\n', at); size = int(out[at:nl].split()[2]); data = out[nl + 1:nl + 1 + size]; at = nl + 2 + size; total += size
-            why = content_error(data)
-            if why: found.append((path, why))
-    return sorted(set(found)), len(read), total
 
-def main():
-    ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
-    ap.add_argument('--history', action='store_true', help='also every blob reachable from any ref'); ap.add_argument('--repo', default='.')
-    a = ap.parse_args()
-    found, n, total = audit(a.repo, a.history)
-    for path, why in found: print(f'[red] refused: {path}: {why}')
-    if found: sys.exit(f'public-content audit: {len(found)} finding(s); no value printed')
-    print(f'public-content audit: {n} files, {total / 1048576:.1f} MiB, nothing refused ({"the index and all history" if a.history else "the index"})')
+class Repository:
+    def __init__(self, folder: Path) -> None:
+        self.folder = folder
+
+    def git(self, *arguments: str, data: bytes = b'') -> bytes:
+        return subprocess.run(['git', '-C', str(self.folder), *arguments], input=data, capture_output=True, check=True).stdout
+
+    def index(self) -> Iterator[tuple[str, str, str]]:
+        """Mode, object and path of each file"""
+        for row in self.git('ls-files', '--stage', '-z').decode(errors='replace').split('\0')[:-1]:
+            facts, _, path = row.partition('\t')
+            mode, blob, _ = facts.split()
+            yield mode, blob, path
+
+    def history(self) -> Iterator[tuple[str, str]]:
+        for row in self.git('rev-list', '--objects', '--all').decode(errors='replace').splitlines():
+            blob, _, path = row.partition(' ')
+            if path:
+                yield blob, path
+
+    def contents(self, blobs: list[str]) -> Iterator[bytes | None]:
+        """Each object's content, None for a folder"""
+        out, at = self.git('cat-file', '--batch', data=''.join(f'{blob}\n' for blob in blobs).encode()), 0
+        for _ in blobs:
+            end = out.index(b'\n', at)
+            _, kind, size = out[at:end].split()
+            at = end + 2 + int(size)
+            yield out[end + 1:at - 1] if kind == b'blob' else None
+
+
+def audit(repository: Repository, *, history: bool) -> tuple[set[tuple[str, str]], int]:
+    """Findings (path, rule), and how many files were read"""
+    index = list(repository.index())
+    found = {(path, 'a link, a submodule or an unmerged file') for mode, _, path in index if mode not in ('100644', '100755')}
+    files = sorted({(blob, path) for mode, blob, path in index if mode != '160000'} | set(repository.history() if history else ()))
+    for (_, path), data in zip(files, repository.contents([blob for blob, _ in files]), strict=True):
+        if data is not None and (problem := path_problem(path) or content_problem(data)):
+            found.add((path, problem))
+    return found, len(files)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument('--history', action='store_true')
+    parser.add_argument('--repo', type=Path, default=Path())
+    options = parser.parse_args()
+    found, count = audit(Repository(options.repo), history=options.history)
+    for path, problem in sorted(found):
+        print(f'[red] refused: {path}: {problem}')
+    print(f'public-content audit: {count} files, {len(found)} refused')
+    return 1 if found else 0
+
 
 if __name__ == '__main__':
-    main()
+    sys.exit(main())

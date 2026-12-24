@@ -1,34 +1,54 @@
-#!/usr/bin/env python3
-"""tools/hle_args.py: host functions the guest calls take every argument in a register (host/runtime/hstack.S runs them on the host stack). Synthetic
-sources: 8 integer + 8 floating-point parameters pass; a 9th of either, "...", a struct passed by value and a vtable slot with 9 parameters are
-found, also with a comment inside the vtable; a commented-out definition is not counted; this repository's sources have no finding."""
-import os, sys
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
-import hle_args
-fails = total = 0
-def check(name, ok):
-    global fails, total
-    total += 1; fails += not ok; print(f'{name:<78} {"✓" if ok else "✗"}')
-P8 = ', '.join(f'uint64_t a{i}' for i in range(8)); D8 = ', '.join(f'double d{i}' for i in range(8))
-def run(src): return hle_args.check_source('t.c', src)
-n, f = run(f'HLE("x", int, h_x, {P8}, {D8}) {{ return 0; }}\n')
-check('8 integer and 8 floating-point parameters pass', n == 1 and not f)
-n, f = run(f'HLE_FORCE("x", "why, with a comma (and parentheses)", int, h_x, {P8}, int a8) {{ return 0; }}\n')
-check(f'a 9th integer parameter is found ({f[0] if f else ""})', n == 1 and len(f) == 1 and '9 integer' in f[0])
-n, f = run(f'HLE_FORCE_OPT("x", "why", void, h_x, {D8}, float f8) {{ }}\n')
-check('a 9th floating-point parameter is found', len(f) == 1 and '9 floating-point' in f[0])
-n, f = run('HLE("x", int, h_x, const char *fmt, ...) { return 0; }\n')
-check('a variadic function is found', len(f) == 1 and 'variadic' in f[0])
-n, f = run('HLE("x", int, h_x, struct timespan t) { return 0; }\n')
-check('a struct passed by value is found', len(f) == 1 and 'struct timespan' in f[0])
-n, f = run('NVN_NOPROTO(nvnFoo, void, NVNcommandBuffer *c, NVNshaderStage s, int a, float x) { }\n')
-check('NVN_NOPROTO with pointers, an NVN enum, int and float passes', n == 1 and not f)
-src = ('static void a(void *s) { }\nstatic int b(void *s, ' + P8 + ') { return 0; }\n'
-       'static void *const g_t_vt[2] = {   // slot order of the guest\'s vtable\n    a, b,\n};\n')
-n, f = run(src)
-check(f'a vtable slot with 9 parameters is found, past a comment ({f[0] if f else ""})', n == 2 and len(f) == 1 and 'b (g_t_vt)' in f[0])
-n, f = run('// HLE("x", int, h_x, const char *fmt, ...) { return 0; }\n/* HLE("y", int, h_y, ...) */\n')
-check('commented-out definitions are not counted', n == 0 and not f)
-r = hle_args.main(['hle_args.py'])
-check('this repository: no finding', r == 0)
-print(f'== {total} checks, {fails} failed =='); sys.exit(fails != 0)
+"""Host functions the guest calls run on another stack (host/runtime/hstack.S), so they must take every argument in a register: at most 8 integer and
+8 floating-point ones, no "..." (which Apple's arm64 passes on the stack), no structure by value. Checked for all of them, by their source."""
+import re
+import unittest
+from collections.abc import Iterator
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parent.parent.parent
+FIRST_PARAMETER = {'HLE': 3, 'HLE_FORCE': 4, 'NVN': 2}   # which argument of the macro it is
+
+
+def functions(source: str) -> Iterator[tuple[str, list[str]]]:
+    """Name and parameters of each function a macro defines or a table of virtual functions (g_..._vt) holds"""
+    source = re.sub(r'"(?:[^"\\\n]|\\.)*"', '""', source)
+    source = re.sub(r'/\*.*?\*/', '', re.sub(r'//.*', '', source), flags=re.S)
+    for macro, text in re.findall(r'^(HLE(?:_FORCE)?|NVN)\(([^{;]*)\)\s*\{', source, re.M):
+        words = [word.strip() for word in re.sub(r'\([^()]*\)', '', text).split(',')]
+        first = FIRST_PARAMETER[macro]
+        yield words[0 if macro.startswith('NVN') else first - 1], words[first:]
+    for table in re.findall(r'_vt\[\d*\] = \{([^}]*)\}', source):
+        for name in re.findall(r'\w+', table):
+            if found := re.search(rf'^static [\w *]+\b{name}\(([^{{;]*)\)\s*\{{', source, re.M):
+                yield name, [word.strip() for word in found[1].split(',')]
+
+
+def problem(parameters: list[str]) -> str | None:
+    floating = sum(bool(re.match(r'(const )?(float|double)\b[^*]*$', word)) for word in parameters)
+    if '...' in parameters:
+        return 'takes "..."'
+    if any(re.match(r'(const )?(struct|union)\b[^*]*$', word) for word in parameters):
+        return 'takes a structure by value'
+    return 'takes an argument on the stack' if max(floating, len(parameters) - floating) > 8 else None
+
+
+class HostArguments(unittest.TestCase):
+    def test_finds(self) -> None:
+        eight = ', '.join(f'uint64_t a{i}' for i in range(8))
+        floats = ', '.join(f'double d{i}' for i in range(8))
+        for source, bad in ((f'HLE("x", int, h_x, {eight}, {floats}) {{', False), (f'HLE_FORCE("x", "why, (so)", int, h_x, {eight}, int i) {{', True),
+                            (f'NVN(nvnFoo, void, {floats}, float f) {{', True), ('HLE("x", int, h_x, const char *format, ...) {', True),
+                            ('HLE("x", int, h_x, struct span s, void (*f)(int, int)) {', True),
+                            (f'static int f(void *s, {eight}) {{ }}\nstatic void *const g_a_vt[1] = {{ f }};', True)):
+            found = [problem(parameters) is not None for _, parameters in functions(source)]
+            self.assertEqual(found, [bad], source)
+
+    def test_sources(self) -> None:
+        paths = [path for pattern in ('host/*/*.[cm]', 'gfx/*.c', 'gfx/nvn/*.c', 'gfx/nvn/hle/*.inc', 'games/*/*.c') for path in REPO.glob(pattern)]
+        found = [(path.name, name, parameters) for path in paths if 'tests' not in path.parts for name, parameters in functions(path.read_text())]
+        self.assertGreater(len(found), 200)
+        self.assertEqual([(file, name, bad) for file, name, parameters in found if (bad := problem(parameters))], [])
+
+
+if __name__ == '__main__':
+    unittest.main()

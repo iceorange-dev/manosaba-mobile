@@ -83,7 +83,8 @@ static bool upload_decoded(id<MTLTexture> to, const tex_t *t, int pixel) {
     int bw, bh; size_t total, block = (size_t)nvn_fmt_bpb(t->d.format, &bw, &bh); NSData *pieces = pieces_of(t, to, 1, 1, (size_t)pixel, &total);
     id<MTLBuffer> staging = [g_dev newBufferWithLength:total options:MTLResourceStorageModeShared]; const piece *p = pieces.bytes; bool ok = staging != nil;
     for (size_t i = 0; ok && i < pieces.length / sizeof *p; i++) {
-        size_t pitch = (p[i].width + 3) / 4 * block, image = pitch * ((p[i].height + 3) / 4); NSMutableData *blocks = [NSMutableData dataWithLength:image * p[i].depth];
+        size_t pitch = (p[i].width + 3) / 4 * block, image = pitch * ((p[i].height + 3) / 4);
+        NSMutableData *blocks = [NSMutableData dataWithLength:image * p[i].depth];
         ok = !nvn_deswizzle(&t->d, p[i].level, p[i].layer, t->mem, blocks.mutableBytes, pitch);
         for (uint32_t z = 0; ok && z < p[i].depth; z++)
             nvn_bc_decode((uint32_t)t->d.format, (const uint8_t *)blocks.bytes + z * image, pitch, p[i].width, p[i].height, (uint8_t *)staging.contents + p[i].off + z * p[i].image, p[i].pitch);
@@ -115,21 +116,25 @@ bool upload_texture(id<MTLTexture> to, const tex_t *t) {
 }
 
 // ---------- Copies ----------
-typedef struct { NSUInteger level, slice; MTLOrigin origin; MTLSize size; NSUInteger slices; bool volume; } place;   // slices: copied one by one (1 for a volume)
+// slices: copied one by one (1 for a volume)
+typedef struct { NSUInteger level, slice; MTLOrigin origin; MTLSize size; NSUInteger slices; bool volume; } place;
 static place place_of(id<MTLTexture> m, const view_t *v, bool has_view, const NVNcopyRegion *r) {
-    NSUInteger depth = r->depth ? (NSUInteger)r->depth : 1, layer = has_view && v->set_layers ? v->min_layer : 0; bool volume = m.textureType == MTLTextureType3D;
+    NSUInteger depth = r->depth ? (NSUInteger)r->depth : 1, layer = has_view && v->set_layers ? v->min_layer : 0;
+    bool volume = m.textureType == MTLTextureType3D;
     return (place){.level = has_view && v->set_levels ? v->base_level : 0, .slice = volume ? 0 : layer + (NSUInteger)r->zoffset, .volume = volume, .slices = volume ? 1 : depth,
                    .origin = MTLOriginMake((NSUInteger)r->xoffset, (NSUInteger)r->yoffset, volume ? (NSUInteger)r->zoffset : 0),
                    .size = MTLSizeMake((NSUInteger)r->width, (NSUInteger)r->height, volume ? depth : 1)};
 }
 typedef struct { size_t row, image, all; } packed;   // the buffer's side: rows without gaps
 static packed packed_size(const p_copy_b2t *c) {
-    int bw, bh; size_t block = (size_t)nvn_fmt_bpb(c->tex->d.format, &bw, &bh), row = (size_t)((c->r.width + bw - 1) / bw) * block, image = row * (size_t)((c->r.height + bh - 1) / bh);
+    int bw, bh;
+    size_t block = (size_t)nvn_fmt_bpb(c->tex->d.format, &bw, &bh), row = (size_t)((c->r.width + bw - 1) / bw) * block, image = row * (size_t)((c->r.height + bh - 1) / bh);
     return (packed){row, image, image * (size_t)MAX(c->r.depth, 1)};
 }
 void nvn_be_copy_b2t(const p_copy_b2t *c) {
     if (!c->tex) return;
-    packed b = packed_size(c); NSUInteger off; id<MTLBuffer> from = memory_buffer(c->src, b.all, &off); texture_of(c->tex, TEX_READ);   // (the rest of the texture as its memory has it)
+    // (the rest of the texture as its memory has it)
+    packed b = packed_size(c); NSUInteger off; id<MTLBuffer> from = memory_buffer(c->src, b.all, &off); texture_of(c->tex, TEX_READ);
     id<MTLTexture> to = texture_of(c->tex, TEX_DRAW); if (!from || !to) return;
     place p = place_of(to, &c->view, c->has_view, &c->r);
     for (NSUInteger z = 0; z < p.slices; z++)
@@ -138,7 +143,8 @@ void nvn_be_copy_b2t(const p_copy_b2t *c) {
 }
 void nvn_be_copy_t2b(const p_copy_b2t *c) {
     if (!c->tex) return;
-    packed b = packed_size(c); NSUInteger off; id<MTLBuffer> to = memory_buffer(c->src, b.all, &off); id<MTLTexture> from = texture_of(c->tex, TEX_READ); if (!from || !to) return;
+    packed b = packed_size(c); NSUInteger off; id<MTLBuffer> to = memory_buffer(c->src, b.all, &off); id<MTLTexture> from = texture_of(c->tex, TEX_READ);
+    if (!from || !to) return;
     place p = place_of(from, &c->view, c->has_view, &c->r);
     for (NSUInteger z = 0; z < p.slices; z++)
         [sub_blit() copyFromTexture:from sourceSlice:p.slice + z sourceLevel:p.level sourceOrigin:p.origin sourceSize:p.size

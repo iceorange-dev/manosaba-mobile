@@ -2,10 +2,8 @@
   "id": "manosaba",
   "title": "魔法少女ノ魔女裁判",
   "version": "2.0.4b",
-  "engine": "unity",
   "program_id": "01006C5027060000",
   "modules": ["main", "sdk", "subsdk0"],
-  "main_build_id": "d81467ff90dcee10ab82759d16731cc1",
   "language": "zh-Hans",
   "languages": ["zh-Hans", "zh-Hant"],
   "screen": [1920, 1080],
@@ -13,7 +11,6 @@
   "npdm": {"system_resource_size": "0x1000000", "thread_priority": [28, 59]},
   "device_api": "53.311",
   "depth_mode": "near_is_zero",
-  "present_consume": "fifo",
   "nvn_c2": {"tex": ["0x168", 128], "samp": ["0x568", 128], "img": ["0x120", 8]},
   "romfs": {
     "files": {
@@ -36,9 +33,7 @@
     "romfs": "data/switch/manosaba-2.0.4b/RomFS",
     "sysfont": "data/switch/sysfont",
     "product": "build/cache/dm/out/manosaba-2.0.4b-r1-keypage",
-    "shader_map": "build/mano/shader_map.tsv",
     "shader_capture": "shextract",
-    "c1": "build/mano/c1_full.tsv",
     "msl_mac": "build/cache/metal_shader_cache",
     "msl_ios": "build/ios/dmsh_b",
     "icon": "data/manosaba/AppIcon1024.png"

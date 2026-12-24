@@ -1,6 +1,6 @@
 // link: gfx/tex/nvn_deswizzle.c gfx/nvn/nvn_tex.c
 // Block-linear deswizzle unit tests (seconds). A round trip; B hand-calculated addresses; E hand-built 3D block-linear; G regions moved alone
-// (nvn_region_move, plan item 206) against the whole level: a row moved as one piece (-DDM_TEST_REGION_NO_SPLIT) fails 6.
+// (nvn_region_move) against the whole level.
 // Usage: t_tex (no arguments; needs no game files).
 #include "../nvn_deswizzle.h"
 #include <stdio.h>

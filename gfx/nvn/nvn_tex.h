@@ -22,5 +22,5 @@ int nvn_fmt_bpb(int format, int *bw, int *bh);   // Bytes per block (0 = unknown
 void nvn_tex_level_tiles(const nvn_texdesc *d, unsigned level, unsigned *tileH, unsigned *tileD);
 // Whether Metal can create a texture with this description. Limits from Apple's Metal Feature Set Tables (Apple3–Apple9; Apple10 allows 32768 for 1D / 2D / cube,
 // so 16384 is the conservative value): 1D / 2D / cube width and height 16384, 3D width / height / depth 2048, array layers 2048 (MTLTextureDescriptor.arrayLength: 1–2048).
-// Returns NULL when it fits, otherwise a short reason. Array layers follow tex_desc in nvn_mtl.m: 1D array = height, 2D / multisample / cube array = depth.
+// Returns NULL when it fits, otherwise a short reason. Array layers: 1D array = height, 2D / multisample / cube array = depth.
 const char *nvn_texdesc_metal_check(const nvn_texdesc *d);

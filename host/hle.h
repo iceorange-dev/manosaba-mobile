@@ -9,10 +9,10 @@ typedef uint32_t Result;       // nn::Result
 #define RES_OK 0u
 #define RES_FAIL 0x2A2u        // what cut features (networking) answer
 
-typedef struct { const char *name; void *fn; int direct; } hle_ent;   // direct: called on the guest's stack (hle_table.c)
+typedef struct { const char *name; void *fn; } hle_ent;
 #define HLE(mangled, ret, cname, ...)                                                             \
     static ret cname(__VA_ARGS__);                                                                \
-    DM_TABLE(swhle) static const hle_ent hle_ent_##cname = {mangled, (void *)cname, 0}; \
+    DM_TABLE(swhle) static const hle_ent hle_ent_##cname = {mangled, (void *)cname}; \
     static ret cname(__VA_ARGS__)
 // A takeover: the modules' references get the host's function although the SDK defines one. why: for the reader
 typedef struct { const char *name; void *fn; } hle_force_ent;

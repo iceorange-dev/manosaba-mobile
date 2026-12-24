@@ -1,8 +1,7 @@
 // NVNformat (nvn.h 0x01–0x9C) → Metal. The table is written entry by entry in NVN enum order; unlisted formats (including 0 and out of range) return 0.
 // Component remapping: "no alpha" formats such as RGBX / RGB_DXT1 read a as 1; RGB-family 16-bit packed formats swap r/b; RGBA4 reads all four
 // reversed; all others are identity.
-// BC1–7 on iOS require GPU BC support (MTLDevice.supportsBCTextureCompression, iOS 16.4+; A19 supports it; device capability is not checked in this table:
-// on a GPU without it nvn_mtl.m no_bc() turns BC1 into ASTC 4x4 and decompresses the other BC formats, plan items 62c / 62c3).
+// BC1–7 need a GPU that has them (MTLDevice.supportsBCTextureCompression), which this table does not check: metal/upload.m decodes them for the others
 #include "nvn_fmt_mtl.h"
 
 enum {   // MTLPixelFormat
@@ -52,7 +51,7 @@ static const ent T[0x9D] = {
     // 16-bit packed formats. NVN names them from bit 0 up (deko3d's format table, facts only: RGBA4 is the GPU's A4B4G4R4 read R, G, B, A, so red in
     // bits 0-3; RGB5A1 A1B5G5R5, RGB565 B5G6R5, red at the bottom; the BGR family's red at the top), Metal from bit 0 up the other way (MoltenVK maps
     // Vulkan's R5G6B5 and R4G4B4A4, red at the top, to B5G6R5Unorm and ABGR4Unorm). So the BGR family (0x95–0x98) is Metal's same-named format, the
-    // RGB family the same with red and blue swapped (Tears of the Kingdom's terrain, totk-mobile d3dd76c), and RGBA4 Metal's ABGR4 read in reverse
+    // RGB family the same with red and blue swapped (totk-mobile d3dd76c), and RGBA4 Metal's ABGR4 read in reverse
     // (SkyRecomp 81f6507, nxport 00e04bc, MIT; seedds/nxnative 230fe53 saw Super Mario RPG's shadow mask right with it; t_fmt_swz). Substitutes:
     // a swizzle only reads, so as a render target they would be written crossed (hle_nvn.c SetRenderTargets reports it)
     [0x39] = SV(ABGR4Unorm),

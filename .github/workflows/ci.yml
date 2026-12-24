@@ -1,6 +1,4 @@
-# Checks on every push to main and every pull request: the Mac host builds (Metal 4 and Metal 3), the tests that need no game files, keys or GPU run
-# (tools/test.py host tex; tools/tests), and every tracked file passes the public-content audit. Graphics tests and game runs stay local; the Metal 3
-# ones can run by hand on the runner's virtual GPU (job gfx-m3). Nothing is uploaded or published.
+# Checks on every push to main and every pull request, as far as they need no game files, keys or GPU; the graphics tests and the game run by hand
 name: CI
 on:
   push:
@@ -9,7 +7,7 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
-concurrency:   # a newer push to the same branch or pull request cancels a run still going
+concurrency:   # a newer push to the same branch or pull request ends a run still going
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 jobs:
@@ -18,31 +16,25 @@ jobs:
     timeout-minutes: 30
     env:
       HOMEBREW_NO_AUTO_UPDATE: 1
+      DM_PY: ${{ github.workspace }}/build/venv/bin/python
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
       - name: Public-content audit
         run: python3 -I tools/audit_public.py
-      - name: Host builds, every game, Metal 4 and Metal 3
+      - name: Host
+        run: make -C host dmhost
+      - name: Tests
         run: |
-          for g in $(ls games); do
-            [ -f "games/$g/game.json" ] || continue
-            echo "=== $g"; make -j"$(sysctl -n hw.ncpu)" -C host GAME="$g" dmhost dmhost_m3
-          done
-      - name: Host and texture tests
-        run: python3 -I tools/test.py host tex
-      - name: Tool tests
-        run: |
-          python3 -m venv "$RUNNER_TEMP/venv"
-          "$RUNNER_TEMP/venv/bin/pip" install -q --disable-pip-version-check capstone==5.0.9 numpy==2.4.4 lz4==4.4.5 unicorn==2.1.4
-          rc=0; for t in tools/tests/t_*.py; do echo "=== $t"; "$RUNNER_TEMP/venv/bin/python" -I "$t" || rc=1; done; exit $rc
-  gfx-m3:
-    # By hand only (Actions → CI → Run workflow) until the tests that pass on the virtual GPU are known; then it can join the push checks
-    if: github.event_name == 'workflow_dispatch'
-    runs-on: macos-26
-    timeout-minutes: 40
+          python3 -m venv build/venv
+          build/venv/bin/pip install -q --disable-pip-version-check -r tools/requirements.txt
+          python3 -I tools/test.py host tex tools
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
-      - name: Metal device
-        run: system_profiler SPDisplaysDataType | sed -n '1,20p'
-      - name: Metal 3 graphics tests on the virtual GPU
-        run: python3 -I tools/test.py gfx-m3
+      - name: ruff
+        run: pipx run ruff==0.17.6 check --output-format=github
+      - name: pyright
+        if: always()
+        run: npx --yes pyright@1.1.414

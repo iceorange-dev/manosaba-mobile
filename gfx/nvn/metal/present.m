@@ -36,7 +36,8 @@ static id<MTLRenderPipelineState> present_pipeline(MTLPixelFormat f) {
         "vertex V vs(uint i [[vertex_id]]) { float2 uv = float2((i << 1) & 2, i & 2); return {float4(uv * float2(2, -2) + float2(-1, 1), 0, 1), uv}; }\n"
         "fragment float4 fs(V in [[stage_in]], texture2d<float> t [[texture(0)]], constant float4 *crop [[buffer(0)]]) {\n"
         "  constexpr sampler s(filter::linear); return t.sample(s, clamp(in.uv * crop[0].zw + crop[0].xy, crop[1].xy, crop[1].zw)); }\n";
-    NSError *e = nil; id<MTLLibrary> lib = [g_dev newLibraryWithSource:src options:nil error:&e]; MTLRenderPipelineDescriptor *d = [MTLRenderPipelineDescriptor new];
+    NSError *e = nil; id<MTLLibrary> lib = [g_dev newLibraryWithSource:src options:nil error:&e];
+    MTLRenderPipelineDescriptor *d = [MTLRenderPipelineDescriptor new];
     d.vertexFunction = [lib newFunctionWithName:@"vs"]; d.fragmentFunction = [lib newFunctionWithName:@"fs"]; d.colorAttachments[0].pixelFormat = f;
     p = [g_dev newRenderPipelineStateWithDescriptor:d error:&e]; made = f; if (!p) die("the present pipeline: %s", e.localizedDescription.UTF8String);
     return p;
@@ -58,9 +59,11 @@ static id<MTLTexture> upscaled(id<MTLCommandBuffer> cb, id<MTLTexture> src, cons
     bool useful = atomic_load(&g_upscale) && w > r->size.width && h > r->size.height && !r->origin.x && !r->origin.y && [MTLFXSpatialScalerDescriptor supportsDevice:g_dev];
     if (!useful) return nil;
     if (!scaler || scaler.inputWidth != src.width || scaler.inputHeight != src.height || scaler.outputWidth != w || scaler.outputHeight != h || scaler.colorTextureFormat != src.pixelFormat) {
-        MTLFXSpatialScalerDescriptor *d = [MTLFXSpatialScalerDescriptor new]; d.inputWidth = src.width; d.inputHeight = src.height; d.outputWidth = w; d.outputHeight = h;
+        MTLFXSpatialScalerDescriptor *d = [MTLFXSpatialScalerDescriptor new]; d.inputWidth = src.width; d.inputHeight = src.height; d.outputWidth = w;
+        d.outputHeight = h;
         d.colorTextureFormat = d.outputTextureFormat = src.pixelFormat; d.colorProcessingMode = MTLFXSpatialScalerColorProcessingModePerceptual;
-        scaler = [d newSpatialScalerWithDevice:g_dev]; if (!scaler) { RED_ONCE("MetalFX makes no scaler for %lux%lu", (unsigned long)w, (unsigned long)h); return nil; }
+        scaler = [d newSpatialScalerWithDevice:g_dev];
+        if (!scaler) { RED_ONCE("MetalFX makes no scaler for %lux%lu", (unsigned long)w, (unsigned long)h); return nil; }
         MTLTextureDescriptor *t = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:src.pixelFormat width:w height:h mipmapped:NO];
         t.storageMode = MTLStorageModePrivate; t.usage = scaler.outputTextureUsage | MTLTextureUsageShaderRead; out = [g_dev newTextureWithDescriptor:t];
     }
@@ -69,7 +72,8 @@ static id<MTLTexture> upscaled(id<MTLCommandBuffer> cb, id<MTLTexture> src, cons
 }
 #endif
 static MTLRegion picture_of(const frame_t *f, id<MTLTexture> t) {
-    const int *c = f->crop; bool cropped = c[2] > 0 && c[3] > 0 && c[0] >= 0 && c[1] >= 0 && (NSUInteger)(c[0] + c[2]) <= t.width && (NSUInteger)(c[1] + c[3]) <= t.height;
+    const int *c = f->crop;
+    bool cropped = c[2] > 0 && c[3] > 0 && c[0] >= 0 && c[1] >= 0 && (NSUInteger)(c[0] + c[2]) <= t.width && (NSUInteger)(c[1] + c[3]) <= t.height;
     return cropped ? MTLRegionMake2D((NSUInteger)c[0], (NSUInteger)c[1], (NSUInteger)c[2], (NSUInteger)c[3]) : MTLRegionMake2D(0, 0, t.width, t.height);
 }
 static void encode_present(id<MTLCommandBuffer> cb, const frame_t *f, id<MTLTexture> game, id<MTLTexture> screen) {
@@ -79,9 +83,12 @@ static void encode_present(id<MTLCommandBuffer> cb, const frame_t *f, id<MTLText
     MTLRenderPassDescriptor *d = [MTLRenderPassDescriptor renderPassDescriptor]; float w = src.width, h = src.height;
     d.colorAttachments[0].texture = screen; d.colorAttachments[0].loadAction = MTLLoadActionClear; d.colorAttachments[0].storeAction = MTLStoreActionStore;
     const float x = r.origin.x, y = r.origin.y, rw = r.size.width, rh = r.size.height;
-    const float crop[8] = {x / w, y / h, rw / w, rh / h, (x + 0.5f) / w, (y + 0.5f) / h, (x + rw - 0.5f) / w, (y + rh - 0.5f) / h};   // sampled inside the picture only
-    id<MTLRenderCommandEncoder> e = [cb renderCommandEncoderWithDescriptor:d]; [e setViewport:vp]; [e setRenderPipelineState:present_pipeline(screen.pixelFormat)];
-    [e setFragmentTexture:src atIndex:0]; [e setFragmentBytes:crop length:sizeof crop atIndex:0]; [e drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:3]; [e endEncoding];
+    // sampled inside the picture only
+    const float crop[8] = {x / w, y / h, rw / w, rh / h, (x + 0.5f) / w, (y + 0.5f) / h, (x + rw - 0.5f) / w, (y + rh - 0.5f) / h};
+    id<MTLRenderCommandEncoder> e = [cb renderCommandEncoderWithDescriptor:d]; [e setViewport:vp];
+    [e setRenderPipelineState:present_pipeline(screen.pixelFormat)];
+    [e setFragmentTexture:src atIndex:0]; [e setFragmentBytes:crop length:sizeof crop atIndex:0];
+    [e drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:3]; [e endEncoding];
 }
 
 // ---------- Pictures as files: DM_NVN_SHOT=<frame>[,<frame>...]:<path with %d>, and the command channel's shot ----------
@@ -96,7 +103,8 @@ void dm_gfx_shot_at(long k, const char *path) {
 static void plan_shots(const char *spec) {
     const char *path = spec ? strchr(spec, ':') : NULL; if (!path) return;
     for (const char *p = spec; p && p < path && g_nshots < 64; p = strchr(p, ','), p = p ? p + 1 : NULL) {
-        long at = strtol(p, NULL, 10); g_shots[g_nshots].frame = (uint64_t)at; snprintf(g_shots[g_nshots].path, sizeof g_shots[0].path, path + 1, (int)at); g_nshots++; }
+        long at = strtol(p, NULL, 10); g_shots[g_nshots].frame = (uint64_t)at; snprintf(g_shots[g_nshots].path, sizeof g_shots[0].path, path + 1, (int)at);
+        g_nshots++; }
 }
 static void write_png(id<MTLTexture> t, const char *path) {
     NSUInteger row = t.width * 4; id<MTLBuffer> out = [g_dev newBufferWithLength:row * t.height options:MTLResourceStorageModeShared];
@@ -104,7 +112,8 @@ static void write_png(id<MTLTexture> t, const char *path) {
     [b copyFromTexture:t sourceSlice:0 sourceLevel:0 sourceOrigin:MTLOriginMake(0, 0, 0) sourceSize:MTLSizeMake(t.width, t.height, 1) toBuffer:out destinationOffset:0
         destinationBytesPerRow:row destinationBytesPerImage:row * t.height];
     [b endEncoding]; [cb commit]; [cb waitUntilCompleted];
-    bool bgra = t.pixelFormat == MTLPixelFormatBGRA8Unorm || t.pixelFormat == MTLPixelFormatBGRA8Unorm_sRGB; CGColorSpaceRef space = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+    bool bgra = t.pixelFormat == MTLPixelFormatBGRA8Unorm || t.pixelFormat == MTLPixelFormatBGRA8Unorm_sRGB;
+    CGColorSpaceRef space = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
     CGBitmapInfo info = (CGBitmapInfo)kCGImageAlphaNoneSkipLast; if (bgra) info = (CGBitmapInfo)kCGImageAlphaNoneSkipFirst | kCGBitmapByteOrder32Little;
     CGContextRef c = CGBitmapContextCreate(out.contents, t.width, t.height, 8, row, space, info); CGImageRef image = c ? CGBitmapContextCreateImage(c) : NULL;
     CGImageDestinationRef file = CGImageDestinationCreateWithURL((__bridge CFURLRef)[NSURL fileURLWithPath:@(path)], (__bridge CFStringRef)UTTypePNG.identifier, 1, NULL);
@@ -158,8 +167,10 @@ uint64_t mtl_present(const tex_t *t, double period_s, const int crop[4]) { @auto
     static bool started; void *layer = front_metal_layer();
     if (layer && !started) { started = true; pthread_t th; if (pthread_create(&th, NULL, link_thread, layer)) die("the present thread"); pthread_detach(th); }
     pthread_mutex_lock(&g_mu);
-    if (g_in - g_done >= QUEUE) { pthread_mutex_unlock(&g_mu); return 0; }   // (never with the 3 textures of the game's window, each acquired before its next present)
-    frame_t *f = &g_queue_[g_in % QUEUE]; *f = (frame_t){.t = *t, .period = (uint64_t)(period_s * 1e9)}; memcpy(f->crop, crop, sizeof f->crop); uint64_t ticket = ++g_in;
+    // (never with the 3 textures of the game's window, each acquired before its next present)
+    if (g_in - g_done >= QUEUE) { pthread_mutex_unlock(&g_mu); return 0; }
+    frame_t *f = &g_queue_[g_in % QUEUE]; *f = (frame_t){.t = *t, .period = (uint64_t)(period_s * 1e9)}; memcpy(f->crop, crop, sizeof f->crop);
+    uint64_t ticket = ++g_in;
     if (!layer) g_out = ticket;
     pthread_mutex_unlock(&g_mu);
     if (!layer) { id<MTLTexture> game = texture_of(t, TEX_READ); if (game) take_shots(game); finish(ticket, 0); }
@@ -173,7 +184,8 @@ void mtl_present_wait(uint64_t ticket) {
     pthread_mutex_lock(&g_mu);
     while (g_done < ticket) {
         const struct timespec silence = {0, LINK_SILENT_MS * 1000000l}; pthread_cond_timedwait_relative_np(&g_cv, &g_mu, &silence);
-        if (g_out < ticket && now_ns() - g_tick_ns > LINK_SILENT_MS * 1000000ull) drop_queued(ticket);   // a hidden window's link does not tick: the game goes on
+        // a hidden window's link does not tick: the game goes on
+        if (g_out < ticket && now_ns() - g_tick_ns > LINK_SILENT_MS * 1000000ull) drop_queued(ticket);
     }
     pthread_mutex_unlock(&g_mu);
 }

@@ -64,7 +64,8 @@ static bool make_chain(ANativeWindow *win, bool srgb) {
     VkSwapchainCreateInfoKHR ci = {VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR, .surface = P.surf,
         .minImageCount = cap.maxImageCount && least > cap.maxImageCount ? cap.maxImageCount : least,
         .imageFormat = f.format, .imageColorSpace = f.colorSpace, .imageExtent = P.size, .imageArrayLayers = 1, .imageUsage = VK_IMAGE_USAGE_TRANSFER_DST_BIT,
-        .preTransform = cap.supportedTransforms & VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR ? VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR : cap.currentTransform,   // (the compositor turns it)
+        // (the compositor turns it)
+        .preTransform = cap.supportedTransforms & VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR ? VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR : cap.currentTransform,
         .compositeAlpha = cap.supportedCompositeAlpha & VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR ? VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR : VK_COMPOSITE_ALPHA_INHERIT_BIT_KHR,
         .presentMode = VK_PRESENT_MODE_FIFO_KHR, .clipped = VK_TRUE};
     VkResult r = vkCreateSwapchainKHR(V.dev, &ci, NULL, &P.chain); if (r == VK_SUCCESS) r = vkGetSwapchainImagesKHR(V.dev, P.chain, &n, P.img);

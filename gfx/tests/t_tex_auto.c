@@ -2,11 +2,10 @@
 // Automatic block height of block-linear textures (nvn_tex.c): NVN truncates height in blocks × 1.5 to whole GOB rows before it picks the power of
 // two; deko3d's heuristic, which this followed, rounds up. The 40 sizes and block heights below are the original SDK's CPU queries (storage size
 // and block height of every mip) for RGBA8 and BC3 boundary cases, as MacNativeGames recorded them (cd85f5b, MIT; no game data); 16 of them
-// differed with the rounded-up choice, among them Tears of the Kingdom's 160×160 BC3 shrine warp pad, half of which read padding (black).
+// differed with the rounded-up choice, among them a 160×160 BC3 texture, half of which read padding (black).
 // Then 15 vectors the SDK's TextureBuilder gave run in emulation (nxnative PR #11, digitalhivehub bacf2cb nvn_layout_diff.py, MIT): cube array depth =
 // faces, MINIMAL_LAYOUT, the packaged block depth, LINEAR_RENDER_TARGET as linear, a linear size in pixel rows. Each kind is in Tears of the Kingdom
-// (DM_NVN_TEXCENSUS), the cube array in manosaba too. Then totk-mobile's eight sizes from TotK 1.4.3's SDK. MINIMAL_LAYOUT ignored
-// (-DDM_TEST_TEX_NO_MINIMAL) fails 4 of PR #11's vectors and 6 of the eight.
+// (DM_NVN_TEXCENSUS), the cube array in manosaba too. Then totk-mobile's eight sizes from TotK 1.4.3's SDK.
 #include "../nvn/nvn_tex.h"
 #include "../tex/nvn_deswizzle.h"
 #include <stdio.h>

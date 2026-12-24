@@ -18,9 +18,11 @@ static NSMutableDictionary<NSData *, id> *g_made;   // NSNull: refused
 static MTLVertexFormat vertex_format(int f) {
     #define ROW(first, a, b, c, d) case first: return MTLVertexFormat##a; case first + 12: return MTLVertexFormat##b; case first + 24: return MTLVertexFormat##c; case first + 36: return MTLVertexFormat##d
     switch (f) {   // four sizes of twelve kinds
-    ROW(0x01, UCharNormalized, UChar2Normalized, UChar3Normalized, UChar4Normalized); ROW(0x02, CharNormalized, Char2Normalized, Char3Normalized, Char4Normalized);
+    ROW(0x01, UCharNormalized, UChar2Normalized, UChar3Normalized, UChar4Normalized);
+    ROW(0x02, CharNormalized, Char2Normalized, Char3Normalized, Char4Normalized);
     ROW(0x03, UChar, UChar2, UChar3, UChar4); ROW(0x04, Char, Char2, Char3, Char4); ROW(0x05, Half, Half2, Half3, Half4);
-    ROW(0x06, UShortNormalized, UShort2Normalized, UShort3Normalized, UShort4Normalized); ROW(0x07, ShortNormalized, Short2Normalized, Short3Normalized, Short4Normalized);
+    ROW(0x06, UShortNormalized, UShort2Normalized, UShort3Normalized, UShort4Normalized);
+    ROW(0x07, ShortNormalized, Short2Normalized, Short3Normalized, Short4Normalized);
     ROW(0x08, UShort, UShort2, UShort3, UShort4); ROW(0x09, Short, Short2, Short3, Short4); ROW(0x0A, Float, Float2, Float3, Float4);
     ROW(0x0B, UInt, UInt2, UInt3, UInt4); ROW(0x0C, Int, Int2, Int3, Int4);
     case NVN_FORMAT_RGB10A2: return MTLVertexFormatUInt1010102Normalized;
@@ -68,7 +70,8 @@ static pipeline_key key_now(const pass_formats *f, const Shader *vs, const Shade
     k.vertex = S.shader[STAGE_VERTEX]; k.pixel = S.shader[STAGE_PIXEL]; k.depth = (uint16_t)f->depth; k.stencil = (uint16_t)f->stencil; k.samples = f->samples;
     k.alpha_to_coverage = (uint8_t)S.ms.a2c;
     for (int i = 0; i < 8; i++) {
-        k.color[i] = (uint16_t)f->color[i]; if (!f->color[i] || !ps || !(ps->colors >> i & 1)) continue;   // a target the shader does not write keeps its contents
+        // a target the shader does not write keeps its contents
+        k.color[i] = (uint16_t)f->color[i]; if (!f->color[i] || !ps || !(ps->colors >> i & 1)) continue;
         k.channels |= S.chmask.mask & 0xfu << 4 * i;
         if (S.color.blend_en >> i & 1) { k.blend_on |= (uint8_t)(1 << i); k.blend[i] = S.blend[i]; }
     }
@@ -96,7 +99,8 @@ static void set_vertex_inputs(MTLRenderPipelineDescriptor *d, const pipeline_key
         if (f == MTLVertexFormatInvalid) {
             if (k->attr[i].fmt) RED_ONCE("vertex format %#x is not modelled: zeros", k->attr[i].fmt);
             v.attributes[i].format = MTLVertexFormatFloat4; v.attributes[i].bufferIndex = ZERO_STREAM;
-            v.layouts[ZERO_STREAM].stride = 16; v.layouts[ZERO_STREAM].stepFunction = MTLVertexStepFunctionConstant; v.layouts[ZERO_STREAM].stepRate = 0; continue;
+            v.layouts[ZERO_STREAM].stride = 16; v.layouts[ZERO_STREAM].stepFunction = MTLVertexStepFunctionConstant; v.layouts[ZERO_STREAM].stepRate = 0;
+            continue;
         }
         const vs_st *s = &k->stream[k->attr[i].stream & 15]; NSUInteger at = STREAM_0 + (k->attr[i].stream & 15); number_kind kind = kind_of(k->attr[i].fmt);
         if (kind != NUMBER_FLOAT && !(vs->int_inputs >> i & 1)) RED_ONCE("vertex shader %s reads integer attribute %lu as float", vs->key.UTF8String, (unsigned long)i);
@@ -132,7 +136,8 @@ static NSString *list_path(void) {   // beside the save folder; another shader b
     return [[@(dm_cfg()->save) stringByDeletingLastPathComponent] stringByAppendingPathComponent:[NSString stringWithFormat:@"pipelines-%s-%zu.bin", DMSH_CHAIN, sizeof(pipeline_key)]];
 }
 static void remember(NSData *key) {
-    static dispatch_queue_t writer; static dispatch_once_t once; dispatch_once(&once, ^{ writer = dispatch_queue_create("dm.pipelines", DISPATCH_QUEUE_SERIAL); });
+    static dispatch_queue_t writer; static dispatch_once_t once;
+    dispatch_once(&once, ^{ writer = dispatch_queue_create("dm.pipelines", DISPATCH_QUEUE_SERIAL); });
     dispatch_async(writer, ^{ FILE *f = fopen(list_path().fileSystemRepresentation, "ab"); if (f) { fwrite(key.bytes, key.length, 1, f); fclose(f); } });
 }
 static id<MTLRenderPipelineState> lookup(NSData *key, bool *known) {
@@ -142,11 +147,13 @@ static id<MTLRenderPipelineState> lookup(NSData *key, bool *known) {
 static void store(NSData *key, id<MTLRenderPipelineState> p) { pthread_mutex_lock(&g_mu); g_made[key] = p ?: (id)NSNull.null; pthread_mutex_unlock(&g_mu); }
 void pipelines_warm(void) {
     NSData *list = [NSData dataWithContentsOfFile:list_path()]; const NSUInteger n = list.length / sizeof(pipeline_key);
-    if (list.length % sizeof(pipeline_key)) truncate(list_path().fileSystemRepresentation, (off_t)(n * sizeof(pipeline_key)));   // a run ended while it wrote one
+    // a run ended while it wrote one
+    if (list.length % sizeof(pipeline_key)) truncate(list_path().fileSystemRepresentation, (off_t)(n * sizeof(pipeline_key)));
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
         NSUInteger made = 0;
         for (NSUInteger i = 0; i < n; i++) @autoreleasepool {
-            NSData *key = [list subdataWithRange:NSMakeRange(i * sizeof(pipeline_key), sizeof(pipeline_key))]; bool known; lookup(key, &known); if (known) continue;
+            NSData *key = [list subdataWithRange:NSMakeRange(i * sizeof(pipeline_key), sizeof(pipeline_key))]; bool known; lookup(key, &known);
+            if (known) continue;
             pipeline_key k; memcpy(&k, key.bytes, sizeof k); id<MTLRenderPipelineState> p = make(&k); if (p) { store(key, p); made++; }
         }
         if (n) LOG("[nvn] %lu pipelines of earlier runs made ahead", (unsigned long)made);

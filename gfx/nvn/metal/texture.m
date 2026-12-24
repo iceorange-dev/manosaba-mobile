@@ -4,7 +4,8 @@
 #include "../../tex/nvn_bcdec.h"
 #include "../../tex/nvn_fmt_mtl.h"
 
-typedef struct { const void *mem; uint64_t serial; int target, format, samples; uint32_t width, height, depth, levels; } storage_key;   // serial: without memory
+// serial: without memory
+typedef struct { const void *mem; uint64_t serial; int target, format, samples; uint32_t width, height, depth, levels; } storage_key;
 
 @interface Texture : NSObject {
 @public
@@ -227,7 +228,8 @@ static MTLSamplerAddressMode wrap(int mode) {
     case NVN_WRAP_MODE_CLAMP: case NVN_WRAP_MODE_CLAMP_TO_EDGE: return MTLSamplerAddressModeClampToEdge;
     case NVN_WRAP_MODE_REPEAT: return MTLSamplerAddressModeRepeat;
     case NVN_WRAP_MODE_MIRROR_CLAMP: case NVN_WRAP_MODE_MIRROR_CLAMP_TO_EDGE: return MTLSamplerAddressModeMirrorClampToEdge;
-    case NVN_WRAP_MODE_CLAMP_TO_BORDER: case NVN_WRAP_MODE_MIRROR_CLAMP_TO_BORDER: return MTLSamplerAddressModeClampToZero;   // (the game cannot set a border colour)
+    // (the game cannot set a border colour)
+    case NVN_WRAP_MODE_CLAMP_TO_BORDER: case NVN_WRAP_MODE_MIRROR_CLAMP_TO_BORDER: return MTLSamplerAddressModeClampToZero;
     case NVN_WRAP_MODE_MIRRORED_REPEAT: return MTLSamplerAddressModeMirrorRepeat;
     case NVN_WRAP_MODE_LARGE: break;
     }

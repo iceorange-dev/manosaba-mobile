@@ -15,7 +15,8 @@ int main(void) { @autoreleasepool {
         "vertex V vs(uint i [[vertex_id]]) { float2 q = float2((i << 1) & 2, i & 2); V o; o.p = float4(q * 2. - 1., .5, 1.); return o; }\n"
         "struct D { float z [[depth(any)]]; };\nfragment D fs(constant float &d [[buffer(0)]]) { return D{d}; }\n" options:nil error:&e];
     if (!lib) { printf("%s\n", e.localizedDescription.UTF8String); return 1; }
-    MTLRenderPipelineDescriptor *pd = [MTLRenderPipelineDescriptor new]; pd.vertexFunction = [lib newFunctionWithName:@"vs"]; pd.fragmentFunction = [lib newFunctionWithName:@"fs"];
+    MTLRenderPipelineDescriptor *pd = [MTLRenderPipelineDescriptor new]; pd.vertexFunction = [lib newFunctionWithName:@"vs"];
+    pd.fragmentFunction = [lib newFunctionWithName:@"fs"];
     pd.depthAttachmentPixelFormat = MTLPixelFormatDepth16Unorm; id<MTLRenderPipelineState> ps = [dev newRenderPipelineStateWithDescriptor:pd error:&e];
     MTLDepthStencilDescriptor *dd = [MTLDepthStencilDescriptor new]; dd.depthCompareFunction = MTLCompareFunctionAlways; dd.depthWriteEnabled = YES;
     id<MTLDepthStencilState> ds = [dev newDepthStencilStateWithDescriptor:dd];
@@ -33,10 +34,12 @@ int main(void) { @autoreleasepool {
         for (unsigned i = 0; i < nv; i++) for (int fixed = 0; fixed < 2; fixed++) { @autoreleasepool {
             *(float *)par.contents = v[i]; double clear = fixed ? nvn_depth16_clear_value(v[i]) : (double)v[i];
             if (api == 3) {
-                MTLRenderPassDescriptor *rp = [MTLRenderPassDescriptor new]; rp.depthAttachment.texture = depth; rp.depthAttachment.loadAction = MTLLoadActionClear;
+                MTLRenderPassDescriptor *rp = [MTLRenderPassDescriptor new]; rp.depthAttachment.texture = depth;
+                rp.depthAttachment.loadAction = MTLLoadActionClear;
                 rp.depthAttachment.storeAction = MTLStoreActionStore; rp.depthAttachment.clearDepth = clear;
                 id<MTLCommandBuffer> cb = [q3 commandBuffer]; id<MTLRenderCommandEncoder> re = [cb renderCommandEncoderWithDescriptor:rp];
-                [re setRenderPipelineState:ps]; [re setDepthStencilState:ds]; [re setViewport:(MTLViewport){0, 0, 128, 4, 0, 1}]; [re setScissorRect:(MTLScissorRect){0, 0, 64, 4}];
+                [re setRenderPipelineState:ps]; [re setDepthStencilState:ds]; [re setViewport:(MTLViewport){0, 0, 128, 4, 0, 1}];
+                [re setScissorRect:(MTLScissorRect){0, 0, 64, 4}];
                 [re setFragmentBuffer:par offset:0 atIndex:0]; [re drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:3]; [re endEncoding];
                 id<MTLBlitCommandEncoder> be = [cb blitCommandEncoder];
                 [be copyFromTexture:depth sourceSlice:0 sourceLevel:0 sourceOrigin:MTLOriginMake(0, 0, 0) sourceSize:MTLSizeMake(128, 4, 1) toBuffer:rd destinationOffset:0 destinationBytesPerRow:256 destinationBytesPerImage:1024];
@@ -44,16 +47,21 @@ int main(void) { @autoreleasepool {
             } else if (@available(macOS 26.0, *)) {
                 static id<MTL4CommandQueue> q; static id<MTL4CommandAllocator> al; static id<MTL4CommandBuffer> cb; static id<MTL4ArgumentTable> args;
                 if (!q) { q = [dev newMTL4CommandQueueWithDescriptor:[MTL4CommandQueueDescriptor new] error:&e]; al = [dev newCommandAllocator]; cb = [dev newCommandBuffer];
-                    MTL4ArgumentTableDescriptor *ad = [MTL4ArgumentTableDescriptor new]; ad.maxBufferBindCount = 1; args = [dev newArgumentTableWithDescriptor:ad error:&e]; [args setAddress:par.gpuAddress atIndex:0];
+                    MTL4ArgumentTableDescriptor *ad = [MTL4ArgumentTableDescriptor new]; ad.maxBufferBindCount = 1;
+                    args = [dev newArgumentTableWithDescriptor:ad error:&e]; [args setAddress:par.gpuAddress atIndex:0];
                     MTLResidencySetDescriptor *rsd = [MTLResidencySetDescriptor new]; id<MTLResidencySet> rs = [dev newResidencySetWithDescriptor:rsd error:&e];
                     [rs addAllocation:depth]; [rs addAllocation:rd]; [rs addAllocation:par]; [rs commit]; [q addResidencySet:rs]; }
-                MTL4RenderPassDescriptor *rp = [MTL4RenderPassDescriptor new]; rp.depthAttachment.texture = depth; rp.depthAttachment.loadAction = MTLLoadActionClear;
+                MTL4RenderPassDescriptor *rp = [MTL4RenderPassDescriptor new]; rp.depthAttachment.texture = depth;
+                rp.depthAttachment.loadAction = MTLLoadActionClear;
                 rp.depthAttachment.storeAction = MTLStoreActionStore; rp.depthAttachment.clearDepth = clear;
                 [al reset]; [cb beginCommandBufferWithAllocator:al];
                 id<MTL4RenderCommandEncoder> re = [cb renderCommandEncoderWithDescriptor:rp];
-                [re setRenderPipelineState:ps]; [re setDepthStencilState:ds]; [re setViewport:(MTLViewport){0, 0, 128, 4, 0, 1}]; [re setScissorRect:(MTLScissorRect){0, 0, 64, 4}];
-                [re setArgumentTable:args atStages:MTLRenderStageFragment]; [re drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:3]; [re endEncoding];
-                id<MTL4ComputeCommandEncoder> be = [cb computeCommandEncoder]; [be barrierAfterQueueStages:MTLStageAll beforeStages:MTLStageAll visibilityOptions:MTL4VisibilityOptionDevice];
+                [re setRenderPipelineState:ps]; [re setDepthStencilState:ds]; [re setViewport:(MTLViewport){0, 0, 128, 4, 0, 1}];
+                [re setScissorRect:(MTLScissorRect){0, 0, 64, 4}];
+                [re setArgumentTable:args atStages:MTLRenderStageFragment]; [re drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:3];
+                [re endEncoding];
+                id<MTL4ComputeCommandEncoder> be = [cb computeCommandEncoder];
+                [be barrierAfterQueueStages:MTLStageAll beforeStages:MTLStageAll visibilityOptions:MTL4VisibilityOptionDevice];
                 [be copyFromTexture:depth sourceSlice:0 sourceLevel:0 sourceOrigin:MTLOriginMake(0, 0, 0) sourceSize:MTLSizeMake(128, 4, 1) toBuffer:rd destinationOffset:0 destinationBytesPerRow:256 destinationBytesPerImage:1024];
                 [be endEncoding]; [cb endCommandBuffer];
                 dispatch_semaphore_t sem = dispatch_semaphore_create(0); __block int ok = 1; MTL4CommitOptions *o = [MTL4CommitOptions new];
