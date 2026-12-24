@@ -1,10 +1,7 @@
-// Two common entries + a static stub table.
-// 0) unimpl_stubs: named stubs for unimplemented imports, the k-th = movz x16,#k; b unimpl_entry (static code; iOS does not allow runtime generation)
-// 1) unimpl_entry: stub entry for unimplemented imports, x16 = stub number; on the thread's host stack (hstack.S dm_hcall) save x0-x8+lr and call unimpl_c(idx, regs).
-// 2) dm_gate: the rewriter replaces svc / cntpct reads with "bl to this entry". On entry lr = the gate block return point (gate_dispatch uses it to look up which gate this is);
-//    take the thread's host stack (hstack.S), save x0-x30 there, call gate_dispatch(ret, regs), write back x0 (gate return value), return.
+// Where guest code enters the host: unimplemented imports, the rewriter's gates, and the start of a guest thread.
 #include "asm.h"
     .text
+// Stub k for an unimplemented import passes its number to unimpl_c(k, regs), on the host stack. Static code: iOS runs none written at run time
     .globl C(unimpl_stubs)
     .p2align 3
 C(unimpl_stubs):
@@ -34,16 +31,15 @@ L(unimpl_body):
     ldp x29, x30, [sp], #96
     ret
 
+// The rewriter's svc and timer sites call this; lr = the site's return point, which gate_dispatch(lr, regs) looks up. Every register is kept but those
+// the handler changes in regs. It takes the thread's host stack as dm_hcall does (hstack.S has the record; here kind 2, host top 0 when not taken) with
+// x16 / x17 as scratch, which wait on the guest's stack
     .globl C(dm_gate)
     .p2align 2
 C(dm_gate):
-    // Take the thread's host stack (hstack.S) with x16 / x17 as scratch, kept on the guest stack: the guest stack holds 32 bytes, these and the gate
-    // block's x29 / x30. Then the record (DM_HREC = 192 bytes, kind 2) at the top of the host stack, or on the current stack when it is not taken:
-    // [0] guest x29 [8] gate return point (a frame record) [16] guest sp [24] host top or 0 [104] kind; GetThreadContext3 reads it (hle_thread.c)
     stp x16, x17, [sp, #-16]!
     adrp x17, PAGE(dm_hstk_off)
     ldr x17, [x17, PAGEOFF(dm_hstk_off)]
-    cbz x17, 1f
     SLOTBASE x16
     add x16, x16, x17
     ldr x17, [x16]
@@ -60,7 +56,6 @@ C(dm_gate):
     mov x17, #2
     str x17, [sp, #104]
     ldp x16, x17, [x16, #-32]   // the guest's x16 / x17 back
-    // Open a 256-byte frame and save x0..x30 (x0..x29 in pairs, x30 alone); the gate may read and modify x0..x30
     sub sp, sp, #800
     stp x0, x1, [sp, #0]
     stp x2, x3, [sp, #16]
@@ -132,8 +127,7 @@ C(dm_gate):
     ldp q26, q27, [sp, #672]
     ldp q28, q29, [sp, #704]
     ldp q30, q31, [sp, #736]
-    // A gate may modify any general-purpose register: svc out-parameters are in x0..x8, and the target of mrs cntpct can be any xN (14 of the 33 sites in sdk are x19..x23)
-    // ⇒ read back all of x0..x29 (x18 is the Apple platform register; the guest's x18 has been rewritten to the thread slot, so skip it and leave it alone)
+    // All of x0..x29 come back: a timer read can target any of them. Not x18, the platform's own (the guest's lives in a thread slot)
     ldp x0, x1, [sp, #0]
     ldp x2, x3, [sp, #16]
     ldp x4, x5, [sp, #32]
@@ -159,15 +153,13 @@ C(dm_gate):
     ldp x16, x17, [sp], #16
     ret
 
-// 3) dm_thread_enter(entry, arg, sp, &host top): guest thread start. The host stack below the caller's frame becomes this thread's host stack
-//    (hstack.S; its top is also written to *x3), then switch to the guest stack given by the SDK and call entry with x0 = argument;
-//    Horizon threads must exit via ExitThread; returning from entry is reported as an error.
+// dm_thread_enter(entry, arg, sp, &host top): the stack below the caller becomes the thread's host stack, then entry(arg) runs on the guest's.
+// Console threads end with ExitThread; one that returns is an error
     .globl C(dm_thread_enter)
     .p2align 2
 C(dm_thread_enter):
     adrp x9, PAGE(dm_hstk_off)
     ldr x9, [x9, PAGEOFF(dm_hstk_off)]
-    cbz x9, 1f
     mov x10, sp
     SLOTBASE x11
     str x10, [x11, x9]

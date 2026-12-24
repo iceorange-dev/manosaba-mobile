@@ -1,6 +1,4 @@
-// Tables of host entries the HLE macros fill (hle.h HLE / HLE_FORCE, hle_table.c), read back whole (hle.c resolve_import, loader.c force_init):
-// a Mach-O section __DATA,<table> on Apple; an ELF section <table> elsewhere, whose bounds the linker gives as __start_<table> / __stop_<table>
-// (plan item 301c)
+// Tables the HLE macros fill, read back whole: a section of the executable, one entry a function.
 #pragma once
 #ifdef __APPLE__
 #include <mach-o/getsect.h>
