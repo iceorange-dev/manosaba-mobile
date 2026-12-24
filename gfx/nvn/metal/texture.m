@@ -54,11 +54,14 @@ void mtl_tex_release(const tex_t *t) { @autoreleasepool {
     pthread_mutex_lock(&g_mu); Texture *e = entry(t); if (e->live > 0) e->live--; e->drop_at = sub_number() + KEEP_SUBMISSIONS; pthread_mutex_unlock(&g_mu);
 } }
 void mtl_tex_written(const tex_t *t) { @autoreleasepool { pthread_mutex_lock(&g_mu); entry(t)->stale = true; pthread_mutex_unlock(&g_mu); } }
+static void let_go(Texture *e) {   // g_mu held: also of the views that descriptors still have of it, which would keep its memory
+    for (Descriptor *d in g_descriptors.objectEnumerator) if (d->of && d->of == e->mtl) { retire(d->view); d->view = nil; d->of = nil; }
+    retire(e->mtl); e->mtl = nil;
+}
 void textures_tick(void) {
     if (sub_number() % KEEP_SUBMISSIONS) return;
     pthread_mutex_lock(&g_mu);
-    for (NSData *k in g_textures.allKeys) { Texture *e = g_textures[k]; if (e->live || e->drop_at > sub_number()) continue;
-        [g_textures removeObjectForKey:k]; retire(e->mtl); e->mtl = nil; }
+    for (NSData *k in g_textures.allKeys) { Texture *e = g_textures[k]; if (!e->live && e->drop_at <= sub_number()) { let_go(e); [g_textures removeObjectForKey:k]; } }
     pthread_mutex_unlock(&g_mu);
 }
 

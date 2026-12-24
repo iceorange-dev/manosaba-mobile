@@ -8,7 +8,7 @@ A new item takes the next number (334). How these two files are kept: [DEVELOPME
 
 - 332 · the cut to less than half (2026-12-25): the story, the first trial and a window played on the Mac only. An iPhone run (the pictures, touch,
   sound, a trip to the background, the settings, a save), an iPhone before the A18 or an iPad for the BC textures decoded on the CPU, an Android run.
-- 280 · a trial's peak of memory on the iPhone (3,240 MB of RSS on the Air before; the Mac's GPU memory went from 1,593-2,221 to 966 MB).
+- 280 · a trial's peak of memory on the iPhone (3,240 MB of RSS on the Air before; the Mac's GPU memory in a trial went from a peak of 1,593-2,221 to 672 MB, 455 once loaded).
 - 148, 170 · the settings panel; the game's text in the app's language (zh-Hans, zh-Hant), for the user to look at.
 - 310 · sound mixed with other apps' (acnh-mobile 8dcd00c: crackles; the user plays music while the game runs).
 - 302 · the iPhone Duo's two displays with the new code (the user's main phone: asked first).

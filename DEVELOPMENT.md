@@ -33,24 +33,23 @@ out of git by design.
 
 ## Testing
 
-Check a working copy with `tools/test.py` (every C test: host, graphics on Metal 4 and Metal 3, textures; `-k NAME` for some), the tool tests
-(`for t in tools/tests/t_*.py; do python -I "$t"; done` in the venv), `verify/regress.sh --fuzz`,
-`tools/audit_public.py`, then a Mac run (README, Getting started) and `ios/run.sh build`. For Android (plan item 301): `make -C android
-GAME=manosaba`, `apk` and `test` (NDK r30; the APK's checks in `tools/tests/t_apk.py`), and with the test phone connected `make -C android
-run-tests`, a headless run of manosaba under adb (`work/scripts/android_smoke.sh <dir> <seconds>`: the RomFS and system font pushed once to
-`/data/local/tmp/dm`) and a run of the app (`work/scripts/android_app_smoke.sh <dir> <seconds>`: installed through the phone's root, a test save of its
-own, shown over the lock screen: HyperOS allows it with its "show on lock screen" setting for the app, on on the test phone; a locked phone
-without it is reported as skipped). `android/run.sh` builds, installs and runs the app by hand; `t_vk_be` tests the Vulkan backend there.
-The APK carries the Vulkan shader bundle (`DM_GAME=manosaba gfx/tools/dmsh_vk.py work/shextract work/build/android/manosaba.dmvk`, DM_ROOT the
-workspace; again after a change of the game's shaders or of dmsh_vk.py; `tools/tests/t_dmsh_vk.py` checks the workspace's). To play on the
-phone without touching it, `work/scripts/android_live.sh start [<save dir>]` (DM_LIVE_ENV: more NAME=value words for env.txt), `key
-<name>...`, `cmd <line>` (e.g. `passdump 2`), `shot <png>` (the game's frame, vk_shot.c), `screen <png>` (the screen), `stop [<boot.txt>]` drive the app
-through its command channel (DM_CMD, host/front/cmdchan.c) with a test save of its own (a copy of the given save; HyperOS's pocket mode takes
-touches while the phone's top is covered, the channel's keys are not touches).
+Check a working copy with `tools/test.py` (`host`, `gfx`, `tex`, `tools`; `-k NAME` for some), `verify/regress.sh --fuzz`, `tools/audit_public.py`, then a
+Mac run (README, Getting started) and `ios/run.sh ipa`. Android: `make -C android lib test apk` (NDK r30), and with the test phone connected and unlocked
+`make -C android run-tests` and `android/run.sh`. The CI runs what needs no game files and no GPU, and lints the Python.
+
+**The rules the code is held to** (2026-12-25), kept by the compiler and the linters rather than by care:
+- C: `-Wall -Wextra -Wswitch-enum -Werror`. A variant is a tagged union, and a switch over its tag names every case and has no `default`, so a new case
+  does not build until everything handles it (`gfx/nvn/nvn_obj.h` `command`).
+- Python: ruff (complexity at most 10, 12 branches, 5 arguments, 50 statements a function; every type said; no silent excepts, no commented-out code) and
+  pyright's strict mode, in `pyproject.toml`. The shader chain's files are left out until the chain changes: its version is a hash over them.
+- One way to do a thing: no switch that picks between two implementations, no code for a case the game cannot reach. A measurement belongs to Instruments
+  or Xcode's GPU capture, not to a counter in the source.
+- Settings are fields of one value (`host/config.h`); nothing else reads the environment.
+- A comment says what the code cannot: a fact about the console, the game or the system.
 
 **How a change is made.** One plan item at a time, each with a unit test. That the test can fail is shown while writing it, by breaking the code
 once; the broken version is not kept. A batch ends with `tools/test.py`, the tool tests, the public audit, `verify/regress.sh --fuzz` when the
-rewriter or the rules changed, both IPAs, the Android host and its tests (on the phone when it is connected), and a run of the game (the
+rewriter or the rules changed, the IPA, the Android app and its tests (on the phone when it is connected), and a run of the game (the
 prologue, the first trial) whose pictures match the batch before; then one commit whose subject starts with "Plan batch N". A change to
 `tools/patch_nso.py` or `rules.py` changes the rewriter stamp, so the products are built again. The repository is public:
 `tools/audit_public.py` checks the git index before every push.
@@ -61,14 +60,9 @@ the outcome. [docs/plan.md](docs/plan.md) holds what is left, at most three line
 it, where it lives, whose work it follows. No batch entries, no test counts, no history of how it was found; a number is written in one place.
 The status below carries its date and is rewritten when the devices or the state change.
 
-- **Memory over repeated loads on the Mac**: `games/manosaba/reload_loop.sh [--stay] <run dir> <save dir> <cycles> [host binary] [VAR=value …]`
-  loads a save's newest autosave every 40 s by tapping through the game's own menus; `tools/memstat_cycles.py <run dir>/mem.tsv` prints one
-  row per load. With `DM_GUEST_ENV="GC_PRINT_STATS=1" DM_DBG=1` the IL2CPP collector logs every collection; `tools/gc_stats.py <run dir>/log.txt`
-  summarizes it. The managed heap census (`DM_HEAP_CENSUS`, `DM_HEAP_WATCH`, `DM_HEAP_REFS`, …) is in [host/README.md](host/README.md).
 - **A memory limit kill on iOS** leaves no crash report as a rule (JetsamEvent reports are rate-limited, the crash is "non-actionable"). With the
   device connected: `sudo /usr/bin/log collect --device-udid <UDID> --start '<yyyy-mm-dd hh:mm:ss>' --output kill.logarchive`, then
-  `/usr/bin/log show kill.logarchive | grep -E 'ReportSystemMemory|killed by jetsam'`. `DM_MEMSTAT` (relative paths land in `Documents`) and the
-  low-memory watch in `host/diag/memstat.m` show what grew.
+  `/usr/bin/log show kill.logarchive | grep -E 'ReportSystemMemory|killed by jetsam'`.
 - **Performance on the iPhone**: compare builds in pairs run one after the other, each after a rest, and judge the sustained rate after the
   first minute (the phone allows a burst of about 60 s, see below). Capped frames lower the clocks, so GPU milliseconds at a held rate
   understate a saving (it shows as a lower clock).
@@ -76,26 +70,20 @@ The status below carries its date and is rewritten when the devices or the state
   modification times, so two edits within one second can skip a rebuild; copy a host binary elsewhere before a long test if you will rebuild
   the host meanwhile; Apple's Metal HUD crashes with `CAMetalDisplayLink` on iOS 18.6 (keep it off there).
 
-## Where the work stands (2026-11-25)
+## Where the work stands (2026-12-25)
 
-The repository is manosaba's alone, on iOS and Android, since 2026-11-24 (the user): Tears of the Kingdom, which it also ran until then, left
-with its game directory, and the tag `totk-last` is the last commit with it. The shared code only that game reached left in the batches that
-followed (196 to 209; plan item 328's record), and the game stays at 16:9 (the user, 2026-11-25). None of those batches has run on a phone
-yet; what is owed is in [docs/plan.md](docs/plan.md).
+The repository is manosaba's alone, on iOS and Android, since 2026-11-24 (the tag `totk-last` is the last commit with the other game it ran), and the game
+stays at 16:9 (the user, 2026-11-25). On 2026-12-25 the code was cut from 73,500 lines to under a third of that at the user's request (plan item 332):
+the Metal 4 backend with its render pass rewrites gave way to one small backend on the classic API, the host's services, the Vulkan backend, the apps and
+the tools were rewritten smaller, and every diagnostic switch left.
 
-What plays is in the README's status; what is left is [docs/plan.md](docs/plan.md). Supported systems: macOS 26 and iOS 26 / 27 (Metal 4); iOS
-18 and macOS 15 through the Metal 3 builds (`DM_IOS_M3=1`, `DM_MAC_M3=1`); iOS 17 is not supported. Devices: a Mac with an M5; the test phone,
-an iPhone Air (iOS 27.0.1, a free developer account) since 2026-10-27 and an iPhone 17 Pro (iOS 26.4) before it; the iPhone Duo for its two
-displays (302); a Redmi K100 Pro Max (Android 17) for the Android app; manosaba also on an iPad mini 7 (iOS 18.6.2) and an iPad Pro M4 (iOS 18.5,
-the unsigned IPA) up to 2026-10-16.
+Since then: on the Mac the story, the first trial and a run in a window, with the pictures of before. **No phone has run it yet.** Supported: iOS 18 and
+macOS 15 and later. Devices: a Mac with an M5; the test phone, an iPhone Air (iOS 27.0.1, a free developer account); the iPhone Duo for its two displays;
+a Redmi K100 Pro Max (Android 17); earlier also an iPhone 17 Pro, an iPad mini 7 and an iPad Pro M4.
 
-**manosaba 2.0.4b** plays on the Mac and the iPhone, and as an Android app through its title, prologue and first trial (301). Open:
-1. **The game's own memory leak.** Every save load builds one more set of Naninovel's `ScriptManager` and `ResourceProviderManager`
-   (`DM_HEAP_WATCH`) and the old sets stay referenced: live data grows about 20 MB a load, the heap about 28 MB. The root reference is not found.
-   Next: trace every old instance of the two managers, bound each object by its class's `instance_size`, scan the guest stacks too; then clear
-   the root from a `games/manosaba` hook after a load.
-2. **A trial's loading peak.** Its depth and stencil targets have no memory since plan item 280's batch (the Mac's sampled peak 2,458-2,656 →
-   2,120-2,199 MB of RSS); the phone's peak (3,240 MB of RSS on the Air before that) is not measured again. Without the increased memory limit an
-   iPad mini 7 allows about 3.4 GB and an A16 iPad 3071 MB (killed at a trial's start); a free account signs the limit (65, 211).
-3. Smaller: 13 NVN functions looked up but unknown (NULL, never called); compute dispatch never seen; keyboard, mouse and controller untested
-   with this game.
+Open, beside what [docs/plan.md](docs/plan.md) lists:
+1. **The game's own memory leak** (333). Every save load builds one more set of Naninovel's `ScriptManager` and `ResourceProviderManager`, and the old sets
+   stay referenced: live data grows about 20 MB a load, the heap about 28 MB. The root reference is not found.
+2. **A trial's loading peak**: 3,240 MB of RSS on the iPhone Air before the cut, not measured since. Without the increased memory limit an iPad mini 7
+   allows about 3.4 GB and an A16 iPad 3,071 MB (killed at a trial's start).
+3. Compute shaders have not been seen running; keyboard, mouse and controllers are untested with this game.
