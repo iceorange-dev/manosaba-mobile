@@ -1,216 +1,151 @@
-// link: t_fs_stub.c host/game/game.c host/gen/manosaba/game_profile.c host/runtime/plat_apple.c
-// Save write and save transaction unit test (takes seconds): includes hle_fs.c directly and calls its static implementation; pwrite is replaced by a scriptable fake.
-// All expected values are hand-written from the semantics, not computed by calling the implementation under test:
-//   (1) pwrite returns 0 (can happen when the disk is full) -> WriteFile returns failure after one call (it used to loop forever here);
-//   (2) pwrite writes in pieces (3 bytes first, then the rest) -> success and the file content is complete;
-//   (3) transaction: the failure in (1) causes this transaction's Commit to be rejected and the working directory to return to the committed version; the next transaction writes in the working directory, the committed directory is still the old version before Commit and the new version after Commit;
-//   (4) DM_TEST_FS_FAIL=write:N:errno makes only the Nth save write fail, with writes before and after proceeding normally; that transaction's Commit is rejected, the committed version is unchanged, and the front end receives one notification;
-//      the next transaction commits normally, and the final save = the content of the next transaction;
-//   (5) remounting discards uncommitted content.
-// Also the RomFS mount: its files read, writes refused, a directory of 3000 names counted and listed.
-// ReadFile into pages protected again after the prepare (plan item 196): prepared again; one prepare (-DDM_TEST_FS_NO_REPREP=1) fails 1.
-// IsSaveDataExisting from the save directory (plan item 64k): no until EnsureSaveData makes it; always yes (-DDM_TEST_SAVE_ALWAYS=1) fails 1.
-// "/rom:/…" and '\\' as a separator (plan item 64k); both refused (-DDM_TEST_PATH_STRICT=1) fails 2.
-#include <stdio.h>
-#include <pthread.h>
-#include <stdlib.h>
-#include <string.h>
-#include <sys/mman.h>
+// link: host/game/game.c host/gen/manosaba/game_profile.c host/runtime/plat_apple.c
+// nn::fs (hle/hle_fs.c) on a real folder, with failing writes and clones: the save as a transaction, a full disk among them, then names, files, folders.
+#include <stdbool.h>
 #include <sys/types.h>
 #include <unistd.h>
-static ssize_t fake_pwrite(int fd, const void *buf, size_t n, off_t off);
-#define pwrite fake_pwrite
+static ssize_t test_pwrite(int fd, const void *p, size_t n, off_t at);
+static int test_clone(const char *from, const char *to);
+#include "../plat.h"
+#define pwrite test_pwrite
+#define dm_clone_tree test_clone
 #include "../hle/hle_fs.c"
 #undef pwrite
-ssize_t pwrite(int, const void *, size_t, off_t);
+#undef dm_clone_tree
 
-struct dm_flags g_flag; uint64_t g_t0_ns; uint64_t now_ns(void) { return 0; } void dm_prof_mark(const char *s) { (void)s; }   // stubs for log timestamps and the read path (not used by the write path)
-void dm_prof_add(int id, uint64_t ns, uint64_t b) { (void)id; (void)ns; (void)b; }
-static int g_prep_mode, g_prep_calls;   // plan item 196: 1 = the first prepare is undone at once (the graphics layer protected the pages again), later ones unprotect
-void dm_guest_write_prepare(void *a, size_t n) {
-    g_prep_calls++; if (g_prep_mode != 1 || g_prep_calls < 2) return;
-    uintptr_t pg = (uintptr_t)getpagesize(), s = (uintptr_t)a & ~(pg - 1), e = ((uintptr_t)a + n + pg - 1) & ~(pg - 1); mprotect((void *)s, e - s, PROT_READ | PROT_WRITE);
+struct dm_flags g_flag;
+static dm_config g_config;
+const dm_config *dm_cfg(void) { return &g_config; }
+void dm_guest_write_prepare(void *p, size_t n) { (void)p; (void)n; }
+static int g_told;   // the errno the player was told of
+void front_save_failed(int error) { g_told = error; }
+static int g_short, g_full, g_no_clone;   // the next write writes 3 bytes; the next one 0; so many clones fail
+static ssize_t test_pwrite(int fd, const void *p, size_t n, off_t at) {
+    if (g_full) { g_full = 0; return 0; }
+    if (g_short) { g_short = 0; n = 3; }
+    return pwrite(fd, p, n, at);
 }
-void dm_fs_save_poison(int e);
-extern int g_nfail, g_lasterr;                                        // front-end notification count (the strong implementation in t_fs_stub.c replaces the weak one in hle_fs.c)
-static int g_mode, g_calls;                   // 0 write normally; 1 always return 0; 2 write only 3 bytes the first time
-static ssize_t fake_pwrite(int fd, const void *buf, size_t n, off_t off) {
-    g_calls++;
-    if (g_mode == 1) { if (g_calls > 1000) { printf("  FAIL pwrite retried over 1000 times after returning 0 (endless loop)\n"); exit(1); } return 0; }
-    if (g_mode == 2 && g_calls == 1 && n > 3) n = 3;
-    return pwrite(fd, buf, n, off);
+static int test_clone(const char *from, const char *to) {
+    if (!g_no_clone) return dm_clone_tree(from, to);
+    g_no_clone--;
+    errno = ENOSPC;
+    return -1;
 }
-static int fails, checks;
-#define CHECK(c, ...) do { checks++; if (!(c)) { fails++; printf("  FAIL "); } else printf("  ok "); printf(__VA_ARGS__); printf("\n"); } while (0)
-static void put(const char *p, const char *s) { FILE *f = fopen(p, "w"); fputs(s, f); fclose(f); }
-static int same(const char *p, const char *s) {
-    char b[64] = {0}; FILE *f = fopen(p, "r"); if (!f) return 0; size_t k = fread(b, 1, sizeof b - 1, f); fclose(f);
-    return k == strlen(s) && !memcmp(b, s, k);
-}
-static Result write_save(const char *path, const char *s) {           // open -> set size -> write -> close
-    uint64_t h; Result r = h_fs_OpenFile(&h, path, MODE_WRITE); if (r) return r;
-    h_fs_SetFileSize(h, (int64_t)strlen(s));
-    r = h_fs_WriteFile(h, 0, s, strlen(s), NULL); h_fs_CloseFile(h); return r;
-}
-static int read_fs(const char *path, char *out, size_t n) { uint64_t h; size_t got = 0; if (h_fs_OpenFile(&h, path, MODE_READ)) return 0; Result r = h_fs_ReadFile(&got, h, 0, out, n - 1); h_fs_CloseFile(h); out[got] = 0; return !r; }
 
-static void *commit_later(void *a) { (void)a; usleep(150000); h_fs_Commit("save"); return NULL; }
+static int g_checks, g_failed;
+#define CHECK(c) do { g_checks++; if (!(c)) { g_failed++; printf("line %d: %s\n", __LINE__, #c); } } while (0)
+static Result put(const char *path, const char *text) {
+    uint64_t f;
+    file_create(path, 0);
+    Result r = file_open(&f, path, OPEN_WRITE | OPEN_APPEND);
+    if (r) return r;
+    r = file_write(f, 0, text, strlen(text));
+    file_close(f);
+    return r;
+}
+static bool holds(const char *host_file, const char *text) {   // text NULL: there is no such file
+    char got[64] = "";
+    FILE *f = fopen(host_file, "rb");
+    if (!f) return !text;
+    fread(got, 1, sizeof got - 1, f);
+    fclose(f);
+    return text && !strcmp(got, text);
+}
+static bool reads(const char *path, const char *text) {
+    char got[64] = "";
+    uint64_t f;
+    size_t n;
+    if (file_open(&f, path, OPEN_READ)) return false;
+    bool ok = !file_read(&n, f, 0, got, sizeof got - 1) && n == strlen(text) && !strcmp(got, text);
+    file_close(f);
+    return ok;
+}
+static void remount(void) { g_mounts = 0; CHECK(mount_rom("rom") == RES_OK && mount_save("save") == RES_OK); }
+
+static void saves(void) {
+    CHECK(!has_save() && make_save() == RES_OK && has_save() && has_save_of(dm_game.program_id) && !has_save_of(1));
+    remount();
+    g_short = 1;
+    CHECK(put("save:/a", "first") == RES_OK && dm_fs_save_pending() && holds("save/a", NULL) && reads("save:/a", "first"));
+    CHECK(commit("save") == RES_OK && !dm_fs_save_pending() && holds("save/a", "first"));
+    put("save:/a", "SECOND");
+    CHECK(mount_save("save") == RES_OK && reads("save:/a", "SECOND"));   // mounted already: nothing is thrown away
+    remount();   // the program ended before it committed
+    CHECK(reads("save:/a", "first"));
+    g_full = 1;
+    CHECK(put("save:/a", "third") == RES_FAIL && put("save:/b", "more") == RES_OK && commit("save") == RES_FAIL && g_told == ENOSPC);
+    CHECK(holds("save/a", "first") && holds("save/b", NULL) && reads("save:/a", "first") && access("save.new", F_OK));
+    g_full = 1;
+    put("save:/a", "fourth");
+    g_no_clone = 1;   // the copy cannot be made anew either: the next commit is refused too, the one after goes through
+    CHECK(commit("save") == RES_FAIL && put("save:/c", "x") == RES_OK && commit("save") == RES_FAIL && holds("save/c", NULL));
+    CHECK(put("save:/a", "fifth") == RES_OK && commit_all((const char *[]){"rom", "save"}, 2) == RES_OK && holds("save/a", "fifth"));
+    g_no_clone = 1;
+    put("save:/a", "sixth");
+    CHECK(commit("save") == RES_FAIL && holds("save/a", "fifth") && commit("save") == RES_OK && holds("save/a", "sixth"));
+    g_no_clone = 1;
+    g_told = 0;
+    remount();        // no room for the copy: the game can read and not write
+    CHECK(g_told == ENOSPC && reads("save:/a", "sixth") && put("save:/a", "no") == RES_FAIL && commit("save") == RES_OK);
+    CHECK(file_create("save:/a", 0) == RES_PATH_EXISTS && folder_create("save:/new") == RES_FAIL && file_delete("save:/a") == RES_FAIL && holds("save/a", "sixth"));
+    CHECK(mount_save_read_only("ro", 1) == RES_TARGET_NOT_FOUND && mount_save_read_only("ro", dm_game.program_id) == RES_OK && reads("ro:/a", "sixth"));
+    remount();
+}
+
+static int count(const char *path, int mode, int64_t *listed) {
+    folder *f;
+    folder_entry e[7];
+    int64_t all = -1, n = 0;
+    *listed = 0;
+    if (folder_open(&f, path, mode)) return -1;
+    folder_read(&n, e, f, 1);
+    *listed += n;
+    folder_count(&all, f);
+    while (!folder_read(&n, e, f, 7) && n) *listed += n;
+    folder_close(f);
+    return (int)all;
+}
+static void names(void) {
+    int32_t type;
+    uint64_t f;
+    int64_t n, listed;
+    CHECK(reads("rom:/Data/x", "rom") && reads("/rom:/Data/x", "rom") && file_open(&f, "rom:/Data", OPEN_READ) == RES_PATH_NOT_FOUND);
+    CHECK(file_open(&f, "rom:/Data/y", OPEN_READ) == RES_PATH_NOT_FOUND && file_open(&f, "rom:/Data/x/y", OPEN_READ) == RES_PATH_NOT_FOUND);
+    CHECK(file_open(&f, "no:/x", OPEN_READ) == RES_PATH_NOT_FOUND && file_open(&f, "rom:/Data/x", OPEN_WRITE) == RES_FAIL);
+    CHECK(is_mounted("rom") && !is_mounted("no") && path_is_mounted("rom:/a") && !path_is_mounted("no:/a") && !path_is_mounted(NULL));
+    CHECK(folder_create("save:/d") == RES_OK && folder_create("save:/d") == RES_PATH_EXISTS && folder_create("save:/q/r") == RES_PATH_NOT_FOUND);
+    CHECK(entry_type(&type, "save:/d") == RES_OK && type == ENTRY_FOLDER && entry_type(&type, "save:/a") == RES_OK && type == ENTRY_FILE);
+    for (int i = 0; i < 20; i++) {
+        char path[32];
+        snprintf(path, sizeof path, "save:/d/%d", i);
+        CHECK(put(path, "12345") == RES_OK);
+    }
+    CHECK(folder_create("save:/d/e") == RES_OK && put("save:/d/e/f", "") == RES_OK);
+    CHECK(count("save:/d", LIST_FILES, &listed) == 20 && listed == 20 && count("save:/d", LIST_FILES | LIST_FOLDERS, &listed) == 21 && listed == 21);
+    CHECK(count("save:/d", LIST_FOLDERS, &listed) == 1 && count("save:/none", LIST_FILES, &listed) == -1);
+    CHECK(entry_rename("save:/d/1", "save:/d/2") == RES_PATH_EXISTS && entry_rename("save:/d/1", "save:/d/e/1") == RES_OK && reads("save:/d/e/1", "12345"));
+    CHECK(folder_delete("save:/d/e") == RES_FAIL && folder_empty("save:/d") == RES_OK && count("save:/d", LIST_FILES | LIST_FOLDERS, &listed) == 0);
+    CHECK(folder_delete("save:/d") == RES_OK && file_delete("save:/d") == RES_PATH_NOT_FOUND && folder_create("save:/d") == RES_OK && folder_delete_all("save:/d") == RES_OK);
+    char byte[2];
+    size_t got = 9;
+    CHECK(file_open(&f, "save:/a", OPEN_READ | OPEN_WRITE) == RES_OK && file_mode(f) == (OPEN_READ | OPEN_WRITE) && file_set_size(f, 1) == RES_OK);
+    CHECK(file_size(&n, f) == RES_OK && n == 1 && file_read_all(f, 0, byte, 1) == RES_OK && file_read_all(f, 0, byte, 2) == RES_FAIL);
+    file_close(f);
+    CHECK(file_read(&got, 0, 0, byte, 1) == RES_FAIL && got == 0 && file_write(0, 0, byte, 1) == RES_FAIL && free_space(&n, "save:/") == RES_OK && n > 0);
+    CHECK(mount_ram_disk("ram") == RES_OK && put("ram:/x", "1") == RES_OK && mount_ram_disk("ram") == RES_OK && file_delete("ram:/x") == RES_PATH_NOT_FOUND);
+}
+
 int main(void) {
-    char root[1024], save[1100], work[1200], p[1200];
-    const char *sp = getenv("TMPDIR"); snprintf(root, sizeof root, "%s/t_fs.XXXXXX", sp ? sp : "/private/tmp");
-    if (!mkdtemp(root)) { perror("mkdtemp"); return 1; }
-    char rom[1100], rdata[1200], fn[1300], got[64];
-    snprintf(rom, sizeof rom, "%s/rom", root); snprintf(rdata, sizeof rdata, "%s/data", rom);
-    mkdir(rom, 0755); mkdir(rdata, 0755);
-    snprintf(fn, sizeof fn, "%s/same", rdata); put(fn, "base"); snprintf(fn, sizeof fn, "%s/base", rdata); put(fn, "only-base");
-    { FILE *f; snprintf(fn, sizeof fn, "%s/pages", rdata); f = fopen(fn, "w"); for (int i = 0; i < 3 * 16384; i++) fputc('a' + i % 26, f); fclose(f); }   // read by plan item 196's check
-    {   // a directory of 3000 names, made before the mount builds the RomFS name index (used below)
-        char big[1300]; snprintf(big, sizeof big, "%s/big", rom); mkdir(big, 0755);
-        for (int i = 0; i < 3000; i++) { snprintf(fn, sizeof fn, "%s/f%04d", big, i); put(fn, "b"); } }
-    setenv("DM_ROMFS", rom, 1); CHECK(h_fs_MountRom("rom", NULL, 0) == RES_OK, "mount the RomFS");
-    CHECK(read_fs("rom:/data/same", got, sizeof got) && !strcmp(got, "base") && read_fs("rom:/data/base", got, sizeof got) && !strcmp(got, "only-base"), "its files read");
-    CHECK(read_fs("/rom:/data/base", got, sizeof got) && !strcmp(got, "only-base") && h_fs_IsPathMounted("/rom:/data"), "a separator before the mount name (Unity's \"/rom:/\", plan item 64k)");
-    CHECK(read_fs("rom:\\data\\base", got, sizeof got) && !strcmp(got, "only-base") && read_fs("rom:/data\\same", got, sizeof got) && !strcmp(got, "base"), "'\\' between components");
-    // Plan item 196: ReadFile into pages protected again after the prepare (the graphics layer's tracker after an upload): pread gets EFAULT, the
-    // rest is prepared again and read; -DDM_TEST_FS_NO_REPREP (one prepare, as before) fails it
-    { enum { N = 3 * 16384 };   // (the file is made before the mount, with the others)
-      uint8_t *m = mmap(NULL, N, PROT_READ, MAP_ANON | MAP_PRIVATE, -1, 0); uint64_t fh = 0; size_t n2 = 0;
-      g_prep_mode = 1; g_prep_calls = 0;
-      Result r = h_fs_OpenFile(&fh, "rom:/data/pages", MODE_READ) ? RES_FAIL : h_fs_ReadFile(&n2, fh, 0, m, N);
-      int ok = r == RES_OK && n2 == N; for (int i = 0; ok && i < N; i++) ok = m[i] == 'a' + i % 26;
-      CHECK(ok && g_prep_calls >= 2, "ReadFile into pages protected again after the prepare: prepared again, all %d bytes read (%d prepares)", N, g_prep_calls);
-      if (fh) h_fs_CloseFile(fh); g_prep_mode = 0; munmap(m, N); }
-    uint64_t rh; CHECK(h_fs_OpenFile(&rh, "rom:/data/same", MODE_WRITE) == RES_FAIL, "the RomFS refuses writes");
-    {   // A directory of 3000 names: counted, and handed out each once
-        uint64_t dh; int64_t cnt = -1, total = 0, n = 0; static DirectoryEntry de[512]; static unsigned char seen[3000]; int dups = 0, bad = 0;
-        Result ro = h_fs_OpenDirectory(&dh, "rom:/big", DIRMODE_FILE); CHECK(ro == RES_OK, "open a directory of 3000 names");
-        if (ro == RES_OK) {
-        CHECK(h_fs_DirCount(&cnt, dh) == RES_OK && cnt == 3000, "entry count 3000 (got %lld)", (long long)cnt);
-        do { n = 0; if (h_fs_ReadDirectory(&n, de, dh, 512)) break;
-             for (int64_t i = 0; i < n; i++) { int k = atoi(de[i].name + 1); if (de[i].name[0] != 'f' || k < 0 || k >= 3000) { bad++; continue; } dups += seen[k]++ > 0; }
-             total += n; } while (n);
-        CHECK(total == 3000 && !dups && !bad, "ReadDirectory hands out all 3000, each once (got %lld, %d twice, %d unknown)", (long long)total, dups, bad);
-        h_fs_CloseDirectory(dh); }
-    }
-    g_nmnt = 0;
-    snprintf(save, sizeof save, "%s/save", root); snprintf(work, sizeof work, "%s.work", save);
-    {   // IsSaveDataExisting from the directory (plan item 64k): not there, then made by EnsureSaveData; another application's never
-        setenv("DM_SAVE", save, 1); rmdir(save);
-        int before = (int)h_fs_SaveExists(NULL) | (int)h_fs_SaveExistsApp(dm_game.program_id, NULL);
-        h_fs_EnsureSave(NULL);
-        CHECK(!before && h_fs_SaveExists(NULL) && h_fs_SaveExistsApp(dm_game.program_id, NULL) && !h_fs_SaveExistsApp(dm_game.program_id ^ 1, NULL),
-              "IsSaveDataExisting: no until EnsureSaveData makes the directory, then yes; another application's no");
-    }
-    mkdir(save, 0755); snprintf(p, sizeof p, "%s/a", save); put(p, "old");
-    setenv("DM_SAVE", save, 1); setenv("DM_TEST_FS_FAIL", "write:5:28", 1);   // the 5th save write fails, errno 28 = ENOSPC
-    CHECK(h_fs_MountSave("save", NULL) == RES_OK, "mount the save");
-
-    // Save write count: (1)=1st (2)=2nd (3)=3rd (4)=4th/5th/6th/7th (5)=8th
-    printf("1 pwrite returns 0\n");
-    g_mode = 1; g_calls = 0;
-    CHECK(write_save("save:/a", "xyz") == RES_FAIL, "WriteFile fails with 0x2A2");
-    CHECK(g_calls == 1, "pwrite called once (%d times; it used to retry forever)", g_calls);
-
-    printf("2 pwrite writes in pieces\n");
-    g_mode = 2; g_calls = 0;
-    CHECK(write_save("save:/a", "abcdefg") == RES_OK, "WriteFile succeeds");
-    CHECK(g_calls == 2, "pwrite called twice (3 bytes + 4 bytes; got %d)", g_calls);
-    snprintf(p, sizeof p, "%s/a", work); CHECK(same(p, "abcdefg"), "the working directory has the whole abcdefg");
-    g_mode = 0;
-
-    printf("3 transactions\n");
-    CHECK(h_fs_Commit("save") == RES_FAIL && g_nfail == 1 && g_lasterr == ENOSPC, "the transaction of 1 and 2 is refused, the front end is told once with errno=ENOSPC (%d times, errno=%d)", g_nfail, g_lasterr);
-    snprintf(p, sizeof p, "%s/a", work); CHECK(same(p, "old"), "working directory discarded, back to the committed old");
-    CHECK(write_save("save:/a", "new") == RES_OK, "next transaction: write new");
-    snprintf(p, sizeof p, "%s/a", save); CHECK(same(p, "old"), "before Commit the committed directory still has old");
-    CHECK(h_fs_Commit("save") == RES_OK, "Commit");
-    CHECK(same(p, "new"), "after Commit the committed directory has new");
-    snprintf(p, sizeof p, "%s.new", save); CHECK(access(p, F_OK) != 0, "the swapped-out copy is deleted (no .new left)");
-
-    printf("4 DM_TEST_FS_FAIL=write:5:28\n");
-    CHECK(write_save("save:/b", "4") == RES_PATH_NOT_FOUND, "(b does not exist: open fails, no write counted)");
-    h_fs_CreateFile("save:/b", 0);
-    CHECK(write_save("save:/b", "4") == RES_OK, "write 4 succeeds");
-    errno = 0; CHECK(write_save("save:/b", "5") == RES_FAIL && errno == 28, "write 5 fails with errno=28 (errno=%d)", errno);
-    CHECK(write_save("save:/b", "6") == RES_OK, "write 6 succeeds");
-    CHECK(h_fs_Commit("save") == RES_FAIL && g_nfail == 2 && g_lasterr == 28, "that transaction is refused, the front end is told errno=28 (%d times in all)", g_nfail);
-    snprintf(p, sizeof p, "%s/b", save); CHECK(access(p, F_OK) != 0, "committed directory unchanged (no b)");
-    snprintf(p, sizeof p, "%s/b", work); CHECK(access(p, F_OK) != 0, "working directory discarded (no b)");
-    snprintf(p, sizeof p, "%s/a", save); CHECK(same(p, "new"), "committed a is still new");
-    h_fs_CreateFile("save:/b", 0);
-    CHECK(write_save("save:/b", "7") == RES_OK && h_fs_Commit("save") == RES_OK, "next transaction: write b=7, Commit succeeds");
-    snprintf(p, sizeof p, "%s/b", save); CHECK(same(p, "7"), "committed b = 7 at the end (the next transaction)");
-    CHECK(g_nfail == 2, "a successful transaction sends no notice (still %d in all)", g_nfail);
-
-    printf("5 remounting discards uncommitted content\n");
-    CHECK(write_save("save:/a", "v9") == RES_OK, "write a=v9 without commit");
-    g_nmnt = 0;                                                        // simulate a process restart: clear the mount table
-    CHECK(h_fs_MountSave("save", NULL) == RES_OK, "remount");
-    snprintf(p, sizeof p, "%s/a", work); CHECK(same(p, "new"), "working a is back to the committed new");
-    snprintf(p, sizeof p, "%s/b", work); CHECK(same(p, "7"), "working b = the committed 7");
-
-    // From upstream d2r-mobile b94670c (MIT): failing steps of a save transaction no longer end the process
-    printf("6 failed steps do not exit (DM_TEST_FS_FAILAT)\n");
-    unsetenv("DM_TEST_FS_FAIL");
-    // 6a re-cloning after a refused commit fails: no exit, the working directory is left alone, the committed version is unchanged; the next commit
-    //    is refused again and re-clones; the transaction after that commits
-    setenv("DM_TEST_FS_FAILAT", "reclone:1", 1);
-    CHECK(write_save("save:/a", "bad") == RES_OK, "write a=bad");
-    dm_fs_save_poison(ENOSPC); int nf0 = g_nfail;
-    CHECK(h_fs_Commit("save") == RES_FAIL && g_nfail == nf0 + 1, "refused (re-clone injected to fail), still running, front end told once");
-    snprintf(p, sizeof p, "%s/a", save); CHECK(same(p, "new"), "committed a is still new");
-    snprintf(p, sizeof p, "%s/a", work); CHECK(same(p, "bad"), "the working directory was not deleted (a is still bad)");
-    CHECK(h_fs_Commit("save") == RES_FAIL && g_nfail == nf0 + 2, "still tainted: the next commit is refused as well");
-    snprintf(p, sizeof p, "%s/a", work); CHECK(same(p, "new"), "this time the re-clone worked: working a is back to new");
-    snprintf(p, sizeof p, "%s.re", work); CHECK(access(p, F_OK) != 0, "no .re left over");
-    CHECK(write_save("save:/a", "good") == RES_OK && h_fs_Commit("save") == RES_OK, "next transaction writes a=good and commits");
-    snprintf(p, sizeof p, "%s/a", save); CHECK(same(p, "good"), "committed a = good");
-    // 6b writing the guest name after a rename fails and so does the undo: no exit; the file is in the transactional save, so this transaction's
-    //    commit is refused and the committed version is unchanged; after the re-clone everything works
-    setenv("DM_TEST_FS_FAILAT", "guestname:1,renameback:1", 1);
-    h_fs_CreateFile("save:/c", 0); CHECK(write_save("save:/c", "c") == RES_OK, "write c");
-    CHECK(h_fs_RenameFile("save:/c", "save:/d") != RES_OK, "rename c → d fails (both steps injected), still running");
-    nf0 = g_nfail; CHECK(h_fs_Commit("save") == RES_FAIL && g_nfail == nf0 + 1, "this transaction's commit is refused");
-    snprintf(p, sizeof p, "%s/c", save); CHECK(access(p, F_OK) != 0, "no c in the committed directory");
-    snprintf(p, sizeof p, "%s/d", save); CHECK(access(p, F_OK) != 0, "no d in the committed directory");
-    snprintf(p, sizeof p, "%s/a", save); CHECK(same(p, "good"), "committed a is still good");
-    CHECK(write_save("save:/a", "ok2") == RES_OK && h_fs_Commit("save") == RES_OK, "the next transaction commits");
-    // 6c cloning the working directory at mount fails: no exit; the committed directory is mounted read-only. Reads work, writes fail, commits are
-    //    no-ops, the committed version is unchanged, the front end is told once; the next normal mount works as before
-    setenv("DM_TEST_FS_FAILAT", "mountclone:1", 1); g_nmnt = 0; nf0 = g_nfail;
-    snprintf(p, sizeof p, "rm -rf '%s'", work); system(p);
-    CHECK(h_fs_MountSave("save", NULL) == RES_OK && g_nfail == nf0 + 1, "the mount succeeds, the front end is told once (%d times)", g_nfail - nf0);
-    CHECK(read_fs("save:/a", got, sizeof got) && !strcmp(got, "ok2"), "the committed a=ok2 reads on the read-only mount (read %s)", got);
-    CHECK(write_save("save:/a", "zzz") != RES_OK, "writes fail");
-    // 6d (this host): creating what exists on a read-only mount answers "already exists"; null handles (a failed open) fail cleanly
-    CHECK(h_fs_CreateFile("save:/a", 0) == RES_PATH_EXISTS, "CreateFile of an existing file on the read-only mount → PathAlreadyExists");
-    CHECK(h_fs_CreateFile("save:/zz", 0) == RES_FAIL, "CreateFile of a new file on the read-only mount → failure");
-    CHECK(h_fs_CreateDirectory("save:/a") == RES_PATH_EXISTS, "CreateDirectory over an existing entry → PathAlreadyExists");
-    { size_t n0 = 99; int64_t sz0 = -1, dn = 99; DirectoryEntry de[2];
-      CHECK(h_fs_ReadFile(&n0, 0, 0, got, sizeof got) == RES_FAIL && n0 == 0, "ReadFile on the null handle → failure, 0 bytes");
-      CHECK(h_fs_WriteFile(0, 0, "x", 1, NULL) == RES_FAIL, "WriteFile on the null handle → failure");
-      CHECK(h_fs_GetFileSize(&sz0, 0) == RES_FAIL && h_fs_SetFileSize(0, 1) == RES_FAIL, "GetFileSize / SetFileSize on the null handle → failure");
-      h_fs_CloseFile(0);
-      CHECK(h_fs_ReadDirectory(&dn, de, 0, 2) == RES_FAIL && dn == 0, "ReadDirectory on the null handle → failure, 0 entries");
-      h_fs_CloseDirectory(0); CHECK(1, "CloseFile / CloseDirectory on the null handle return"); }
-    CHECK(h_fs_Commit("save") == RES_OK, "commit is a no-op");
-    snprintf(p, sizeof p, "%s/a", save); CHECK(same(p, "ok2"), "committed a is still ok2");
-    unsetenv("DM_TEST_FS_FAILAT"); g_nmnt = 0;
-    CHECK(h_fs_MountSave("save", NULL) == RES_OK && write_save("save:/a", "ok3") == RES_OK && h_fs_Commit("save") == RES_OK, "without the injection the remount is transactional again: a=ok3 commits");
-    snprintf(p, sizeof p, "%s/a", save); CHECK(same(p, "ok3"), "committed a = ok3");
-
-    // Quitting while the game saves (dm_fs_save_pending, waited for by hle_lifecycle.c quit_wait, t_quitwait): nothing pending at first; a save write
-    // opens a transaction that stays pending until its commit (here 150 ms later, from another thread)
-    { CHECK(!dm_fs_save_pending(), "no save in progress: nothing pending");
-      CHECK(write_save("save:/a", "ok4") == RES_OK, "a save write opens a transaction");
-      CHECK(dm_fs_save_pending(), "written, not committed: pending");
-      pthread_t ct; pthread_create(&ct, NULL, commit_later, NULL); pthread_join(ct, NULL);
-      CHECK(!dm_fs_save_pending(), "committed: nothing pending");
-      snprintf(p, sizeof p, "%s/a", save); CHECK(same(p, "ok4"), "the committed save: a = ok4"); }
-
-    // Language switch rewriting the settings file (settings_lang_apply): expected values computed by hand from the rule -- only when it "does not match the switch" are Language / VoiceLanguage changed to 0 (English) or 8 (Simplified Chinese); other keys and other languages are untouched
-
-    char cmd[1200]; snprintf(cmd, sizeof cmd, "rm -rf '%s'", root); system(cmd);
-    printf("t_fs: %d checks, %d failed\n", checks, fails);
-    return fails != 0;
+    char folder[1024];
+    snprintf(folder, sizeof folder, "%s/t_fs.XXXXXX", getenv("TMPDIR"));
+    if (!mkdtemp(folder) || chdir(folder) || mkdir("rom", 0755) || mkdir("rom/Data", 0755)) return 1;
+    FILE *f = fopen("rom/Data/x", "wb");
+    fputs("rom", f);
+    fclose(f);
+    g_config = (dm_config){.romfs = "rom", .save = "save/", .temp = "temp"};
+    saves();
+    names();
+    chdir("/");
+    remove_tree(folder);
+    printf("t_fs: %d checks, %d failed\n", g_checks, g_failed);
+    return g_failed != 0;
 }

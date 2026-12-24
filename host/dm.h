@@ -57,16 +57,10 @@ module_t *module_of(const void *p);
 // Gate dispatch: rewritten svc / timer reads come in through the common entry, ret_addr = the return point of that gate block, regs points to the saved x0..x30
 uint64_t gate_dispatch(uint64_t ret_addr, uint64_t *regs);
 // Observation gates: the rewriter's OBS rules (games/<id>/rules.py) number them; a game's hook code attaches a read-only callback, called on every hit.
-// gate_obs_present = the product has that gate; gate_svc_present = the product has a gate for that svc number
 enum { OBS_MAX = 32 };
 void gate_obs_set(int id, void (*fn)(const uint64_t *regs));
-int gate_obs_present(int id);
-int gate_svc_present(int num);
 uint64_t now_ns(void);
 uint64_t guest_ns(void);              // Guest clock (hle_os.c; does not advance while frozen)
-int dm_detclock_enabled(void);
-void dm_guest_clock_advanced(void);
-void guest_clock_freeze(int on);
 void guest_clock_freeze_for(int reason, int on);   // Freeze by reason (1 background, 2 system keyboard); see hle_os.c
 int guest_clock_frozen_for(int reason);           // frozen for that reason now (the watchdog does not count the background)
 void dm_guest_frame_tick(void);        // Called on every present (hle_nvn.c): when DM_DETCLOCK is on, advances the guest clock by one fixed step
@@ -105,12 +99,10 @@ enum { PROF_FS_READ, PROF_WAIT_LOCK, PROF_WAIT_CV, PROF_WAIT_ADDR, PROF_WAIT_SYN
        PROF_GFX_PRESENT, PROF_GFX_SHADER, PROF_N };
 void dm_prof_add(int id, uint64_t ns, uint64_t bytes);
 void dm_prof_mark(const char *seg);
-void *objmap_get(const void *guest); void objmap_put(const void *guest, void *host); void *objmap_del(const void *guest);
 void hle_signal_system_event(void *g);   // hle_thread.c: signal a service-layer SystemEvent (any thread)
 void hle_bind_system_event(void *g, int autoclear);   // On a guest thread, bind a guest SystemEvent to a kernel event
 // Page fault hook / hook before the host writes guest memory (crash.c; used for write-protect dirty page tracking)
 void dm_fault_hook_register(int (*fn)(void *addr, int is_write, void *uc));
-void dm_yield_top(char *out, size_t n);
 int dm_game_slot_acquire(const char *what);   // game_slot.c: one game at a time on the Mac (waits, or stops an agent's run for the player)   // hle_thread.c: the two threads that yielded most since the last call
 void dm_guest_write_prep_register(void (*fn)(void *addr, size_t len));
 void dm_guest_unmap_register(void (*fn)(void *addr, size_t len));   // hle_svc.c: called before the host gives guest memory back (UnmapPhysicalMemory, a heap shrink), the content going with it

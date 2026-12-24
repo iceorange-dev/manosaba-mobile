@@ -1,128 +1,132 @@
-// Networking (out of scope: online play/friends/store/cloud saves): all hooked up as "network unavailable", the game takes the offline branch.
-// Cuts: nifm reports no network; socket only hooks up Initialize (returns success, creates no session), the rest of socket/ssl/friends are hooked up as failures when they come into use.
-#include "hle.h"
-
-HLE_FORCE("_ZN2nn6socket10InitializeERKNS0_6ConfigE", "connects to the bsd socket service; offline, no session (cut)", Result, h_socket_Initialize, const void *cfg) { (void)cfg; return RES_OK; }
-HLE_FORCE("_ZN2nn4nifm10InitializeEv", "connects to the nifm network service; offline (cut)", Result, h_nifm_Initialize, void) { return RES_OK; }
-HLE_FORCE("_ZN2nn4nifm20SubmitNetworkRequestEv", "offline: the network request is not submitted", void, h_nifm_Submit, void) {}
-HLE_FORCE("_ZN2nn4nifm20CancelNetworkRequestEv", "offline: no request to cancel", void, h_nifm_Cancel, void) {}
-HLE_FORCE("_ZN2nn4nifm22IsNetworkRequestOnHoldEv", "offline: the request is not on hold", int, h_nifm_OnHold, void) { return 0; }
-HLE_FORCE("_ZN2nn4nifm18IsNetworkAvailableEv", "offline: the network is never available", int, h_nifm_Available, void) { return 0; }
-HLE_FORCE("_ZN2nn4nifm31HandleNetworkRequestErrorResultEv", "offline: fails without the system network applet", Result, h_nifm_HandleErr, void) { return RES_FAIL; }
-HLE_FORCE("_ZN2nn4nifm26GetCurrentPrimaryIpAddressEPNS_6socket6InAddrE", "offline: no IP", Result, h_nifm_GetIp, uint32_t *a) { if (a) *a = 0; return RES_FAIL; }
-HLE_FORCE("_ZN2nn4nifm22GetCurrentProxySettingEPNS0_12ProxySettingE", "offline: no proxy setting", Result, h_nifm_GetProxy, void *p) { (void)p; return RES_FAIL; }
-HLE_FORCE("nnsslInitialize", "connects to the ssl service; the network library's global init needs it to succeed; offline, no session (cut)", Result, h_ssl_Initialize, void) { return RES_OK; }
-HLE_FORCE("nnsslFinalize", "pairs with nnsslInitialize (cut)", Result, h_ssl_Finalize, void) { return RES_OK; }
-
-// ---------- socket: offline, all calls that contact the service return -1 in BSD convention, error code ENETDOWN ----------
-// Not cut: Inet* / nnsocketInet* byte order and address text conversion (pure computation).
-// nn::socket's own errno values (the SDK's nn::socket::Errno: ENetDown 100, EAfNoSupport 97; 50 there is ENoCsi, the FreeBSD ENETDOWN number
-// used before; dr3-mobile fixes the same). Unit test tests/t_net.c
-#define SK_ENETDOWN 100
-#define SK_EAFNOSUPPORT 97
-static __thread int t_skerr = SK_ENETDOWN;
-static int sk_fail(void) { t_skerr = SK_ENETDOWN; return -1; }
-#define SKF(m, cname, ...) HLE_FORCE(m, "bsd socket service (cut): -1 / ENETDOWN", int, cname, __VA_ARGS__)
-SKF("_ZN2nn6socket6SocketENS0_6FamilyENS0_4TypeENS0_8ProtocolE", h_sk_Socket, int a, int b, int c) { (void)a; (void)b; (void)c; return sk_fail(); }
-SKF("_ZN2nn6socket4BindEiPKNS0_8SockAddrEj", h_sk_Bind, int s, const void *a, unsigned n) { (void)s; (void)a; (void)n; return sk_fail(); }
-SKF("_ZN2nn6socket7ConnectEiPKNS0_8SockAddrEj", h_sk_Connect, int s, const void *a, unsigned n) { (void)s; (void)a; (void)n; return sk_fail(); }
-SKF("_ZN2nn6socket6ListenEii", h_sk_Listen, int s, int n) { (void)s; (void)n; return sk_fail(); }
-SKF("_ZN2nn6socket6AcceptEiPNS0_8SockAddrEPj", h_sk_Accept, int s, void *a, unsigned *n) { (void)s; (void)a; (void)n; return sk_fail(); }
-SKF("_ZN2nn6socket5CloseEi", h_sk_Close, int s) { (void)s; return sk_fail(); }
-SKF("_ZN2nn6socket11GetPeerNameEiPNS0_8SockAddrEPj", h_sk_GetPeerName, int s, void *a, unsigned *n) { (void)s; (void)a; (void)n; return sk_fail(); }
-SKF("_ZN2nn6socket11GetSockNameEiPNS0_8SockAddrEPj", h_sk_GetSockName, int s, void *a, unsigned *n) { (void)s; (void)a; (void)n; return sk_fail(); }
-SKF("_ZN2nn6socket10GetSockOptEiNS0_5LevelENS0_6OptionEPvPj", h_sk_GetSockOpt, int s, int l, int o, void *v, unsigned *n) { (void)s; (void)l; (void)o; (void)v; (void)n; return sk_fail(); }
-SKF("_ZN2nn6socket10SetSockOptEiNS0_5LevelENS0_6OptionEPKvj", h_sk_SetSockOpt, int s, int l, int o, const void *v, unsigned n) { (void)s; (void)l; (void)o; (void)v; (void)n; return sk_fail(); }
-SKF("_ZN2nn6socket5FcntlEiNS0_12FcntlCommandEz", h_sk_Fcntl, int s, int c) { (void)s; (void)c; return sk_fail(); }
-SKF("_ZN2nn6socket4PollEPNS0_6PollFdEmi", h_sk_Poll, void *f, unsigned long n, int t) { (void)f; (void)n; (void)t; return sk_fail(); }
-SKF("_ZN2nn6socket6SelectEiPNS0_5FdSetES2_S2_PNS0_7TimeValE", h_sk_Select, int n, void *r, void *w, void *e, void *t) { (void)n; (void)r; (void)w; (void)e; (void)t; return sk_fail(); }
-SKF("_ZN2nn6socket7EventFdEmNS0_12EventFdFlagsE", h_sk_EventFd, unsigned long v, int f) { (void)v; (void)f; return sk_fail(); }
-SKF("_ZN2nn6socket11EventFdReadEiPm", h_sk_EventFdRead, int s, unsigned long *v) { (void)s; (void)v; return sk_fail(); }
-SKF("_ZN2nn6socket12EventFdWriteEim", h_sk_EventFdWrite, int s, unsigned long v) { (void)s; (void)v; return sk_fail(); }
-SKF("_ZN2nn6socket17ResolverGetOptionEPNS0_14ResolverOptionENS0_17ResolverOptionKeyE", h_sk_ResGet, void *o, int k) { (void)o; (void)k; return sk_fail(); }
-SKF("_ZN2nn6socket17ResolverSetOptionERKNS0_14ResolverOptionE", h_sk_ResSet, const void *o) { (void)o; return sk_fail(); }
-HLE_FORCE("_ZN2nn6socket4RecvEiPvmNS0_7MsgFlagE", "bsd socket service (cut)", long, h_sk_Recv, int s, void *b, unsigned long n, int f) { (void)s; (void)b; (void)n; (void)f; return sk_fail(); }
-HLE_FORCE("_ZN2nn6socket8RecvFromEiPvmNS0_7MsgFlagEPNS0_8SockAddrEPj", "bsd socket service (cut)", long, h_sk_RecvFrom, int s, void *b, unsigned long n, int f, void *a, unsigned *al) { (void)s; (void)b; (void)n; (void)f; (void)a; (void)al; return sk_fail(); }
-HLE_FORCE("_ZN2nn6socket4SendEiPKvmNS0_7MsgFlagE", "bsd socket service (cut)", long, h_sk_Send, int s, const void *b, unsigned long n, int f) { (void)s; (void)b; (void)n; (void)f; return sk_fail(); }
-HLE_FORCE("_ZN2nn6socket11GetAddrInfoEPKcS2_PKNS0_8AddrInfoEPPS3_", "name resolution (cut): EAI_FAIL", int, h_sk_GetAddrInfo, const char *h, const char *s, const void *hint, void **res) {
-    (void)h; (void)s; (void)hint; if (res) *res = NULL; return 4;   // EAI_FAIL
-}
-HLE_FORCE("_ZN2nn6socket12FreeAddrInfoEPNS0_8AddrInfoE", "pairs with GetAddrInfo (cut)", void, h_sk_FreeAddrInfo, void *ai) { (void)ai; }
-HLE_FORCE("_ZN2nn6socket16GetHostEntByNameEPKcPKNS0_14ResolverOptionEm", "name resolution (cut): NULL", void *, h_sk_GetHostEnt, const char *n, const void *o, unsigned long c) { (void)n; (void)o; (void)c; t_skerr = SK_ENETDOWN; return NULL; }
-HLE_FORCE("_ZN2nn6socket12GetLastErrorEv", "socket error code kept by the host", int, h_sk_GetLastError, void) { return t_skerr; }
-// C interface
-SKF("nnsocketSocket", h_nsk_Socket, int a, int b, int c) { (void)a; (void)b; (void)c; return sk_fail(); }
-SKF("nnsocketBind", h_nsk_Bind, int s, const void *a, unsigned n) { (void)s; (void)a; (void)n; return sk_fail(); }
-SKF("nnsocketConnect", h_nsk_Connect, int s, const void *a, unsigned n) { (void)s; (void)a; (void)n; return sk_fail(); }
-SKF("nnsocketClose", h_nsk_Close, int s) { (void)s; return sk_fail(); }
-SKF("nnsocketGetPeerName", h_nsk_GetPeerName, int s, void *a, unsigned *n) { (void)s; (void)a; (void)n; return sk_fail(); }
-SKF("nnsocketGetSockName", h_nsk_GetSockName, int s, void *a, unsigned *n) { (void)s; (void)a; (void)n; return sk_fail(); }
-SKF("nnsocketGetSockOpt", h_nsk_GetSockOpt, int s, int l, int o, void *v, unsigned *n) { (void)s; (void)l; (void)o; (void)v; (void)n; return sk_fail(); }
-SKF("nnsocketSetSockOpt", h_nsk_SetSockOpt, int s, int l, int o, const void *v, unsigned n) { (void)s; (void)l; (void)o; (void)v; (void)n; return sk_fail(); }
-SKF("nnsocketFcntl", h_nsk_Fcntl, int s, int c) { (void)s; (void)c; return sk_fail(); }
-SKF("nnsocketPoll", h_nsk_Poll, void *f, unsigned long n, int t) { (void)f; (void)n; (void)t; return sk_fail(); }
-SKF("nnsocketResolverGetOption", h_nsk_ResGet, void *o, int k) { (void)o; (void)k; return sk_fail(); }
-SKF("nnsocketResolverSetOption", h_nsk_ResSet, const void *o) { (void)o; return sk_fail(); }
-HLE_FORCE("nnsocketRecv", "bsd socket service (cut)", long, h_nsk_Recv, int s, void *b, unsigned long n, int f) { (void)s; (void)b; (void)n; (void)f; return sk_fail(); }
-HLE_FORCE("nnsocketSend", "bsd socket service (cut)", long, h_nsk_Send, int s, const void *b, unsigned long n, int f) { (void)s; (void)b; (void)n; (void)f; return sk_fail(); }
-HLE_FORCE("nnsocketGetHostByNameWithOptions", "name resolution (cut): NULL", void *, h_nsk_GetHost, const char *n, const void *o, unsigned long c) { (void)n; (void)o; (void)c; t_skerr = SK_ENETDOWN; return NULL; }
-HLE_FORCE("nnsocketGetLastErrno", "socket error code kept by the host", int, h_nsk_GetErrno, void) { return t_skerr; }
-HLE_FORCE("nnsocketSetLastErrno", "socket error code kept by the host", void, h_nsk_SetErrno, int e) { t_skerr = e; }
-
-// ---------- ssl: offline, Initialize succeeds (the network library's global initialization depends on it), everything else that contacts the service fails ----------
-// Not cut: Context / Connection construction and destruction, Context::GetContextId (only read and write game objects).
-#define SSF(m, cname, ...) HLE_FORCE(m, "ssl service (cut): fails", Result, cname, __VA_ARGS__)
-HLE_FORCE("_ZN2nn3ssl10InitializeEv", "as nnsslInitialize: succeeds, no session (cut)", Result, h_ssl_InitCpp, void) { return RES_OK; }
-HLE_FORCE("_ZN2nn3ssl8FinalizeEv", "pairs with Initialize (cut)", Result, h_ssl_FinCpp, void) { return RES_OK; }
-SSF("_ZN2nn3ssl7Context6CreateENS1_10SslVersionE", h_ssl_CtxCreate, void *self, int v) { (void)self; (void)v; return RES_FAIL; }
-SSF("_ZN2nn3ssl7Context7DestroyEv", h_ssl_CtxDestroy, void *self) { (void)self; return RES_FAIL; }
-SSF("_ZN2nn3ssl7Context19RegisterInternalPkiEPmNS1_11InternalPkiE", h_ssl_CtxRegPki, void *self, uint64_t *id, int p) { (void)self; (void)id; (void)p; return RES_FAIL; }
-SSF("_ZN2nn3ssl7Context9RemovePkiEm", h_ssl_CtxRemovePki, void *self, uint64_t id) { (void)self; (void)id; return RES_FAIL; }
-SSF("_ZN2nn3ssl14BuiltInManager28GetBuiltInCertificateBufSizeEPjPNS0_15CaCertificateIdEj", h_ssl_BiBufSize, uint32_t *o, void *ids, unsigned n) { (void)ids; (void)n; if (o) *o = 0; return RES_FAIL; }
-SSF("_ZN2nn3ssl14BuiltInManager22GetBuiltInCertificatesEPPNS1_22BuiltInCertificateInfoEPhjPNS0_15CaCertificateIdEj", h_ssl_BiCerts, void **o, uint8_t *b, unsigned bs, void *ids, unsigned n) { (void)o; (void)b; (void)bs; (void)ids; (void)n; return RES_FAIL; }
-SSF("_ZN2nn3ssl10Connection6CreateEPNS0_7ContextE", h_ssl_CnCreate, void *self, void *ctx) { (void)self; (void)ctx; return RES_FAIL; }
-SSF("_ZN2nn3ssl10Connection7DestroyEv", h_ssl_CnDestroy, void *self) { (void)self; return RES_FAIL; }
-SSF("_ZN2nn3ssl10Connection11DoHandshakeEv", h_ssl_CnHandshake, void *self) { (void)self; return RES_FAIL; }
-SSF("_ZN2nn3ssl10Connection11SetHostNameEPKcj", h_ssl_CnHost, void *self, const char *h, unsigned n) { (void)self; (void)h; (void)n; return RES_FAIL; }
-SSF("_ZN2nn3ssl10Connection9SetIoModeENS1_6IoModeE", h_ssl_CnIoMode, void *self, int m) { (void)self; (void)m; return RES_FAIL; }
-SSF("_ZN2nn3ssl10Connection19SetSessionCacheModeENS1_16SessionCacheModeE", h_ssl_CnCache, void *self, int m) { (void)self; (void)m; return RES_FAIL; }
-SSF("_ZN2nn3ssl10Connection19SetSocketDescriptorEi", h_ssl_CnSock, void *self, int s) { (void)self; (void)s; return RES_FAIL; }
-SSF("_ZN2nn3ssl10Connection12GetLastErrorEPNS_6ResultE", h_ssl_CnLastErr, void *self, uint32_t *r) { (void)self; if (r) *r = RES_FAIL; return RES_FAIL; }
-SSF("_ZN2nn3ssl10Connection18GetVerifyCertErrorEPNS_6ResultE", h_ssl_CnVerifyErr, void *self, uint32_t *r) { (void)self; if (r) *r = RES_FAIL; return RES_FAIL; }
-SSF("_ZN2nn3ssl10Connection4PeekEPcPij", h_ssl_CnPeek, void *self, char *b, int *o, unsigned n) { (void)self; (void)b; (void)n; if (o) *o = 0; return RES_FAIL; }
-SSF("_ZN2nn3ssl10Connection4PollEPNS1_9PollEventES3_j", h_ssl_CnPoll, void *self, void *o, void *i, unsigned t) { (void)self; (void)o; (void)i; (void)t; return RES_FAIL; }
-HLE_FORCE("_ZN2nn3ssl10Connection4ReadEPcj", "ssl service (cut): read returns -1", int, h_ssl_CnRead, void *self, char *b, unsigned n) { (void)self; (void)b; (void)n; return -1; }
-HLE_FORCE("_ZN2nn3ssl10Connection5WriteEPKcj", "ssl service (cut): write returns -1", int, h_ssl_CnWrite, void *self, const char *b, unsigned n) { (void)self; (void)b; (void)n; return -1; }
-// C interface: all return nnResult
-#define SSC(m, cname) HLE_FORCE(m, "ssl service (cut): fails", Result, cname, void) { return RES_FAIL; }
-SSC("nnsslConnectionCreate", h_nssl_Create) SSC("nnsslConnectionDestroy", h_nssl_Destroy)
-SSC("nnsslConnectionDoHandshakeWithCertBuffer", h_nssl_Handshake) SSC("nnsslConnectionGetConnectionId", h_nssl_GetId)
-SSC("nnsslConnectionGetNextAlpnProto", h_nssl_GetAlpn) SSC("nnsslConnectionGetVerifyCertError", h_nssl_VerifyErr)
-SSC("nnsslConnectionPeek", h_nssl_Peek) SSC("nnsslConnectionPending", h_nssl_Pending) SSC("nnsslConnectionRead", h_nssl_Read)
-SSC("nnsslConnectionSetHostName", h_nssl_SetHost) SSC("nnsslConnectionSetIoMode", h_nssl_SetIo)
-SSC("nnsslConnectionSetNextAlpnProto", h_nssl_SetAlpn) SSC("nnsslConnectionSetOption", h_nssl_SetOpt)
-SSC("nnsslConnectionSetSessionCacheMode", h_nssl_SetCache) SSC("nnsslConnectionSetSocketDescriptor", h_nssl_SetSock)
-SSC("nnsslConnectionSetVerifyOption", h_nssl_SetVerify) SSC("nnsslConnectionWrite", h_nssl_Write)
-SSC("nnsslContextDestroy", h_nssl_CtxDestroy) SSC("nnsslContextGetContextId", h_nssl_CtxGetId)
-
-// ---------- APIs other games use (Unity's player networking at startup); same offline answers as above ----------
+// Everything online: there is no network, and no account, friends or connection behind it. Only pure computation works.
+#include "hle_local.h"
 #include <arpa/inet.h>
-HLE_FORCE_OPT("_ZN2nn6socket10InitializeEPvmmi", "connects to the bsd socket service (buffer overload); offline, no session (cut)", Result, h_socket_InitBuf, void *buf, unsigned long sz, unsigned long bufsz, int conc) {
-    (void)buf; (void)sz; (void)bufsz; (void)conc; return RES_OK;
+
+enum { SOCKET_NET_DOWN = 100, SOCKET_BAD_FAMILY = 97, SOCKET_AF_INET = 2, EAI_FAILED = 4 };   // nn::socket's own values
+static _Thread_local int t_socket_error = SOCKET_NET_DOWN;
+
+static int64_t no_socket(void) { t_socket_error = SOCKET_NET_DOWN; return -1; }
+static void *no_host(void) { t_socket_error = SOCKET_NET_DOWN; return NULL; }
+static int last_error(void) { return t_socket_error; }
+static Result no_count(uint32_t *count) { if (count) *count = 0; return RES_FAIL; }
+static Result no_token(uint64_t *bytes) { if (bytes) *bytes = 0; return RES_FAIL; }
+static Result no_certificate(void *connection, Result *error) { (void)connection; if (error) *error = RES_FAIL; return RES_FAIL; }
+static Result no_data(void *connection, char *buffer, int *bytes) { (void)connection; (void)buffer; if (bytes) *bytes = 0; return RES_FAIL; }
+
+// The network is never there
+TAKEOVERS(k_network) = {
+    ANSWER("_ZN2nn4nifm20SubmitNetworkRequestEv", answer_zero), ANSWER("_ZN2nn4nifm20CancelNetworkRequestEv", answer_zero),
+    ANSWER("_ZN2nn4nifm22IsNetworkRequestOnHoldEv", answer_zero), ANSWER("_ZN2nn4nifm18IsNetworkAvailableEv", answer_zero),
+    ANSWER("_ZN2nn4nifm19SetLocalNetworkModeEb", answer_zero), ANSWER("_ZN2nn4nifm31HandleNetworkRequestErrorResultEv", answer_failure),
+    ANSWER("_ZN2nn4nifm22GetCurrentProxySettingEPNS0_12ProxySettingE", answer_failure),
+    ANSWER("_ZN2nn3nsd9ResolveExEPNS0_4FqdnERKS1_", answer_failure), ANSWER("_ZN2nn4nifm26GetCurrentPrimaryIpAddressEP7in_addr", no_count),
+};
+
+// Sockets
+TAKEOVERS(k_sockets) = {
+    ANSWER("_ZN2nn6socket4RecvEiPvmNS0_7MsgFlagE", no_socket), ANSWER("_ZN2nn6socket8RecvFromEiPvmNS0_7MsgFlagEPNS0_8SockAddrEPj", no_socket),
+    ANSWER("_ZN2nn6socket4SendEiPKvmNS0_7MsgFlagE", no_socket), ANSWER("nnsocketRecv", no_socket),
+    ANSWER("nnsocketSend", no_socket), ANSWER("_ZN2nn6socket8ShutdownEiNS0_14ShutdownMethodE", no_socket),
+    ANSWER("_ZN2nn6socket6SocketENS0_6FamilyENS0_4TypeENS0_8ProtocolE", no_socket), ANSWER("_ZN2nn6socket4BindEiPKNS0_8SockAddrEj", no_socket),
+    ANSWER("_ZN2nn6socket7ConnectEiPKNS0_8SockAddrEj", no_socket), ANSWER("_ZN2nn6socket6ListenEii", no_socket),
+    ANSWER("_ZN2nn6socket6AcceptEiPNS0_8SockAddrEPj", no_socket), ANSWER("_ZN2nn6socket5CloseEi", no_socket),
+    ANSWER("_ZN2nn6socket11GetPeerNameEiPNS0_8SockAddrEPj", no_socket), ANSWER("_ZN2nn6socket11GetSockNameEiPNS0_8SockAddrEPj", no_socket),
+    ANSWER("_ZN2nn6socket10GetSockOptEiNS0_5LevelENS0_6OptionEPvPj", no_socket),
+    ANSWER("_ZN2nn6socket10SetSockOptEiNS0_5LevelENS0_6OptionEPKvj", no_socket), ANSWER("_ZN2nn6socket5FcntlEiNS0_12FcntlCommandEz", no_socket),
+    ANSWER("_ZN2nn6socket4PollEPNS0_6PollFdEmi", no_socket), ANSWER("_ZN2nn6socket6SelectEiPNS0_5FdSetES2_S2_PNS0_7TimeValE", no_socket),
+    ANSWER("_ZN2nn6socket7EventFdEmNS0_12EventFdFlagsE", no_socket), ANSWER("_ZN2nn6socket11EventFdReadEiPm", no_socket),
+    ANSWER("_ZN2nn6socket12EventFdWriteEim", no_socket),
+    ANSWER("_ZN2nn6socket17ResolverGetOptionEPNS0_14ResolverOptionENS0_17ResolverOptionKeyE", no_socket),
+    ANSWER("_ZN2nn6socket17ResolverSetOptionERKNS0_14ResolverOptionE", no_socket), ANSWER("nnsocketSocket", no_socket),
+    ANSWER("nnsocketBind", no_socket), ANSWER("nnsocketConnect", no_socket),
+    ANSWER("nnsocketClose", no_socket), ANSWER("nnsocketGetPeerName", no_socket),
+    ANSWER("nnsocketGetSockName", no_socket), ANSWER("nnsocketGetSockOpt", no_socket),
+    ANSWER("nnsocketSetSockOpt", no_socket), ANSWER("nnsocketFcntl", no_socket),
+    ANSWER("nnsocketPoll", no_socket), ANSWER("nnsocketResolverGetOption", no_socket),
+    ANSWER("nnsocketResolverSetOption", no_socket), ANSWER("nnsocketGetHostByNameWithOptions", no_host),
+    ANSWER("_ZN2nn6socket12FreeAddrInfoEPNS0_8AddrInfoE", answer_zero),
+};
+
+// Secure connections
+TAKEOVERS(k_ssl) = {
+    ANSWER("_ZN2nn3ssl7Context15ImportClientPkiEPmPKcS4_jj", answer_failure),
+    ANSWER("_ZN2nn3ssl7Context15ImportServerPkiEPmPKcjNS0_17CertificateFormatE", answer_failure),
+    ANSWER("_ZN2nn3ssl7Context9ImportCrlEPmPKcj", answer_failure), ANSWER("_ZN2nn3ssl7Context6CreateENS1_10SslVersionE", answer_failure),
+    ANSWER("_ZN2nn3ssl7Context7DestroyEv", answer_failure), ANSWER("_ZN2nn3ssl10Connection6CreateEPNS0_7ContextE", answer_failure),
+    ANSWER("_ZN2nn3ssl10Connection7DestroyEv", answer_failure), ANSWER("_ZN2nn3ssl10Connection11DoHandshakeEv", answer_failure),
+    ANSWER("_ZN2nn3ssl10Connection11SetHostNameEPKcj", answer_failure), ANSWER("_ZN2nn3ssl10Connection9SetIoModeENS1_6IoModeE", answer_failure),
+    ANSWER("_ZN2nn3ssl10Connection19SetSessionCacheModeENS1_16SessionCacheModeE", answer_failure),
+    ANSWER("_ZN2nn3ssl10Connection19SetSocketDescriptorEi", answer_failure),
+    ANSWER("_ZN2nn3ssl10Connection4PollEPNS1_9PollEventES3_j", answer_failure), ANSWER("nnsslConnectionCreate", answer_failure),
+    ANSWER("nnsslConnectionDestroy", answer_failure), ANSWER("nnsslConnectionDoHandshakeWithCertBuffer", answer_failure),
+    ANSWER("nnsslConnectionGetConnectionId", answer_failure), ANSWER("nnsslConnectionGetNextAlpnProto", answer_failure),
+    ANSWER("nnsslConnectionGetVerifyCertError", answer_failure), ANSWER("nnsslConnectionPeek", answer_failure),
+    ANSWER("nnsslConnectionPending", answer_failure), ANSWER("nnsslConnectionRead", answer_failure),
+    ANSWER("nnsslConnectionSetHostName", answer_failure), ANSWER("nnsslConnectionSetIoMode", answer_failure),
+    ANSWER("nnsslConnectionSetNextAlpnProto", answer_failure), ANSWER("nnsslConnectionSetOption", answer_failure),
+    ANSWER("nnsslConnectionSetSessionCacheMode", answer_failure), ANSWER("nnsslConnectionSetSocketDescriptor", answer_failure),
+    ANSWER("nnsslConnectionSetVerifyOption", answer_failure), ANSWER("nnsslConnectionWrite", answer_failure),
+    ANSWER("nnsslContextDestroy", answer_failure), ANSWER("nnsslContextGetContextId", answer_failure),
+    ANSWER("_ZN2nn3ssl10Connection18GetVerifyCertErrorEPNS_6ResultE", no_certificate), ANSWER("_ZN2nn3ssl10Connection4PeekEPcPij", no_data),
+};
+
+// Online accounts
+TAKEOVERS(k_accounts) = {
+    ANSWER("_ZN2nn7account12AsyncContextC1Ev", answer_zero), ANSWER("_ZN2nn7account42NintendoAccountAuthorizationRequestContextD1Ev", answer_zero),
+    ANSWER("_ZN2nn7account36EnsureNetworkServiceAccountAvailableERKNS0_10UserHandleE", answer_failure),
+    ANSWER("_ZN2nn7account26GetNetworkServiceAccountIdEPNS0_23NetworkServiceAccountIdERKNS0_10UserHandleE", answer_failure),
+    ANSWER("_ZN2nn7account40ShowLicenseRequirementsForNetworkServiceERKNS0_10UserHandleE", answer_failure),
+    ANSWER("_ZN2nn7account44EnsureNetworkServiceAccountIdTokenCacheAsyncEPNS0_12AsyncContextERKNS0_10UserHandleE", answer_failure),
+    ANSWER("_ZN2nn7account12AsyncContext9GetResultEv", answer_failure),
+    ANSWER("_ZN2nn7account37LoadNetworkServiceAccountIdTokenCacheEPmPcmRKNS0_10UserHandleE", no_token),
+};
+
+// Friends, invitations and presence
+TAKEOVERS(k_friends) = {
+    ANSWER("_ZN2nn7friends12AsyncContextC1Ev", answer_zero), ANSWER("_ZN2nn7friends12AsyncContextD1Ev", answer_zero),
+    ANSWER("_ZN2nn7friends17NotificationQueueC1Ev", answer_zero), ANSWER("_ZN2nn7friends17NotificationQueueD1Ev", answer_zero),
+    ANSWER("_ZN2nn7friends38TryPopFriendInvitationNotificationInfoEPNS_7account3UidEPmPvm", answer_zero),
+    ANSWER("_ZNK2nn7friends12AsyncContext9GetResultEv", answer_failure),
+    ANSWER("_ZN2nn7friends14GetProfileListEPNS0_12AsyncContextEPNS0_7ProfileERKNS_7account3UidEPKNS5_23NetworkServiceAccountIdEi", answer_failure),
+    ANSWER("_ZN2nn7friends16UpdateFriendInfoEPNS0_6FriendERKNS_7account3UidEPKNS3_23NetworkServiceAccountIdEi", answer_failure),
+    ANSWER("_ZN2nn7friends14AddPlayHistoryERKNS0_26PlayHistoryRegistrationKeyERKNS0_15InAppScreenNameES6_", answer_failure),
+    ANSWER("_ZN2nn7friends29GetPlayHistoryRegistrationKeyEPNS0_26PlayHistoryRegistrationKeyERKNS_7account3UidEb", answer_failure),
+    ANSWER("_ZN2nn7friends17NotificationQueue10InitializeERKNS_7account3UidE", answer_failure),
+    ANSWER("_ZN2nn7friends17NotificationQueue3PopEPNS0_16NotificationInfoE", answer_failure),
+    ANSWER("_ZN2nn7friends21StartFriendInvitationERKNS_7account3UidEiRKNS0_35FriendInvitationGameModeDescriptionEPKvm", answer_failure),
+    ANSWER("_ZN2nn7friends28StartSendingFriendInvitationERKNS_7account3UidEPKNS1_23NetworkServiceAccountIdEiRKNS0_35FriendInvitationGameModeDescriptionEPKvm", answer_failure),
+    ANSWER("_ZN2nn7friends18ShowUserDetailInfoERKNS_7account3UidERKNS1_23NetworkServiceAccountIdERKNS0_15InAppScreenNameESA_", answer_failure),
+    ANSWER("_ZN2nn7friends12UserPresence10InitializeERKNS_7account3UidE", answer_failure),
+    ANSWER("_ZN2nn7friends12UserPresence14SetDescriptionEPKc", answer_failure), ANSWER("_ZN2nn7friends12UserPresence6CommitEv", answer_failure),
+    ANSWER("_ZN2nn7friends13GetFriendListEPiPNS0_6FriendEiiRKNS0_12FriendFilterE", no_count),
+};
+
+TAKEOVERS(k_socket_errors) = {
+    ANSWER("_ZN2nn6socket12GetLastErrorEv", last_error), ANSWER("nnsocketGetLastErrno", last_error),
+};
+HLE_FORCE("nnsocketSetLastErrno", "the socket error, kept by the host", void, net_set_error, int error) { t_socket_error = error; }
+HLE_FORCE("_ZN2nn6socket11GetAddrInfoEPKcS2_PKNS0_8AddrInfoEPPS3_", "name resolution fails", int, net_addr_info, const char *host, const char *service,
+          const void *hints, void **result) {
+    (void)host; (void)service; (void)hints;
+    if (result) *result = NULL;
+    return EAI_FAILED;
 }
-HLE_FORCE_OPT("_ZN2nn6socket8ShutdownEiNS0_14ShutdownMethodE", "bsd socket service (cut)", int, h_sk_Shutdown, int s, int how) { (void)s; (void)how; return sk_fail(); }
-// u16 argument: Switch callers do not extend it
-HLE_FORCE_OPT("_ZN2nn6socket9InetHtonsEt", "pure computation: host to network byte order", unsigned, h_sk_Htons, unsigned v) { return htons((uint16_t)v); }
-HLE_FORCE_OPT("_ZN2nn6socket8InetPtonENS0_6FamilyEPKcPv", "pure computation: text address → binary (IPv4 only; Family 2 equals the host AF_INET)", int, h_sk_Pton, int fam, const char *src, void *dst) {
-    if (fam != 2) { t_skerr = SK_EAFNOSUPPORT; return -1; }
-    return inet_pton(AF_INET, src, dst);
+HLE_FORCE("_ZN2nn6socket9InetHtonsEt", "byte order", unsigned, net_htons, unsigned v) { return htons((uint16_t)v); }   // (the caller does not extend v)
+HLE_FORCE("_ZN2nn6socket8InetPtonENS0_6FamilyEPKcPv", "text to an IPv4 address", int, net_pton, int family, const char *text, void *address) {
+    if (family == SOCKET_AF_INET) return inet_pton(AF_INET, text, address);
+    t_socket_error = SOCKET_BAD_FAMILY;
+    return -1;
 }
-HLE_FORCE_OPT("_ZN2nn4nifm26GetCurrentPrimaryIpAddressEP7in_addr", "offline: no IP (in_addr overload)", Result, h_nifm_GetIp2, uint32_t *a) { if (a) *a = 0; return RES_FAIL; }
-HLE_FORCE_OPT("_ZN2nn4nifm19SetLocalNetworkModeEb", "local communication mode switch; offline, ignored", void, h_nifm_LocalMode, unsigned on) { (void)on; }
-HLE_FORCE_OPT("_ZN2nn3ssl7Context15ImportClientPkiEPmPKcS4_jj", "ssl service (cut)", Result, h_ssl_ImpClient, void *self, uint64_t *id, const char *a, const char *b, unsigned na, unsigned nb) {
-    (void)self; (void)id; (void)a; (void)b; (void)na; (void)nb; return RES_FAIL;
+
+// An asynchronous request is over at once, its result a failure
+HLE_FORCE("_ZN2nn7account12AsyncContext14GetSystemEventEPNS_2os11SystemEventE", "the request is over", Result, net_account_event, void *request, void *event) {
+    (void)request;
+    hle_signal_system_event(event);
+    return RES_OK;
 }
-HLE_FORCE_OPT("_ZN2nn3ssl7Context15ImportServerPkiEPmPKcjNS0_17CertificateFormatE", "ssl service (cut)", Result, h_ssl_ImpServer, void *self, uint64_t *id, const char *a, unsigned n, int fmt) {
-    (void)self; (void)id; (void)a; (void)n; (void)fmt; return RES_FAIL;
+HLE_FORCE("_ZN2nn7friends17NotificationQueue14GetSystemEventEv", "an event that never comes", void *, net_friends_event, void *queue) {
+    static guest_event event;
+    (void)queue;
+    hle_bind_system_event(&event, 0);
+    return &event;
 }
-HLE_FORCE_OPT("_ZN2nn3ssl7Context9ImportCrlEPmPKcj", "ssl service (cut)", Result, h_ssl_ImpCrl, void *self, uint64_t *id, const char *a, unsigned n) { (void)self; (void)id; (void)a; (void)n; return RES_FAIL; }

@@ -1,86 +1,50 @@
-// nn::pl system shared fonts: on the real device the pl service decrypts the fonts in system data (BFTTF, XOR-encrypted TTF) into shared memory;
-// the address the game gets = shared memory base + the offset reported by the service (sdk+0x40f450), pointing directly at plain TTF; size = TTF bytes (sdk+0x40f510).
-// Unity (main+0x90ca30) maps a font name to a type and polls GetSharedFontLoadState every 100 ms until it is 1 (loaded), then hands address / size to FreeType.
-// Host: read the font files exported from the player's own console from the DM_SYSFONT directory (default $DM_ROOT/data/switch/sysfont) and, following Ryujinx's (MIT) SharedFontManager,
-// build a shared memory block: per font an 8-byte header (magic 0x18029a7f, size ^ 0x49621806 byte-reversed) + plain TTF, with the offset returned past the header.
-// BFTTF decryption: XOR each little-endian u32 with 0x06186249; the first word must decrypt to the magic, the second word (size) is skipped. Already decrypted .ttf files are accepted too.
-// System data holding the fonts (Ryujinx ContentManager): 0100000000000811 standard, 0814 Simplified Chinese + extended, 0812 Korean, 0813 Traditional Chinese, 0810 Nintendo extended.
-// Shared memory size 0x1100000 (switchbrew pl:u). If a requested font file is missing, abort and name the file (the real device always has the fonts; Unity must not wait forever).
-#include "hle.h"
+// nn::pl: the console's shared fonts. Its service decrypts them into memory the application reads; here they come from the files the player dumped, one
+// *.bfttf a font: every 4 bytes XORed with a key, the first two words (magic, size) left out of the font.
+#include "hle_local.h"
 #include <sys/stat.h>
 
-#define PL_SHMEM 0x1100000u
-enum { NFONT = 6 };
-static const struct { const char *file, *title; } g_font[NFONT] = {   // index = SharedFontType
-    {"nintendo_udsg-r_std_003", "0100000000000811"},
-    {"nintendo_udsg-r_org_zh-cn_003", "0100000000000814"},
-    {"nintendo_udsg-r_ext_zh-cn_003", "0100000000000814"},
-    {"nintendo_udjxh-db_zh-tw_003", "0100000000000813"},
-    {"nintendo_udsg-r_ko_003", "0100000000000812"},
-    {"nintendo_ext_003", "0100000000000810"},
+enum { FONTS = 6, FONT_MAGIC = 0x18029a7f, FONT_KEY = 0x06186249, FONT_KEY_SWAPPED = 0x49621806, FONT_MAGIC_SWAPPED = 0x7f9a0218 };
+static const char *const k_font[FONTS] = {   // by nn::pl::SharedFontType
+    "nintendo_udsg-r_std_003", "nintendo_udsg-r_org_zh-cn_003", "nintendo_udsg-r_ext_zh-cn_003", "nintendo_udjxh-db_zh-tw_003",
+    "nintendo_udsg-r_ko_003", "nintendo_ext_003",
 };
-static uint8_t *g_shm; static uint32_t g_off[NFONT], g_size[NFONT]; static int g_have[NFONT];
-static pthread_once_t g_once = PTHREAD_ONCE_INIT;
+typedef struct { uint8_t *data; size_t size; } font;
 
-static const char *font_dir(char *buf, size_t n) {
-    const char *e = getenv("DM_SYSFONT"); if (e) return e;
-    snprintf(buf, n, "%s%s/data/switch/sysfont", getenv("DM_ROOT") ?: getenv("HOME"), getenv("DM_ROOT") ? "" : "/dm-work"); return buf;
+static font read_font(const char *path) {
+    FILE *f = fopen(path, "rb");
+    struct stat st;
+    if (!f || fstat(fileno(f), &st)) die("the console's font %s is missing", path);
+    font r = {malloc((size_t)st.st_size), (size_t)st.st_size};
+    if (fread(r.data, 1, r.size, f) != r.size) die("%s cannot be read", path);
+    fclose(f);
+    return r;
 }
-static uint8_t *read_all(const char *path, size_t *n) {
-    FILE *f = fopen(path, "rb"); if (!f) return NULL;
-    struct stat st; if (fstat(fileno(f), &st)) { fclose(f); return NULL; }
-    uint8_t *b = malloc((size_t)st.st_size); *n = fread(b, 1, (size_t)st.st_size, f); fclose(f);
-    if (*n != (size_t)st.st_size) { free(b); return NULL; }
-    return b;
+// The words come in either byte order, depending on the tool that dumped them; the magic tells which. 0 when it is neither
+static size_t font_decrypt(uint32_t *words, size_t bytes) {
+    if (bytes < 8) return 0;
+    bool swapped = (words[0] ^ FONT_KEY_SWAPPED) == FONT_MAGIC_SWAPPED;
+    if (!swapped && (words[0] ^ FONT_KEY) != FONT_MAGIC) return 0;
+    size_t n = bytes / 4 - 2;
+    for (size_t i = 0; i < n; i++) words[i] = swapped ? __builtin_bswap32(words[i + 2] ^ FONT_KEY_SWAPPED) : words[i + 2] ^ FONT_KEY;
+    return n * 4;
 }
-// BFTTF → TTF (in place); returns TTF bytes, 0 if the format is wrong. Its words come in two byte orders, told apart by the magic word (plan item
-// 236, after LASRecomp PR #330, MIT): read little-endian, XOR 0x06186249 gives 0x18029a7f and the font's bytes in their order (the files we had,
-// from a firmware's font archives), or XOR 0x49621806 gives 0x7f9a0218 and every word stored byte-swapped (the console files of LASRecomp issue #48)
-static size_t bfttf_decrypt(uint8_t *b, size_t n) {
-    if (n < 8 || n % 4) return 0;
-    uint32_t w; memcpy(&w, b, 4); int swapped;
-    if ((w ^ 0x06186249u) == 0x18029a7fu) swapped = 0;
-    else if ((w ^ 0x49621806u) == 0x7f9a0218u) swapped = 1;
-    else return 0;
-    for (size_t i = 8; i < n; i += 4) { memcpy(&w, b + i, 4); w = swapped ? __builtin_bswap32(w ^ 0x49621806u) : w ^ 0x06186249u; memcpy(b + i - 8, &w, 4); }
-    return n - 8;
-}
-static void pl_load(void) {
-    g_shm = calloc(1, PL_SHMEM);
-    char db[1024]; const char *dir = font_dir(db, sizeof db); uint32_t off = 0;
-    for (int t = 0; t < NFONT; t++) {
-        char p[1200]; size_t n = 0; uint8_t *b; size_t ttf = 0;
-        snprintf(p, sizeof p, "%s/%s.bfttf", dir, g_font[t].file);
-        if ((b = read_all(p, &n))) { if (!(ttf = bfttf_decrypt(b, n))) LOG("[red] pl: %s is not BFTTF (bad magic)", p); }
-        else { snprintf(p, sizeof p, "%s/%s.ttf", dir, g_font[t].file); if ((b = read_all(p, &n))) ttf = n; }
-        if (!ttf) { free(b); continue; }
-        if (off + 8 + ttf > PL_SHMEM) { LOG("[red] pl: fonts exceed the %#x-byte shared memory, %s left out", PL_SHMEM, g_font[t].file); free(b); continue; }
-        uint32_t magic = 0x18029a7fu, esz = __builtin_bswap32((uint32_t)ttf ^ 0x49621806u);
-        memcpy(g_shm + off, &magic, 4); memcpy(g_shm + off + 4, &esz, 4); memcpy(g_shm + off + 8, b, ttf); free(b);
-        g_off[t] = off + 8; g_size[t] = (uint32_t)ttf; g_have[t] = 1; off += 8 + (uint32_t)ttf;
-        LOG("pl: shared font %d %s, %u bytes (offset %#x)", t, g_font[t].file, (unsigned)ttf, g_off[t]);
+
+static const font *font_of(int type) {
+    static font fonts[FONTS];
+    static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
+    if (type < 0 || type >= FONTS) die("no shared font %d", type);
+    font *f = &fonts[type];
+    pthread_mutex_lock(&lock);
+    if (!f->data) {
+        char path[1200];
+        snprintf(path, sizeof path, "%s/%s.bfttf", dm_cfg()->sysfont, k_font[type]);
+        *f = read_font(path);
+        f->size = font_decrypt((uint32_t *)f->data, f->size);
+        if (!f->size) die("%s is not a font of the console", path);
     }
+    pthread_mutex_unlock(&lock);
+    return f;
 }
-static int font_ok(int t) {
-    pthread_once(&g_once, pl_load);
-    if (t < 0 || t >= NFONT) die("nn::pl shared font type out of range: %d", t);
-    if (!g_have[t]) { char db[1024]; die("nn::pl shared font %d missing: %s/%s.bfttf (RomFS of system data %s, dumped from your own console)", t, font_dir(db, sizeof db), g_font[t].file, g_font[t].title); }
-    return 1;
-}
-HLE_FORCE_OPT("_ZN2nn2pl22GetSharedFontLoadStateENS0_14SharedFontTypeE", "shared font load state: loaded once the host has read it (1)", int, h_pl_LoadState, int t) { return font_ok(t); }
-HLE_FORCE_OPT("_ZN2nn2pl20GetSharedFontAddressENS0_14SharedFontTypeE", "shared font address: the plain TTF in the host's shared memory block", const void *, h_pl_Address, int t) { font_ok(t); return g_shm + g_off[t]; }
-HLE_FORCE_OPT("_ZN2nn2pl17GetSharedFontSizeENS0_14SharedFontTypeE", "shared font size: TTF bytes", size_t, h_pl_Size, int t) { font_ok(t); return g_size[t]; }
-// Every font at once (plan item 64i; Touchable does it with a fallback font): the SDK's own asks pl:u for the fonts in the language's order and fills
-// SharedFontData {type, address, size}, 24 bytes each (both games' sdk: sdk+0x40f8d0 in manosaba's writes type at +0, address at +8, size at +16).
-// The language's order is not known (the SDK reference says only that it differs by language, e.g. a Chinese font before the standard one for
-// Chinese; strato answers in type order, with a TODO): type order here. True once every font is there (font_ok stops naming a missing file, as the others do)
-typedef struct { uint32_t type, pad; const void *address; uint64_t size; } shared_font_data;
-_Static_assert(sizeof(shared_font_data) == 24, "SharedFontData is 24 bytes");
-HLE_FORCE_OPT("_ZN2nn2pl13GetSharedFontEPiPNS0_14SharedFontDataEiNS_8settings12LanguageCodeE", "every shared font, in type order", int, h_pl_GetSharedFont,
-              int *count, shared_font_data *out, int max, uint64_t language) {
-    (void)language;
-    for (int t = 0; t < NFONT; t++) font_ok(t);
-    *count = NFONT;
-    for (int i = 0; i < NFONT && i < max; i++) out[i] = (shared_font_data){(uint32_t)i, 0, g_shm + g_off[i], g_size[i]};
-    return 1;
-}
+HLE_FORCE("_ZN2nn2pl22GetSharedFontLoadStateENS0_14SharedFontTypeE", "loaded", int, font_state, int type) { font_of(type); return 1; }
+HLE_FORCE("_ZN2nn2pl20GetSharedFontAddressENS0_14SharedFontTypeE", "the font's bytes", const void *, font_address, int type) { return font_of(type)->data; }
+HLE_FORCE("_ZN2nn2pl17GetSharedFontSizeENS0_14SharedFontTypeE", "its size", size_t, font_size, int type) { return font_of(type)->size; }

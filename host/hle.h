@@ -16,16 +16,8 @@ typedef uint32_t Result;   // nn::Result: w0, 0 = success
 #define RES_OK 0u
 #define RES_FAIL 0x2A2u      // Generic failure (cut features such as networking uniformly return this)
 
-// Guest address → host object side table
-void *objmap_get(const void *guest);
-void objmap_put(const void *guest, void *host);
-void *objmap_del(const void *guest);
 uint64_t now_ns(void);
 uint64_t guest_ns(void);              // Guest clock (hle_os.c; does not advance while frozen)
-int dm_detclock_enabled(void);
-void dm_guest_clock_advanced(void);
-uint64_t dm_guest_frame(void);        // Incremented each time the host presents a frame; unaffected by machine load
-void guest_clock_freeze(int on);
 void guest_clock_freeze_for(int reason, int on);   // Freeze by reason (1 background, 2 system keyboard); see hle_os.c
 int dm_fs_host_file(const char *path, char *out, size_t n);   // Host file of an existing guest file path ("content:/x.mp4"), for host-side readers; 0 when it does not resolve (hle_fs.c)
 
@@ -43,9 +35,6 @@ typedef struct { const char *name; void *fn; const char *why; int optional; } hl
     DM_TABLE(swforce) static const hle_force_ent hle_force_##cname = {mangled, (void *)cname, why, 1}; \
     static ret cname(__VA_ARGS__)
 
-// Operation mode (0 handheld / 1 docked): owned by hle_oe.c, and the hid controller style follows it; the front end can switch it at runtime
-int dm_opmode(void);
-void dm_set_opmode(int m);          // On change, push notification 30 / 31 according to the switches the game has turned on
 // Focus (1 foreground / 2 focus lost / 3 background): called by the front end on lifecycle changes; a change pushes notification 15
 void dm_focus_set(int st);
 // Audio pause / resume following the lifecycle (called by the front end on going to background / returning to foreground)
