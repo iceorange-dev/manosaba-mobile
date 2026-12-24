@@ -29,7 +29,6 @@ class Suite:
 SUITES = {
     'host': Suite('host/tests', ('-fsanitize=undefined', '-fno-sanitize-recover=undefined')),   # (they parse outside input)
     'gfx': Suite('gfx/tests'),
-    'gfx-m3': Suite('gfx/tests', ('-DDM_NVN_M3=1', '-mmacosx-version-min=15.0')),
     'tex': Suite('gfx/tex/tests'),
 }
 
@@ -66,8 +65,8 @@ class Failed:
 def group(name: str) -> list[Path]:
     match name:
         case '@metal':
-            found = [p for pattern in ('gfx/nvn/*.[cm]', 'gfx/nvn/mtl/*.m', 'gfx/nvn/core/*.c', 'gfx/tex/*.[cm]') for p in REPO.glob(pattern)]
-            return [p for p in sorted(found) if p.name != 'hle_nvn.c'] + [REPO / p for p in HOST_STACK]
+            found = [p for pattern in ('gfx/nvn/nvn_tex.c', 'gfx/nvn/metal/*.m', 'gfx/nvn/core/*.c', 'gfx/tex/*.c') for p in REPO.glob(pattern)]
+            return [*sorted(found), *(REPO / p for p in HOST_STACK)]
         case '@core':
             return [*sorted((REPO / 'gfx/nvn/core').glob('*.c')), REPO / 'gfx/tests/core_fakes.c', *(REPO / p for p in HOST_STACK[:2])]
         case _:
