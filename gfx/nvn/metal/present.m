@@ -121,7 +121,9 @@ static void take_shots(id<MTLTexture> t) {   // the frame that is about to be sh
 
 // ---------- The display link ----------
 static void finish(uint64_t ticket, double shown) {   // its texture is free again; when it reached the screen: -1 never, 0 not known yet
-    pthread_mutex_lock(&g_mu); g_done = MAX(g_done, ticket); g_shown[ticket % TIMES].ticket = ticket; g_shown[ticket % TIMES].at = shown; pthread_cond_broadcast(&g_cv); pthread_mutex_unlock(&g_mu);
+    pthread_mutex_lock(&g_mu); g_done = MAX(g_done, ticket);
+    if (shown || g_shown[ticket % TIMES].ticket != ticket) { g_shown[ticket % TIMES].ticket = ticket; g_shown[ticket % TIMES].at = shown; }
+    pthread_cond_broadcast(&g_cv); pthread_mutex_unlock(&g_mu);
 }
 @interface LinkDelegate : NSObject <CAMetalDisplayLinkDelegate> @end
 @implementation LinkDelegate
@@ -156,7 +158,7 @@ uint64_t mtl_present(const tex_t *t, double period_s, const int crop[4]) { @auto
     static bool started; void *layer = front_metal_layer();
     if (layer && !started) { started = true; pthread_t th; if (pthread_create(&th, NULL, link_thread, layer)) die("the present thread"); pthread_detach(th); }
     pthread_mutex_lock(&g_mu);
-    while (layer && g_in - g_done >= QUEUE) pthread_cond_wait(&g_cv, &g_mu);
+    if (g_in - g_done >= QUEUE) { pthread_mutex_unlock(&g_mu); return 0; }   // (never with the 3 textures of the game's window, each acquired before its next present)
     frame_t *f = &g_queue_[g_in % QUEUE]; *f = (frame_t){.t = *t, .period = (uint64_t)(period_s * 1e9)}; memcpy(f->crop, crop, sizeof f->crop); uint64_t ticket = ++g_in;
     if (!layer) g_out = ticket;
     pthread_mutex_unlock(&g_mu);
