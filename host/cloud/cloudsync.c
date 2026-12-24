@@ -18,7 +18,7 @@ enum { MAX_UNITS = 512, UNIT = 256, PATH = 1600, MAX_FILE = 64 << 20, KEPT = 3 }
 typedef struct { bool exists, deleted; uint64_t stamp, hash; uint32_t size; uint8_t *data; } copy;   // of a unit, here or in the cloud
 typedef struct { char unit[UNIT]; uint64_t hash, stamp; int deleted; } record;                       // a line of the state file
 typedef struct { const char *save, *cloud, *bak; bool at_launch; uint64_t now_ms; } job;
-static const char k_magic[8] = "DMPK1\n\0\0";
+static const char k_magic[8] = {'D', 'M', 'P', 'K', '1', '\n'};
 
 static uint64_t fnv(uint64_t h, const void *p, size_t n) { const uint8_t *b = p; while (n--) h = (h ^ *b++) * 0x100000001b3ull; return h; }
 static uint64_t hash_of(const char *unit, const copy *c) { return fnv(fnv(0xcbf29ce484222325ull, unit, strlen(unit) + 1), c->data, c->size); }

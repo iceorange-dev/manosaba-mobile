@@ -12,7 +12,6 @@
 #include <signal.h>
 #include <sys/clonefile.h>
 #include <sys/param.h>
-#include <sys/xattr.h>
 #include <unistd.h>
 
 size_t dm_page_size(void) { return vm_page_size; }
@@ -21,13 +20,6 @@ int dm_mem_read(void *dst, uint64_t src, size_t n) {
 }
 int dm_clone_tree(const char *src, const char *dst) { return clonefile(src, dst, 0); }
 int dm_rename_swap(const char *a, const char *b) { return renamex_np(a, b, RENAME_SWAP); }
-ssize_t dm_xattr_get(const char *path, const char *name, void *buf, size_t n) { return getxattr(path, name, buf, n, 0, XATTR_NOFOLLOW); }
-int dm_xattr_set(const char *path, const char *name, const void *v, size_t n) { return setxattr(path, name, v, n, 0, XATTR_NOFOLLOW); }
-int dm_xattr_remove(const char *path, const char *name) { return !removexattr(path, name, XATTR_NOFOLLOW) || errno == ENOATTR ? 0 : -1; }
-int dm_fd_path(int fd, char *out, size_t n) {
-    char p[MAXPATHLEN] = ""; if (fcntl(fd, F_GETPATH, p) || !p[0]) return -1;
-    strlcpy(out, p, n); return 0;
-}
 void dm_thread_stack(uint64_t *lo, uint64_t *hi) {
     uint64_t top = (uint64_t)pthread_get_stackaddr_np(pthread_self()), ssz = pthread_get_stacksize_np(pthread_self()); *hi = top; *lo = top - ssz;
 }
@@ -44,9 +36,6 @@ int dm_mem_region(uint64_t *at, uint64_t *size, int *readable) {
 }
 void dm_attr_interactive(pthread_attr_t *a) { pthread_attr_set_qos_class_np(a, QOS_CLASS_USER_INTERACTIVE, 0); }
 void dm_self_interactive(void) { pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE, 0); }
-uint32_t dm_self_qos(void) {
-    qos_class_t qc = QOS_CLASS_UNSPECIFIED; int rp = 0; pthread_get_qos_class_np(pthread_self(), &qc, &rp); return (uint32_t)qc;
-}
 int dm_self_deadline(uint64_t period_ns, uint64_t comp_ns) {
     static mach_timebase_info_data_t tb; if (!tb.denom) mach_timebase_info(&tb);
     thread_time_constraint_policy_data_t p = {
@@ -90,11 +79,6 @@ int dm_hthread_regs(dm_hthread_t h, dm_regs *r, int with_v) {
         }
     }
     return 0;
-}
-int64_t dm_hthread_cpu_us(dm_hthread_t h) {
-    thread_basic_info_data_t bi; mach_msg_type_number_t n = THREAD_BASIC_INFO_COUNT;
-    if (thread_info((thread_act_t)h, THREAD_BASIC_INFO, (thread_info_t)&bi, &n) != KERN_SUCCESS) return -1;
-    return (int64_t)(bi.user_time.seconds + bi.system_time.seconds) * 1000000 + bi.user_time.microseconds + bi.system_time.microseconds;
 }
 int dm_hthreads_all(dm_hthread_t *out, int max) {
     thread_act_array_t ths; mach_msg_type_number_t nth = 0;

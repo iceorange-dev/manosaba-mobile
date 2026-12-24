@@ -1,73 +1,64 @@
-// gfx/nvn/vk/vk_shader.c: the game's shaders as Vulkan modules (plan item 301e2), from the bundle gfx/tools/dmsh_vk.py writes (its docstring has the
-// format): mapped from DM_VK_SHADERS (the app puts the product's shaders.dmvk there), a shader found by its key (the first 8 bytes of the sha256 the
-// interface layer takes at SetShaders, prog_t key), its module made once and kept with its reflection. Every stage's bindings were moved by the
-// bundle so a program's stages share one descriptor set (vertex 0-63, pixel 64-127).
+// The game's shaders, from the bundle gfx/tools/dmsh_vk.py writes (its docstring has the format). A program's stages share one descriptor set: the
+// bundle moved the pixel stage's bindings past the vertex stage's.
 #include "vk.h"
-#include "vk_shader.h"
 #include "../nvn_hmap.h"
+#include "../../../host/config.h"
 #include <fcntl.h>
-#include <stdlib.h>
-#include <string.h>
 #include <sys/mman.h>
 #include <sys/stat.h>
+#include <unistd.h>
 
-typedef struct { uint64_t key; uint32_t stage, spv_off, spv_len, refl_off, refl_len; } __attribute__((packed)) ent;
-static const uint8_t *g_map; static uint32_t g_n; static const ent *g_ent;
-static nvn_hmap g_mods = {.klen = 8};   // key → vk_sh
-static pthread_mutex_t g_mu = PTHREAD_MUTEX_INITIALIZER;
-static pthread_once_t g_once = PTHREAD_ONCE_INIT;
+typedef struct __attribute__((packed)) { uint64_t key; uint32_t stage, spv_at, spv_len, refl_at, refl_len; } entry;
+typedef struct __attribute__((packed)) { char magic[4]; uint32_t version, count; entry e[]; } bundle;
+typedef struct __attribute__((packed)) { uint16_t binds, ins, outs, c1_len, group[3], pad; } refl_head;
+typedef struct __attribute__((packed)) { uint8_t kind, type; uint16_t binding, count; int16_t reg, sampler; uint8_t written, ty; uint16_t dim; } refl_bind;
+typedef struct { uint8_t loc, type; } refl_loc;
 
-static void open_bundle(void) {
-    const char *p = getenv("DM_VK_SHADERS");
-    if (!p || !*p) { VLOG("[red] no shader bundle (DM_VK_SHADERS): nothing can be drawn"); return; }
-    int fd = open(p, O_RDONLY | O_CLOEXEC); struct stat st;
-    if (fd < 0 || fstat(fd, &st) || st.st_size < 12) { VLOG("[red] the shader bundle %s cannot be read", p); if (fd >= 0) close(fd); return; }
-    const uint8_t *m = mmap(NULL, (size_t)st.st_size, PROT_READ, MAP_PRIVATE, fd, 0); close(fd);
-    if (m == MAP_FAILED || memcmp(m, "DMVK", 4) || ((const uint32_t *)m)[1] != 1) { VLOG("[red] %s is not a version 1 shader bundle", p); return; }
-    g_n = ((const uint32_t *)m)[2]; g_ent = (const ent *)(m + 12); g_map = m;
-    if (12 + (uint64_t)g_n * sizeof(ent) > (uint64_t)st.st_size) { VLOG("[red] the shader bundle %s is cut short", p); g_map = NULL; return; }
-    VLOG("shader bundle %s: %u shaders, %.1f MB", p, g_n, st.st_size / 1e6);
+static const bundle *bundle_map(void) {
+    const char *path = dm_cfg()->shaders; struct stat st; const bundle *b = MAP_FAILED; int fd = path ? open(path, O_RDONLY | O_CLOEXEC) : -1;
+    if (fd >= 0 && !fstat(fd, &st) && st.st_size > (off_t)sizeof *b) b = mmap(NULL, (size_t)st.st_size, PROT_READ, MAP_PRIVATE, fd, 0);
+    if (fd >= 0) close(fd);
+    if (b == MAP_FAILED || memcmp(b->magic, "DMVK", 4) || b->version != 1) VDIE("%s is no shader bundle", path ? path : "(DM_VK_SHADERS)");
+    VLOG("%u shaders in %s", b->count, path); return b;
 }
-static const ent *find(uint64_t key) {
-    uint32_t lo = 0, hi = g_n;
-    while (lo < hi) { uint32_t m = (lo + hi) / 2; uint64_t k; memcpy(&k, &g_ent[m].key, 8); if (k < key) lo = m + 1; else hi = m; }
-    if (lo < g_n) { uint64_t k; memcpy(&k, &g_ent[lo].key, 8); if (k == key) return &g_ent[lo]; }
-    return NULL;
+static const entry *find(const bundle *b, uint64_t key) {   // (sorted by key)
+    uint32_t lo = 0, hi = b->count;
+    while (lo < hi) { uint32_t mid = (lo + hi) / 2; if (b->e[mid].key < key) lo = mid + 1; else hi = mid; }
+    return lo < b->count && b->e[lo].key == key ? &b->e[lo] : NULL;
 }
-static int parse_refl(const uint8_t *p, uint32_t n, vk_sh *s) {
-    if (n < 16) return -1;
-    uint16_t h[8]; memcpy(h, p, 16);
-    s->nb = h[0]; s->nv = h[1]; s->nout = h[2]; s->c1_len = h[3]; s->local[0] = h[4]; s->local[1] = h[5]; s->local[2] = h[6];
-    if (s->nb > VK_SH_MAXB || s->nv > 32 || s->nout > 8 || 16u + s->nb * 14u + (s->nv + s->nout) * 2u + s->c1_len > n) return -1;
-    const uint8_t *q = p + 16;
-    for (int i = 0; i < s->nb; i++, q += 14) {
-        vk_bind *b = &s->b[i]; b->kind = q[0]; b->dtype = q[1]; memcpy(&b->binding, q + 2, 2); memcpy(&b->count, q + 4, 2);
-        memcpy(&b->reg, q + 6, 2); memcpy(&b->sreg, q + 8, 2); b->rw = q[10]; b->ty = q[11]; memcpy(&b->off, q + 12, 2);
+static int slots_of(vk_kind kind) {   // the NVN slots a binding of this kind may name; -1: a kind that is not modelled
+    switch (kind) {
+    case VK_K_CBUF: case VK_K_SBUF: return 16;
+    case VK_K_TEX: return 128;
+    case VK_K_IMG: case VK_K_TEXI: return 32;
+    case VK_K_SUPPORT: case VK_K_C1: case VK_K_C2: return 0;
     }
-    for (int i = 0; i < s->nv; i++, q += 2) { s->vin[i].loc = q[0]; s->vin[i].ct = q[1]; }
-    for (int i = 0; i < s->nout; i++, q += 2) { s->vout[i].loc = q[0]; s->vout[i].ct = q[1]; }
-    s->c1 = q;
-    return 0;
+    return -1;
 }
-// The shader of this key, its module made on first use; NULL when the bundle does not have it (logged once a key)
-const vk_sh *vk_shader(const uint8_t key8[8]) {
-    pthread_once(&g_once, open_bundle);
-    uint64_t key = 0; for (int i = 0; i < 8; i++) key = key << 8 | key8[i];   // the bundle's key: the 16 hex digits as a number
-    pthread_mutex_lock(&g_mu);
-    vk_sh *s = nvn_hm_get(&g_mods, &key);
-    if (!s) {
-        s = calloc(1, sizeof *s); s->key = key;
-        const ent *e = g_map ? find(key) : NULL;
-        if (!e) { VLOG("[red] shader %016llx is not in the bundle: its draws are dropped", (unsigned long long)key); s->missing = 1; }
-        else if (parse_refl(g_map + e->refl_off, e->refl_len, s)) { VLOG("[red] shader %016llx: its reflection does not read", (unsigned long long)key); s->missing = 1; }
-        else {
-            s->stage = (int)e->stage;
-            VkShaderModuleCreateInfo ci = {VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO, .codeSize = e->spv_len, .pCode = (const uint32_t *)(g_map + e->spv_off)};
-            VkResult r = vkCreateShaderModule(V.dev, &ci, NULL, &s->mod);
-            if (r != VK_SUCCESS) { VLOG("[red] shader %016llx: vkCreateShaderModule %d", (unsigned long long)key, (int)r); s->missing = 1; }
-        }
-        nvn_hm_put(&g_mods, &key, s);
+static bool parse(const uint8_t *p, vk_sh *s) {
+    const refl_head *h = (const refl_head *)p; const refl_bind *b = (const refl_bind *)(h + 1); const refl_loc *loc = (const refl_loc *)(b + h->binds);
+    if (h->binds > VK_SH_MAXB || h->ins > sizeof s->in) return false;
+    for (int i = 0; i < h->binds; i++, b++) {
+        int slots = slots_of((vk_kind)b->kind); if (slots < 0 || b->sampler >= 128) return false;
+        if (slots && (b->reg < 0 || b->reg >= slots)) return false;
+        if (slots > 16 && b->dim > VK_DIM_3D) return false;   // multisampled
+        s->b[s->nb++] = (vk_bind){(vk_kind)b->kind, (VkDescriptorType)b->type, b->binding, b->reg, b->sampler, (vk_dim)b->dim, b->written};
     }
-    pthread_mutex_unlock(&g_mu);
-    return s->missing ? NULL : s;
+    for (int i = 0; i < h->ins; i++) s->in[s->nin++] = loc++->loc;
+    for (int i = 0; i < h->outs; i++) s->outs |= 1u << loc++->loc;
+    s->c1 = (const uint8_t *)loc; s->c1_len = h->c1_len; return true;
+}
+const vk_sh *vk_shader(uint64_t key) {
+    static const bundle *b; if (!b) b = bundle_map();
+    static nvn_hmap known = {.klen = sizeof key}; vk_sh *s = nvn_hm_get(&known, &key);
+    if (s) return s->mod ? s : NULL;
+    if (!(s = calloc(1, sizeof *s))) VDIE("no memory");
+    nvn_hm_put(&known, &key, s);
+    uint64_t name = __builtin_bswap64(key); const entry *e = find(b, name);   // the bundle's keys: the hash's first 16 hex digits as a number
+    if (!e || !parse((const uint8_t *)b + e->refl_at, s)) {
+        VLOG("[red] shader %016llx is %s: its draws are left out", (unsigned long long)name, e ? "not modelled" : "not in the bundle"); return NULL;
+    }
+    VkShaderModuleCreateInfo ci = {VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO, .codeSize = e->spv_len,
+                                   .pCode = (const uint32_t *)(const void *)((const uint8_t *)b + e->spv_at)};
+    s->stage = (int)e->stage; VK(vkCreateShaderModule(V.dev, &ci, NULL, &s->mod)); return s;
 }
