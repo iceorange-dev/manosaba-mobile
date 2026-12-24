@@ -82,16 +82,21 @@ def check_profile(profile: Profile, udid: str, at: datetime.datetime) -> str:
     return f'the signature is valid for {left.days} days and {left.seconds // 3600} hours'
 
 
+def ends(profile: Profile) -> datetime.datetime:
+    """Its last moment; one that does not say it has ended long ago"""
+    return profile.get('ExpirationDate', datetime.datetime.min.replace(tzinfo=datetime.UTC))
+
+
 def choose_profile(profiles: dict[Path, Profile], app_id: str, udid: str, at: datetime.datetime) -> Path:
     """The development profile for this app and phone that lasts longest, more than a day at least"""
     def fits(profile: Profile) -> bool:
         entitlements = profile.get('Entitlements', {})
         return (entitlements.get('application-identifier') == app_id and entitlements.get('get-task-allow') is True
-                and udid in profile.get('ProvisionedDevices', []) and profile['ExpirationDate'] - at > datetime.timedelta(days=1))
+                and udid in profile.get('ProvisionedDevices', []) and ends(profile) > at + datetime.timedelta(days=1))
     usable = [path for path, profile in profiles.items() if fits(profile)]
     if not usable:
         raise NoProfile('no development profile for this app and phone with more than a day left')
-    return max(usable, key=lambda path: profiles[path]['ExpirationDate'])
+    return max(usable, key=lambda path: ends(profiles[path]))
 
 
 def choose_identity(listing: str, profile: Profile) -> str:

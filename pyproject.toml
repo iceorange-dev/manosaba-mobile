@@ -4,6 +4,7 @@
 [tool.ruff]
 line-length = 150
 target-version = "py314"
+src = ["tools", "verify", "ios/tools", "android/tools", "gfx/tools", "engines"]   # whose modules are ours, for the order of imports
 include = ["tools/**/*.py", "verify/**/*.py", "ios/tools/**/*.py", "android/tools/**/*.py", "gfx/tools/**/*.py", "engines/**/*.py"]
 extend-exclude = ["tools/jevdrive.py", "tools/tests/t_jevdrive.py"]   # an experiment, not part of the port
 
@@ -12,6 +13,7 @@ select = ["F", "E", "W", "I", "UP", "B", "SIM", "RET", "ARG", "PTH", "TRY", "ANN
           "PLR0911", "PLR0912", "PLR0913", "PLR0915"]
 ignore = [
     "TRY003",   # an exception's text is written where it is raised: that is what the person at the command line reads
+    "SIM905",   # a long list of words reads better as one string split
 ]
 
 [tool.ruff.lint.mccabe]
@@ -24,6 +26,8 @@ max-args = 5
 max-statements = 50
 
 [tool.ruff.lint.per-file-ignores]
+# They put the folder of the module they import on the path first
+"{tools/tests/*,gfx/tools/dmsh_vk}.py" = ["E402"]
 # The shader chain: its version is a hash over these files, and changing one means building 2,740 shaders again. Rewrite them at the next chain change
 "gfx/tools/{dmsh_build,dmsh_chain,dmsh_fetch,ios_metal,msl_helpers}.py" = ["ALL"]
 

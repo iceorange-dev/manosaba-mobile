@@ -1,5 +1,5 @@
 """One side of a comparison in Unicorn: the original or the rewritten image, with the same registers and memory around it."""
-# pyright: standard
+# pyright: standard, reportMissingImports=false
 # (Unicorn has no type information: this module is its boundary)
 import struct
 from collections.abc import Callable

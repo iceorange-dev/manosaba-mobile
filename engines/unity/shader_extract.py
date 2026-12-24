@@ -4,7 +4,7 @@
 Writes <key>.ctl (the 0x880-byte control section NVN takes) and <key>.data (the code), where key is the first 16 hex digits of the SHA-256 over
 both, as the host computes it from what the game passes to nvnProgramSetShaders; and index.tsv, which names each key's sources. The sources:
 Shader objects (the Switch platform's blob of every variant), ComputeShader objects, and the shaders embedded in main."""
-# pyright: standard
+# pyright: standard, reportMissingImports=false
 # (UnityPy and lz4 have no type information)
 import hashlib
 import struct

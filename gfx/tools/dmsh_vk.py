@@ -55,7 +55,7 @@ class Binding(NamedTuple):
     kind: int
     descriptor: int
     binding: int
-    count: int
+    length: int   # of an array of them
     slot: int
     sampler: int
     written: int

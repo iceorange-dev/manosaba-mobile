@@ -1,5 +1,5 @@
 """AArch64 instructions: what Capstone reads in a word, and the encodings the rewriter and the verifier write."""
-# pyright: standard
+# pyright: standard, reportMissingImports=false
 # (Capstone has no type information: this module is its boundary)
 import re
 import struct

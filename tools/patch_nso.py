@@ -467,7 +467,7 @@ class Rewriter:
         words: set[int] = set()
         for cut in self.rules.cuts:
             old, new = bytes.fromhex(cut.old), bytes.fromhex(cut.new)
-            if len(old) != len(new) or self.image[cut.offset:cut.offset + len(old)] != old:
+            if len(old) != len(new) or bytes(self.image[cut.offset:cut.offset + len(old)]) != old:
                 raise Refused(f'cut {cut.offset:#x}: the original bytes differ')
             self.image[cut.offset:cut.offset + len(new)] = new
             words.update(range(cut.offset & ~3, cut.offset + len(old), 4))

@@ -1,5 +1,5 @@
 """A Switch module (NSO): its memory image, function table, symbols and relocations."""
-# pyright: standard
+# pyright: standard, reportMissingImports=false
 # (lz4 has no type information)
 import struct
 from dataclasses import dataclass
