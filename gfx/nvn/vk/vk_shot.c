@@ -1,73 +1,79 @@
-// gfx/nvn/vk/vk_shot.c: screenshots of presented frames (plan item 301e3), as the Metal backend's: DM_NVN_SHOT=frame[,frame...]:path (%d in the
-// path is the frame number) and the command channel's shot (dm_gfx_shot_at: k presents after the current one). At that present the window
-// texture's crop is read back (ReadTexels' way: the GPU's content after the work submitted so far) and written as an 8-bit RGB PNG with zlib's
-// deflate and crc32, with or without a window (the picture the game presented, not what the screen shows over it: adb's screencap has the
-// system's overlays, HyperOS's pocket mode among them).
+// Screenshots of presented pictures as PNGs: DM_NVN_SHOT=<present>[,<present>...]:<path> (%d in the path: the present) and the command channel's shot.
 #include "vk.h"
+#include "../../../host/config.h"
 #include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
 #include <zlib.h>
 
-enum { SHOTQ_MAX = 8 };
-static struct { uint64_t frame; char path[1024]; } g_q[SHOTQ_MAX]; static int g_nq;
-static pthread_mutex_t g_qmu = PTHREAD_MUTEX_INITIALIZER;
-static uint64_t g_presented;
-void dm_gfx_shot_at(long k, const char *path) {
-    pthread_mutex_lock(&g_qmu);
-    if (g_nq < SHOTQ_MAX) { g_q[g_nq].frame = g_presented + (uint64_t)(k > 0 ? k : 0) + 1; snprintf(g_q[g_nq].path, sizeof g_q[0].path, "%s", path); g_nq++; }
-    else VLOG("[red] more than %d screenshot requests: %s dropped", SHOTQ_MAX, path);
-    pthread_mutex_unlock(&g_qmu);
-}
+static pthread_mutex_t g_mu = PTHREAD_MUTEX_INITIALIZER;
+static char g_path[1024];    // the picture asked for; empty: none
+static uint64_t g_due, g_presents;
 
-static void put32(uint8_t *p, uint32_t v) { p[0] = (uint8_t)(v >> 24); p[1] = (uint8_t)(v >> 16); p[2] = (uint8_t)(v >> 8); p[3] = (uint8_t)v; }
-static int chunk(FILE *f, const char *type, const uint8_t *d, uint32_t n) {
-    uint8_t h[8], t[4]; put32(h, n); memcpy(h + 4, type, 4);
-    uLong c = crc32(crc32(0, h + 4, 4), d, n); put32(t, (uint32_t)c);
-    return fwrite(h, 1, 8, f) == 8 && (!n || fwrite(d, 1, n, f) == n) && fwrite(t, 1, 4, f) == 4;
+void dm_gfx_shot_at(long k, const char *path) {
+    pthread_mutex_lock(&g_mu);
+    g_due = g_presents + (uint64_t)(k > 1 ? k : 1);
+    snprintf(g_path, sizeof g_path, "%s", path);
+    pthread_mutex_unlock(&g_mu);
 }
-// rgba: w × h texels of 4 bytes, rows top first, row bytes apart; bgra: blue first
-static int png_write(const char *path, const uint8_t *rgba, uint32_t w, uint32_t h, size_t row, int bgra) {
-    size_t line = (size_t)w * 3 + 1, raw_n = line * h; uint8_t *raw = malloc(raw_n); if (!raw) return 0;
-    for (uint32_t y = 0; y < h; y++) {
-        const uint8_t *s = rgba + (size_t)y * row;
-        uint8_t *d = raw + (size_t)y * line; d[0] = 0;   // (filter: none)
-        for (uint32_t x = 0; x < w; x++) { d[1 + 3 * x] = s[4 * x + (bgra ? 2 : 0)]; d[2 + 3 * x] = s[4 * x + 1]; d[3 + 3 * x] = s[4 * x + (bgra ? 0 : 2)]; }
+static bool chunk(FILE *f, const char type[4], const uint8_t *d, uint32_t n) {
+    uint32_t length = htonl(n), sum = htonl((uint32_t)crc32(crc32(0, (const uint8_t *)type, 4), d, n));
+    return fwrite(&length, 4, 1, f) && fwrite(type, 4, 1, f) && fwrite(d, 1, n, f) == n && fwrite(&sum, 4, 1, f);
+}
+static bool png_write(const char *path, const uint8_t *rgba, uint32_t w, uint32_t h, bool bgra) {
+    size_t line = 3 * (size_t)w + 1;
+    uLongf packed_n = compressBound(line * h);
+    uint8_t *rows = malloc(line * h), *packed = malloc(packed_n);
+    for (uint32_t y = 0; rows && y < h; y++) {
+        uint8_t *d = rows + y * line;
+        *d++ = 0;   // no filter
+        for (const uint8_t *s = rgba + (size_t)y * w * 4, *end = s + (size_t)w * 4; s < end; s += 4, d += 3) {
+            d[0] = s[bgra ? 2 : 0];
+            d[1] = s[1];
+            d[2] = s[bgra ? 0 : 2];
+        }
     }
-    uLongf zn = compressBound(raw_n); uint8_t *z = malloc(zn); int ok = z && compress2(z, &zn, raw, raw_n, 6) == Z_OK;
-    FILE *f = ok ? fopen(path, "wb") : NULL; ok = f != NULL;
-    if (ok) {
-        static const uint8_t sig[8] = {0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n'}; uint8_t ih[13]; put32(ih, w); put32(ih + 4, h); ih[8] = 8; ih[9] = 2; ih[10] = ih[11] = ih[12] = 0;
-        ok = fwrite(sig, 1, 8, f) == 8 && chunk(f, "IHDR", ih, 13) && chunk(f, "IDAT", z, (uint32_t)zn) && chunk(f, "IEND", NULL, 0);
-        ok = fclose(f) == 0 && ok;
-    }
-    free(z); free(raw); return ok;
+    bool ok = rows && packed && compress2(packed, &packed_n, rows, line * h, 6) == Z_OK;
+    FILE *f = ok ? fopen(path, "wb") : NULL;
+    struct __attribute__((packed)) { uint32_t w, h; uint8_t depth, type, rest[3]; } head = {htonl(w), htonl(h), 8, 2, {0}};
+    ok = f && fwrite("\x89PNG\r\n\x1a\n", 8, 1, f) && chunk(f, "IHDR", (const uint8_t *)&head, sizeof head) && chunk(f, "IDAT", packed, (uint32_t)packed_n) && chunk(f, "IEND", rows, 0);
+    if (f && fclose(f)) ok = false;
+    free(rows);
+    free(packed);
+    return ok;
 }
 static void shot(const tex_t *t, const int crop[4], const char *path) {
-    int f = t->d.format, bgra = f == NVN_FORMAT_BGRA8 || f == NVN_FORMAT_BGRA8_SRGB || f == NVN_FORMAT_BGRX8 || f == NVN_FORMAT_BGRX8_SRGB;
-    int bw, bh; if (nvn_fmt_bpb(f, &bw, &bh) != 4 || bw != 1) { VLOG("[red] a screenshot of a window texture of format %#x: only 4-byte colours are written", f); return; }
-    uint32_t cx = crop ? (uint32_t)crop[0] : 0, cy = crop ? (uint32_t)crop[1] : 0;
-    uint32_t cw = crop && crop[2] > 0 ? (uint32_t)crop[2] : t->d.width, ch = crop && crop[3] > 0 ? (uint32_t)crop[3] : t->d.height;
-    uint8_t *px = malloc((size_t)cw * ch * 4); if (!px) return;
-    NVNcopyRegion r = {(int)cx, (int)cy, 0, (int)cw, (int)ch, 1}; mtl_read_texels(t, 0, 0, &r, px, (size_t)cw * 4, 0);
-    if (png_write(path, px, cw, ch, (size_t)cw * 4, bgra)) VLOG("screenshot of frame %llu: %s (%ux%u)", (unsigned long long)g_presented, path, cw, ch);
-    else VLOG("[red] screenshot of frame %llu: %s cannot be written", (unsigned long long)g_presented, path);
+    NVNcopyRegion r = {crop[0], crop[1], 0, crop[2] > 0 ? crop[2] : (int)t->d.width, crop[3] > 0 ? crop[3] : (int)t->d.height, 1};
+    int f = t->d.format;
+    bool bgra = f == NVN_FORMAT_BGRA8 || f == NVN_FORMAT_BGRA8_SRGB;
+    size_t row = (size_t)r.width * 4;
+    uint8_t *px = nvn_fmt_bpb(f, NULL, NULL) == 4 ? malloc(row * (size_t)r.height) : NULL;
+    bool ok = px && mtl_read_texels(t, 0, 0, &r, px, row, 0) && png_write(path, px, (uint32_t)r.width, (uint32_t)r.height, bgra);
+    VLOG("%sscreenshot of present %llu: %s", ok ? "" : "[red] no ", (unsigned long long)g_presents, path);
     free(px);
 }
-void vk_shot_present(const tex_t *t, const int crop[4]) {
-    uint64_t n = ++g_presented;
-    static long frames[16]; static int nf = -1; static const char *fpath;
-    if (nf < 0) {   // DM_NVN_SHOT=frame[,frame...]:path
-        nf = 0; const char *e = getenv("DM_NVN_SHOT"), *c = e ? strchr(e, ':') : NULL;
-        if (c) { fpath = c + 1; for (const char *q = e; q < c && nf < 16; q = strchr(q, ',') && strchr(q, ',') < c ? strchr(q, ',') + 1 : c) frames[nf++] = atol(q); }
-    }
-    for (int i = 0; i < nf; i++) if ((long)n == frames[i]) { char p[1024]; snprintf(p, sizeof p, fpath, (int)n); shot(t, crop, p); }
-    for (;;) {
-        char p[1024]; int due = 0;
-        pthread_mutex_lock(&g_qmu);
-        for (int i = 0; i < g_nq; i++) if (g_q[i].frame <= n) { snprintf(p, sizeof p, "%s", g_q[i].path); g_q[i] = g_q[--g_nq]; due = 1; break; }
-        pthread_mutex_unlock(&g_qmu);
-        if (!due) break;
-        shot(t, crop, p);
-    }
+static bool listed(const char *list, const char *colon) {   // the present is one of DM_NVN_SHOT's
+    for (const char *p = list; p && p < colon; p = strchr(p, ',') ? strchr(p, ',') + 1 : NULL)
+        if (strtoull(p, NULL, 10) == g_presents) return true;
+    return false;
 }
+void vk_shot_present(const tex_t *t, const int crop[4]) {
+    char path[1024] = "";
+    const char *list = dm_cfg()->shots, *colon = list ? strchr(list, ':') : NULL;
+    pthread_mutex_lock(&g_mu);
+    g_presents++;
+    if (*g_path && g_due <= g_presents) {
+        memcpy(path, g_path, sizeof path);
+        *g_path = 0;
+    }
+    pthread_mutex_unlock(&g_mu);
+    if (*path) shot(t, crop, path);
+    if (!colon || !listed(list, colon)) return;
+    const char *number = strstr(colon + 1, "%d");
+    if (number) snprintf(path, sizeof path, "%.*s%llu%s", (int)(number - colon - 1), colon + 1, (unsigned long long)g_presents, number + 2);
+    else snprintf(path, sizeof path, "%s", colon + 1);
+    shot(t, crop, path);
+}
+// The command channel's Metal diagnostics (host/front/cmdchan.c)
+void mtl_passdump_next(long n);
+void mtl_texdump_next(const char *path);
+void mtl_passdump_next(long n) { (void)n; }
+void mtl_texdump_next(const char *path) { (void)path; }

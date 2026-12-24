@@ -1,15 +1,15 @@
 // NVN's takeover: the interface the game gets from nvnBootstrapLoader. Objects (device, pools, textures, samplers, windows, syncs) are real; state,
-// bindings, draws and clears are recorded into the command memory the game gave and replayed at submit by the backend (nvn_mtl.h: Metal, Vulkan).
+// bindings, draws and clears are recorded into the command memory the game gave and replayed at submit by the backend (nvn_backend.h: Metal, Vulkan).
 // GPU address = CPU address; a sync object is a submission's fence value.
 #include "../../host/hle.h"
 #include "nvn.h"
 #include "nvn_tex.h"
 #include "../tex/nvn_fmt_mtl.h"
-#include "nvn_mtl.h"
+#include "../tex/nvn_deswizzle.h"
+#include "nvn_backend.h"
 #include "nvn_pace.h"
 #include "../../host/front.h"
 #include "../../host/game.h"
-#include "nvn_dirty.h"
 #include "nvn_perfline.h"
 #include "../../host/plat.h"
 #include <mach/mach_time.h>

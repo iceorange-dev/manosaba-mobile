@@ -9,14 +9,14 @@ NVN(nvnMemoryPoolInitialize, NVNboolean, NVNmemoryPool *p, const NVNmemoryPoolBu
     o->magic = MAGIC('P', 'O', 'O', 'L'); o->flags = s->flags; o->mem = s->mem; o->size = s->size;
     // An empty pool (storage but size 0; MacNativeGames d3407e2, #1367: Tears of the Kingdom 1.2.1 makes one) registers nothing: the backends refuse a
     // buffer of no bytes (Metal retried for a second, then the process died; Vulkan died at once) and it can hold no buffer or texture (t_pools)
-    if (o->mem && o->size) { mtl_pool_add(o->mem, o->size); nvn_dirty_add_range(o->mem, o->size); }
+    if (o->mem && o->size) { mtl_pool_add(o->mem, o->size); }
     else if (o->mem) { static int seen; if (seen++ < 4) LOG("MemoryPoolInitialize: an empty pool at %p (flags %#x): nothing registered", o->mem, o->flags); }
     if (!o->mem && !(o->flags & 0x200)) LOG("[red] MemoryPoolInitialize: non-virtual pool has no storage flags=%#x size=%#llx", o->flags, o->size);
     return 1;
 }
 NVN(nvnMemoryPoolFinalize, void, NVNmemoryPool *p) {
     pool_t *o = (pool_t *)p;
-    if (o->mem && o->size && !(o->flags & 0x200)) { nvn_dirty_remove_range(o->mem); mtl_pool_del(o->mem); }   // (an empty pool registered nothing)   // a virtual pool's storage belongs to a physical pool (MapVirtual)
+    if (o->mem && o->size && !(o->flags & 0x200)) { mtl_pool_del(o->mem); }   // (an empty pool registered nothing)   // a virtual pool's storage belongs to a physical pool (MapVirtual)
     o->magic = 0;
 }
 // Virtual pool (flags 0x200): a GPU address range without storage; MapVirtual maps pages of physical pools into it. A request is 0x28 bytes: {physical pool,
@@ -48,8 +48,7 @@ NVN(nvnMemoryPoolFlushMappedRange, void, const NVNmemoryPool *p, ptrdiff_t off, 
 NVN(nvnMemoryPoolGetBufferAddress, NVNbufferAddress, const NVNmemoryPool *p) { return (NVNbufferAddress)((const pool_t *)p)->mem; }
 // Pool memory is the real memory given by the game (same address for CPU and GPU), so mapping returns the original pointer; cache maintenance has nothing to do
 NVN(nvnMemoryPoolMap, void *, const NVNmemoryPool *p) { return ((const pool_t *)p)->mem; }
-void mtl_pool_invalidate(const pool_t *p, uint64_t off, uint64_t n);   // the CPU is about to read what the GPU wrote: GPU results of this range are written back (nvn_mtl.m)
-NVN(nvnMemoryPoolInvalidateMappedRange, void, const NVNmemoryPool *p, ptrdiff_t off, size_t n) { if (off >= 0) mtl_pool_invalidate((const pool_t *)p, (uint64_t)off, n); }
+NVN(nvnMemoryPoolInvalidateMappedRange, void, const NVNmemoryPool *p, ptrdiff_t off, size_t n) { (void)p; (void)off; (void)n; }
 NVN(nvnMemoryPoolGetSize, size_t, const NVNmemoryPool *p) { return ((const pool_t *)p)->size; }
 NVN(nvnMemoryPoolGetFlags, NVNmemoryPoolFlags, const NVNmemoryPool *p) { return (NVNmemoryPoolFlags)((const pool_t *)p)->flags; }
 NVN(nvnMemoryPoolBuilderGetSize, size_t, const NVNmemoryPoolBuilder *b) { return ((const pool_builder_t *)b)->size; }
@@ -101,7 +100,7 @@ static int pool_ns(int kind, uintptr_t at, int n) {
 static uintptr_t pool_at(const NVNmemoryPool *p, ptrdiff_t off) { const pool_t *o = (const pool_t *)p; return o && o->mem ? (uintptr_t)o->mem + (uintptr_t)off : (uintptr_t)off; }
 NVN(nvnTexturePoolInitialize, NVNboolean, NVNtexturePool *tp, const NVNmemoryPool *p, ptrdiff_t off, int n) {
     int base = pool_ns(0, pool_at(p, off), n);
-    *(dpool_t *)tp = (dpool_t){(const pool_t *)p, off, n, base}; if (!base) mtl_set_tex_pool_n(n); return 1;
+    *(dpool_t *)tp = (dpool_t){(const pool_t *)p, off, n, base}; return 1;
 }
 static int pool_base(const void *p) { return p ? ((const dpool_t *)p)->base : 0; }
 NVN(nvnTexturePoolFinalize, void, NVNtexturePool *tp) { (void)tp; }

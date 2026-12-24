@@ -3,7 +3,7 @@
 NVN(nvnProgramInitialize, NVNboolean, NVNprogram *p, NVNdevice *d) {
     (void)d; memset(p, 0, sizeof(prog_t)); ((prog_t *)p)->magic = MAGIC('P', 'R', 'O', 'G'); return 1;
 }
-NVN(nvnProgramFinalize, void, NVNprogram *p) { mtl_prog_release((prog_t *)p); ((prog_t *)p)->magic = 0; }
+NVN(nvnProgramFinalize, void, NVNprogram *p) { ((prog_t *)p)->magic = 0; }
 // Shader key = the first 8 bytes of sha256(the 0x880-byte control section + the code area), the code area being the length at control +0x704 read
 // from data. The replay layer looks libraries up by it (16 hex digits); the offline tools name captures by it (shmap_from_capture.py, dmsh_build.py,
 // engines/unity/shader_extract.py). The control section alone does not identify a shader: it holds sizes and resource counts but no hash of the
@@ -33,21 +33,6 @@ static void shader_key(const NVNshaderData *sd, uint8_t key[8]) {
     if (sd->data && len && len < (1u << 24)) CC_SHA256_Update(&h, (const void *)(uintptr_t)sd->data, len);
     CC_SHA256_Final(md, &h); memcpy(key, md, 8);
 }
-// The functional key (mtl_prog_fkeys, plan item 169; Touchable's internal/tools/shader_keys.py, MIT, written anew): control +0x700 the constants' start,
-// +0x704 the end of the code area, +0x708 its start, +0x714 the stage (0 vertex, 1 pixel, 5 compute), +0x748 a compute shader's workgroup; the hash of
-// {stage, constants' start - start, end - constants' start, workgroup x y z} as six u32 and the bytes from start to end. Shaders the game ships twice
-// with other metadata in the control section get one functional key (manosaba's capture: 2,740 shaders, 1,299 functional keys)
-static void shader_fkey(const NVNshaderData *sd, uint8_t out[8]) {
-    memset(out, 0, 8);
-    const uint8_t *c = (const uint8_t *)sd->control; if (!c || !sd->data) return;
-    uint32_t cst, end, start, stage, local[3] = {0, 0, 0}; memcpy(&cst, c + 0x700, 4); memcpy(&end, c + 0x704, 4); memcpy(&start, c + 0x708, 4); memcpy(&stage, c + 0x714, 4);
-    if ((stage != 0 && stage != 1 && stage != 5) || start >= cst || cst > end || end >= (1u << 24)) return;
-    if (stage == 5) memcpy(local, c + 0x748, 12);
-    uint32_t hdr[6] = {stage, cst - start, end - cst, local[0], local[1], local[2]};
-    uint8_t md[CC_SHA256_DIGEST_LENGTH]; CC_SHA256_CTX h; CC_SHA256_Init(&h);
-    CC_SHA256_Update(&h, hdr, sizeof hdr); CC_SHA256_Update(&h, (const uint8_t *)(uintptr_t)sd->data + start, end - start);
-    CC_SHA256_Final(md, &h); memcpy(out, md, 8);
-}
 // Shader stage: a graphics code area starts with the 78563412 marker + 0x30 header, then the first SPH word has type bits 0–4 (1 = VTG, 2 = pixel) and shader type bits 10–13 (1 = vertex, 5 = pixel);
 // no marker = compute (data is bare instructions). Same test as the offline shmap_from_capture.py / dmsh_build.py. Needed when BindProgram attaches a program per stage bit (see nvn_mtl.m prog_bind)
 static uint8_t shader_stage(const NVNshaderData *sd) {
@@ -62,10 +47,8 @@ static uint8_t shader_stage(const NVNshaderData *sd) {
 NVN(nvnProgramSetShaders, NVNboolean, NVNprogram *p, int n, const NVNshaderData *sd) {
     prog_t *o = (prog_t *)p;
     if (n < 0 || n > 6) { LOG("[red] ProgramSetShaders: stage count %d", n); return 0; }
-    mtl_prog_release(o); o->nstage = n; o->serial = nvn_new_serial();
-    uint8_t fk[6][8] = {{0}};
-    for (int i = 0; i < n; i++) { shader_key(&sd[i], o->key[i]); shader_fkey(&sd[i], fk[i]); o->kstage[i] = shader_stage(&sd[i]); }
-    mtl_prog_fkeys(o->serial, fk);
+    o->nstage = n; o->serial = nvn_new_serial();
+    for (int i = 0; i < n; i++) { shader_key(&sd[i], o->key[i]); o->kstage[i] = shader_stage(&sd[i]); }
     return 1;
 }
 

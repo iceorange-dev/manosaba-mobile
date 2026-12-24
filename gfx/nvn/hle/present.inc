@@ -2,15 +2,12 @@
 // never in PresentTexture (which it calls holding locks), and every frame it presents is shown, in order, for its own present interval.
 
 NVN(nvnQueueSubmitCommands, void, NVNqueue *q, int n, const NVNcommandHandle *h) {
-    (void)q; const uint64_t *lists = (const uint64_t *)h;
-    gfx_enter();
-    mtl_sub_begin(); mtl_sub_index(lists, n); mtl_sub_snapshot(lists, n);
-    for (int i = 0; i < n; i++) { nvn_exec_rest(lists + i + 1, n - i - 1); nvn_exec((const uint8_t *)lists[i]); }
-    nvn_exec_rest(NULL, 0);
-    mtl_sub_commit();
-    gfx_leave();
+    (void)q;
+    gfx_enter(); mtl_sub_begin();
+    for (int i = 0; i < n; i++) nvn_exec((const uint8_t *)(uintptr_t)h[i]);
+    mtl_sub_commit(); gfx_leave();
 }
-NVN(nvnQueueFinish, void, NVNqueue *q) { (void)q; gfx_enter(); mtl_finish(); mtl_wb_fence_done(); gfx_leave(); }
+NVN(nvnQueueFinish, void, NVNqueue *q) { (void)q; gfx_enter(); mtl_finish(); gfx_leave(); }
 
 // ---------- Window ----------
 #define WB(b) ((win_builder_t *)(b))

@@ -68,33 +68,19 @@ static int viewport_batch(const char *name, int first, int n, const void *v, siz
 }
 NVN(nvnCommandBufferSetScissors, void, NVNcommandBuffer *c, int first, int n, const int *r) { if (viewport_batch("SetScissors", first, n, r, 16)) h_nvnCommandBufferSetScissor(c, r[0], r[1], r[2], r[3]); }
 NVN(nvnCommandBufferSetDepthRanges, void, NVNcommandBuffer *c, int first, int n, const float *r) { if (viewport_batch("SetDepthRanges", first, n, r, 8)) h_nvnCommandBufferSetDepthRange(c, r[0], r[1]); }
-// The program's shaders as of recording: the console copies them into the command stream, and a game may give the same NVNprogram other shaders
-// (ProgramSetShaders again) before the recording is submitted or while it is still replayed. Tears of the Kingdom does (2142 SetShaders), and the
-// replay layer, which read the keys through the program pointer at submit, ran a bloom upsample with another program's pixel shader: it read the
-// vertex shader's matrix row as its bias and painted the title screen red. So the record points to an immutable copy of the key set, one per
-// distinct set, with its own serial (the replay layer resolves programs by serial). Programs without keys (unit-test objects) are recorded as they are
-static const prog_t *prog_snapshot(const prog_t *p) {
-    if (!p || !p->nstage) return p;
-    uint8_t k[1 + 6 * 8 + 6] = {0}; k[0] = (uint8_t)p->nstage; memcpy(k + 1, p->key, sizeof p->key); memcpy(k + 1 + 48, p->kstage, sizeof p->kstage);
-    static nvn_hmap snaps; static pthread_mutex_t mu = PTHREAD_MUTEX_INITIALIZER;
-    pthread_mutex_lock(&mu);
-    if (!snaps.klen) nvn_hm_init(&snaps, sizeof k);
-    prog_t *c = nvn_hm_get(&snaps, k);
-    if (!c) { c = malloc(sizeof *c); *c = *p; c->magic = MAGIC('P', 'R', 'G', 'S'); c->serial = nvn_new_serial(); nvn_hm_put(&snaps, k, c); }
-    pthread_mutex_unlock(&mu);
-    return c;
-}
+// The record holds the shaders' keys: the console copies the shaders into the command stream, and a game may give the same NVNprogram others later
 NVN(nvnCommandBufferBindProgram, void, NVNcommandBuffer *c, const NVNprogram *p, int stages) {
-    *REC(c, OP_BIND_PROGRAM, p_bind_program) = (p_bind_program){prog_snapshot((const prog_t *)p), stages};
+    const prog_t *prog = (const prog_t *)p; p_bind_program *r = REC(c, OP_BIND_PROGRAM, p_bind_program); r->stages = stages;
+    for (unsigned i = 0; prog && i < prog->nstage; i++) if (prog->kstage[i] < 6) memcpy(&r->shader[prog->kstage[i]], prog->key[i], 8);
 }
-static void bind_state(NVNcommandBuffer *c, int kind, const void *st, size_t n) { p_bind_state *r = REC(c, OP_BIND_STATE, p_bind_state); r->kind = kind; memcpy(r->bytes, st, n); }
-NVN(nvnCommandBufferBindBlendState, void, NVNcommandBuffer *c, const NVNblendState *st) { bind_state(c, 0, st, sizeof(blend_st)); }
-NVN(nvnCommandBufferBindColorState, void, NVNcommandBuffer *c, const NVNcolorState *st) { bind_state(c, 1, st, sizeof(color_st)); }
-NVN(nvnCommandBufferSetAlphaRef, void, NVNcommandBuffer *c, float ref) { bind_state(c, 6, &ref, sizeof ref); }   // the alpha test's reference (nvn_mtl.m alpha_fn)
-NVN(nvnCommandBufferBindChannelMaskState, void, NVNcommandBuffer *c, const NVNchannelMaskState *st) { bind_state(c, 2, st, sizeof(chmask_st)); }
-NVN(nvnCommandBufferBindMultisampleState, void, NVNcommandBuffer *c, const NVNmultisampleState *st) { bind_state(c, 3, st, sizeof(ms_st)); }
-NVN(nvnCommandBufferBindPolygonState, void, NVNcommandBuffer *c, const NVNpolygonState *st) { bind_state(c, 4, st, sizeof(poly_st)); }
-NVN(nvnCommandBufferBindDepthStencilState, void, NVNcommandBuffer *c, const NVNdepthStencilState *st) { bind_state(c, 5, st, sizeof(ds_st)); }
+static void bind_state(NVNcommandBuffer *c, state_kind kind, const void *st, size_t n) { p_bind_state *r = REC(c, OP_BIND_STATE, p_bind_state); r->kind = kind; memcpy(r->bytes, st, n); }
+NVN(nvnCommandBufferBindBlendState, void, NVNcommandBuffer *c, const NVNblendState *st) { bind_state(c, STATE_BLEND, st, sizeof(blend_st)); }
+NVN(nvnCommandBufferBindColorState, void, NVNcommandBuffer *c, const NVNcolorState *st) { bind_state(c, STATE_COLOR, st, sizeof(color_st)); }
+NVN(nvnCommandBufferSetAlphaRef, void, NVNcommandBuffer *c, float ref) { bind_state(c, STATE_ALPHA_REF, &ref, sizeof ref); }   // the alpha test's reference (nvn_mtl.m alpha_fn)
+NVN(nvnCommandBufferBindChannelMaskState, void, NVNcommandBuffer *c, const NVNchannelMaskState *st) { bind_state(c, STATE_CHANNEL_MASK, st, sizeof(chmask_st)); }
+NVN(nvnCommandBufferBindMultisampleState, void, NVNcommandBuffer *c, const NVNmultisampleState *st) { bind_state(c, STATE_MULTISAMPLE, st, sizeof(ms_st)); }
+NVN(nvnCommandBufferBindPolygonState, void, NVNcommandBuffer *c, const NVNpolygonState *st) { bind_state(c, STATE_POLYGON, st, sizeof(poly_st)); }
+NVN(nvnCommandBufferBindDepthStencilState, void, NVNcommandBuffer *c, const NVNdepthStencilState *st) { bind_state(c, STATE_DEPTH_STENCIL, st, sizeof(ds_st)); }
 NVN(nvnCommandBufferBindVertexAttribState, void, NVNcommandBuffer *c, int n, const NVNvertexAttribState *st) {
     if (n < 0 || n > 16) { LOG("[red] BindVertexAttribState n=%d", n); return; }
     p_bind_vattr *r = RECN(c, OP_BIND_VATTR, p_bind_vattr, st, n); r->first = 0; r->n = n; memcpy(r->st, st, 4 * n);
@@ -120,26 +106,19 @@ NVN(nvnCommandBufferBindStorageBuffer, void, NVNcommandBuffer *c, NVNshaderStage
 NVN(nvnCommandBufferBindStorageBuffers, void, NVNcommandBuffer *c, NVNshaderStage st, int first, int n, const NVNbufferRange *rg) {
     for (int i = 0; i < n; i++) *REC(c, OP_BIND_SSBO, p_bind_buf) = (p_bind_buf){st, first + i, rg[i].address, rg[i].size};
 }
-// More than 32 handles (separate textures: 128 a stage, NVN_DEVICE_INFO_SEPARATE_TEXTURE_BINDINGS_PER_STAGE) go in records of 32 (plan item 61b, after
-// bayonetta3-mobile nvn55_snapshot.h, MIT; they were dropped with a red line). Refused: slots past the replay's tables (textures and samplers 128, images
-// 32). defer: each record keeps where its own handles are (BindTexturesDeferred)
-static void bind_handles_at(NVNcommandBuffer *c, int op, int st, int first, int n, const uint64_t *h, int defer) {
+// Texture, sampler and image handles, 32 a record. deferred: the list reads them at h when it runs, not now
+static void bind_handles_at(NVNcommandBuffer *c, int op, int st, int first, int n, const uint64_t *h, bool deferred) {
     int lim = op == OP_BIND_IMG ? 32 : 128;
     if (n < 0 || first < 0 || first + n > lim) { LOG("[red] bind of %d handles from slot %d (op %d): past the %d slots", n, first, op, lim); return; }
-    for (int i = 0; i == 0 || i < n; i += 32) {
+    for (int i = 0; i < n; i += 32) {
         int k = n - i < 32 ? n - i : 32;
         p_bind_handles *r = RECN(c, op, p_bind_handles, h, k); r->stage = st; r->first = first + i; r->n = k;
-        r->defer = defer && h; r->src = defer && h ? (uint64_t)(uintptr_t)(h + i) : 0; if (h) memcpy(r->h, h + i, 8 * (size_t)k);
+        if (deferred) r->src = (uint64_t)(uintptr_t)(h + i); else if (h) memcpy(r->h, h + i, 8 * (size_t)k);
     }
-    if (defer && h) mtl_bh_deferred_seen();
 }
-static void bind_handles(NVNcommandBuffer *c, int op, int st, int first, int n, const uint64_t *h) { bind_handles_at(c, op, st, first, n, h, 0); }
-// Deferred binding: the GPU reads the handles at h when it executes the command, not at recording. TotK main 0x895e8 binds one texture this way through the
-// pointer the game got from GetProcAddress; nxnative found BotW's engine binds every texture so and fills / replaces the handle after recording (a copy taken
-// at recording gave texture 0 everywhere: the whole 3D picture black). The address is recorded and the replay reads it once a submission, at its start
-// (nvn_mtl.m bh_fresh, plan item 61b). From nxnative (seedds, MIT)
+static void bind_handles(NVNcommandBuffer *c, int op, int st, int first, int n, const uint64_t *h) { bind_handles_at(c, op, st, first, n, h, false); }
 NVN(nvnCommandBufferBindTexturesDeferred, void, NVNcommandBuffer *c, NVNshaderStage st, int first, int n, const NVNtextureHandle *h) {
-    bind_handles_at(c, OP_BIND_TEX, st, first, n, (const uint64_t *)h, 1);
+    bind_handles_at(c, OP_BIND_TEX, st, first, n, (const uint64_t *)h, true);
 }
 // Image (writable texture): handle = texture pool index (GetImageHandle returns it as-is; the game does not call RegisterImage, images and textures share registration)
 NVN(nvnCommandBufferBindImages, void, NVNcommandBuffer *c, NVNshaderStage st, int first, int n, const NVNimageHandle *h) {
@@ -168,9 +147,9 @@ NVN(nvnCommandBufferBindSeparateTexturesDeferred, void, NVNcommandBuffer *c, NVN
 NVN(nvnCommandBufferBindSeparateSamplersDeferred, void, NVNcommandBuffer *c, NVNshaderStage st, int first, int n, const NVNseparateSamplerHandle *h) { bind_handles_at(c, OP_BIND_SAMP, st, first, n, (const uint64_t *)h, DEFER_NEW); }
 // Line width: Metal draws lines one pixel wide; anything else is reported once (TotK main 0x83a28)
 NVN(nvnCommandBufferSetLineWidth, void, NVNcommandBuffer *c, float w) { (void)c; if (w != 1.0f) { static int once; if (!once++) LOG("[nvn] SetLineWidth %.2f: lines are drawn 1 pixel wide", w); } }
-NVN(nvnCommandBufferSetStencilValueMask, void, NVNcommandBuffer *c, NVNface f, int m) { *REC(c, OP_STENCIL, p_stencil) = (p_stencil){f, m, 0, 0, 0}; }
-NVN(nvnCommandBufferSetStencilMask, void, NVNcommandBuffer *c, NVNface f, int m) { *REC(c, OP_STENCIL, p_stencil) = (p_stencil){f, 0, m, 0, 1}; }
-NVN(nvnCommandBufferSetStencilRef, void, NVNcommandBuffer *c, NVNface f, int v) { *REC(c, OP_STENCIL, p_stencil) = (p_stencil){f, 0, 0, v, 2}; }
+NVN(nvnCommandBufferSetStencilValueMask, void, NVNcommandBuffer *c, NVNface f, int m) { *REC(c, OP_STENCIL, p_stencil) = (p_stencil){STENCIL_VALUE_MASK, f, (uint32_t)m}; }
+NVN(nvnCommandBufferSetStencilMask, void, NVNcommandBuffer *c, NVNface f, int m) { *REC(c, OP_STENCIL, p_stencil) = (p_stencil){STENCIL_WRITE_MASK, f, (uint32_t)m}; }
+NVN(nvnCommandBufferSetStencilRef, void, NVNcommandBuffer *c, NVNface f, int v) { *REC(c, OP_STENCIL, p_stencil) = (p_stencil){STENCIL_REF, f, (uint32_t)v}; }
 NVN(nvnCommandBufferSetPolygonOffsetClamp, void, NVNcommandBuffer *c, float fa, float un, float cl) {
     *REC(c, OP_POLY_OFFSET, p_poly_offset) = (p_poly_offset){fa, un, cl};
 }
@@ -192,14 +171,8 @@ NVN(nvnCommandBufferDispatchCompute, void, NVNcommandBuffer *c, int x, int y, in
 NVN(nvnCommandBufferBarrier, void, NVNcommandBuffer *c, int bits) { *(int32_t *)rec(c, OP_BARRIER, 8) = bits; }
 // The replay keeps one texture ID space and one sampler ID space (registrations go by ID, the pool set here is not used): a second pool of either
 // kind would read the first's objects under the same IDs (Dark Souls switches between 12 sampler pools within a frame, lordran b826e34). Red once
-static void pool_second(const char *what, const void *p) {
-    static _Atomic(const void *) first[2]; static _Atomic int red[2]; int k = what[0] == 's';
-    const void *none = NULL; if (!p || atomic_compare_exchange_strong(&first[k], &none, p) || atomic_load(&first[k]) == p) return;
-    if (!atomic_exchange(&red[k], 1)) LOG("[nvn] Set%sPool: a second %s pool (%p after %p), its IDs in a range of their own (plan item 64e; first case)",
-                                          k ? "Sampler" : "Texture", what, p, atomic_load(&first[k]));
-}
-NVN(nvnCommandBufferSetTexturePool, void, NVNcommandBuffer *c, const NVNtexturePool *p) { pool_second("texture", p); REC(c, OP_SET_TEX_POOL, p_set_pool)->pool = (const dpool_t *)p; }
-NVN(nvnCommandBufferSetSamplerPool, void, NVNcommandBuffer *c, const NVNsamplerPool *p) { pool_second("sampler", p); REC(c, OP_SET_SAMP_POOL, p_set_pool)->pool = (const dpool_t *)p; }
+NVN(nvnCommandBufferSetTexturePool, void, NVNcommandBuffer *c, const NVNtexturePool *p) { REC(c, OP_SET_TEX_POOL, p_set_pool)->pool = (const dpool_t *)p; }
+NVN(nvnCommandBufferSetSamplerPool, void, NVNcommandBuffer *c, const NVNsamplerPool *p) { REC(c, OP_SET_SAMP_POOL, p_set_pool)->pool = (const dpool_t *)p; }
 
 NVN(nvnCommandBufferCopyBufferToTexture, void, NVNcommandBuffer *c, NVNbufferAddress src, const NVNtexture *t, const NVNtextureView *v,
     const NVNcopyRegion *r, int flags) {

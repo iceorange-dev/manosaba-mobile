@@ -69,7 +69,18 @@ NVN(nvnTextureBuilderGetStorageAlignment, size_t, const NVNtextureBuilder *b) {
 }
 #define TX(t) ((tex_t *)(t))
 #define CTX(t) ((const tex_t *)(t))
-#define tex_snap(t) mtl_tex_snap(CTX(t))   // recorded commands point at a host copy of the texture (nvn_mtl.m)
+// Recorded commands point at a host copy of the texture object: the game may reuse the object's memory before the list runs. One copy for each
+// initialized texture (about 130 bytes), kept
+static const tex_t *tex_snap(const NVNtexture *nt) {
+    const tex_t *t = CTX(nt); if (!t || !t->serial) return NULL;
+    static nvn_hmap snaps; static pthread_mutex_t mu = PTHREAD_MUTEX_INITIALIZER;
+    pthread_mutex_lock(&mu);
+    if (!snaps.klen) nvn_hm_init(&snaps, sizeof t->serial);
+    tex_t *copy = nvn_hm_get(&snaps, &t->serial);
+    if (!copy) { copy = malloc(sizeof *copy); if (!copy) die("texture copy"); *copy = *t; nvn_hm_put(&snaps, &t->serial, copy); }
+    pthread_mutex_unlock(&mu);
+    return copy;
+}
 NVN(nvnTextureInitialize, NVNboolean, NVNtexture *t, const NVNtextureBuilder *b) {
     const tex_builder_t *s = (const tex_builder_t *)b; tex_t *o = TX(t);
     { static int red; if (s->d.ds_mode && !red++) LOG("[red] TextureInitialize: depth-stencil texture sampled as stencil (ds_mode=%d): Metal stencil view not implemented, still sampling depth", s->d.ds_mode); }
@@ -148,40 +159,34 @@ NVN(nvnTextureBuilderGetViewOffset, ptrdiff_t, const NVNtextureBuilder *b, const
     if (w->set_layers) off += (uint64_t)w->min_layer * L.layer_size;
     return (ptrdiff_t)off;
 }
-// CPU texture read (NVN ReadTexels): for packaged textures the pool memory is the ground truth (de-layout and read directly); GPU-written textures are read back from the MTLTexture (nvn_mtl.m)
-static void read_texels(const tex_t *o, const view_t *v, const NVNcopyRegion *r, uint8_t *dst, ptrdiff_t row, ptrdiff_t img) {
-    int bw, bh, bpb = nvn_fmt_bpb(o->d.format, &bw, &bh);
-    uint32_t wb = (uint32_t)((r->width + bw - 1) / bw) * bpb, hb = (uint32_t)(r->height + bh - 1) / bh;
-    if (!row) row = wb;
-    if (!img) img = row * hb;
-    unsigned level = v && v->set_levels ? (unsigned)v->base_level : 0, layer0 = v && v->set_layers ? (unsigned)v->min_layer : 0;
-    mtl_read_texels(o, level, layer0, r, dst, (size_t)row, (size_t)img);
+// ---------- Texels read and written by the CPU (ReadTexels / WriteTexels; a stride of 0: tightly packed) ----------
+typedef struct { unsigned level, layer; size_t row, img; uint32_t x, y, width, height, slices; } texel_area;   // x, width in bytes, y, height in block rows
+static texel_area texel_area_of(const tex_t *t, const view_t *v, const NVNcopyRegion *r, ptrdiff_t row, ptrdiff_t img) {
+    int bw, bh; uint32_t bpb = (uint32_t)nvn_fmt_bpb(t->d.format, &bw, &bh);
+    texel_area a = {.level = v && v->set_levels ? v->base_level : 0, .layer = v && v->set_layers ? v->min_layer : 0, .slices = r->depth ? (uint32_t)r->depth : 1,
+                    .x = (uint32_t)(r->xoffset / bw) * bpb, .y = (uint32_t)(r->yoffset / bh),
+                    .width = (uint32_t)((r->width + bw - 1) / bw) * bpb, .height = (uint32_t)((r->height + bh - 1) / bh)};
+    a.row = row ? (size_t)row : a.width; a.img = img ? (size_t)img : a.row * a.height;
+    return a;
 }
-NVN(nvnTextureReadTexels, void, const NVNtexture *t, const NVNtextureView *v, const NVNcopyRegion *r, void *dst) {
-    gfx_enter(); read_texels(CTX(t), (const view_t *)v, r, dst, 0, 0); gfx_leave();
+static void move_texels(const tex_t *t, const texel_area *a, const NVNcopyRegion *r, uint8_t *linear, bool read) {   // between the texture's storage and rows
+    bool volume = t->d.target == NVN_TEXTURE_TARGET_3D; uint32_t z = (uint32_t)r->zoffset, bad = 0;
+    if (volume) bad = (uint32_t)nvn_region_move(&t->d, a->level, 0, t->mem, linear, a->row, a->img, a->x, a->y, z, a->width, a->height, a->slices, read);
+    else for (uint32_t i = 0; i < a->slices; i++)
+        bad |= (uint32_t)nvn_region_move(&t->d, a->level, a->layer + z + i, t->mem, linear + i * a->img, a->row, a->img, a->x, a->y, 0, a->width, a->height, 1, read);
+    if (bad) LOG("[red] %s: a region outside the texture (format %#x, %ux%u)", read ? "ReadTexels" : "WriteTexels", t->d.format, t->d.width, t->d.height);
 }
 NVN(nvnTextureReadTexelsStrided, void, const NVNtexture *t, const NVNtextureView *v, const NVNcopyRegion *r, void *dst, ptrdiff_t row, ptrdiff_t img) {
-    gfx_enter(); read_texels(CTX(t), (const view_t *)v, r, dst, row, img); gfx_leave();
+    texel_area a = texel_area_of(CTX(t), (const view_t *)v, r, row, img);
+    gfx_enter(); if (!mtl_read_texels(CTX(t), a.level, a.layer, r, dst, a.row, a.img)) move_texels(CTX(t), &a, r, dst, true); gfx_leave();
 }
+NVN(nvnTextureReadTexels, void, const NVNtexture *t, const NVNtextureView *v, const NVNcopyRegion *r, void *dst) { h_nvnTextureReadTexelsStrided(t, v, r, dst, 0, 0); }
 NVN(nvnTextureInvalidateTexels, void, const NVNtexture *t, const NVNtextureView *v, const NVNcopyRegion *r) { (void)t; (void)v; (void)r; }
-// CPU texture write (NVN WriteTexels): stride 0 = tightly packed (same as ReadTexels)
-static void write_texels(const tex_t *o, const view_t *v, const NVNcopyRegion *r, const uint8_t *src, ptrdiff_t row, ptrdiff_t img) {
-    int bw, bh, bpb = nvn_fmt_bpb(o->d.format, &bw, &bh);
-    uint32_t wb = (uint32_t)((r->width + bw - 1) / bw) * bpb, hb = (uint32_t)(r->height + bh - 1) / bh;
-    if (!row) row = wb;
-    if (!img) img = row * hb;
-    unsigned level = v && v->set_levels ? (unsigned)v->base_level : 0, layer0 = v && v->set_layers ? (unsigned)v->min_layer : 0;
-    mtl_write_texels(o, level, layer0, r, src, (size_t)row, (size_t)img);
-}
-NVN(nvnTextureWriteTexels, void, const NVNtexture *t, const NVNtextureView *v, const NVNcopyRegion *r, const void *src) {
-    gfx_enter(); write_texels(CTX(t), (const view_t *)v, r, src, 0, 0); gfx_leave();
-}
 NVN(nvnTextureWriteTexelsStrided, void, const NVNtexture *t, const NVNtextureView *v, const NVNcopyRegion *r, const void *src, ptrdiff_t row, ptrdiff_t img) {
-    gfx_enter(); write_texels(CTX(t), (const view_t *)v, r, src, row, img); gfx_leave();
+    if (!CTX(t)->mem) { LOG("[red] WriteTexels: a texture without storage"); return; }
+    texel_area a = texel_area_of(CTX(t), (const view_t *)v, r, row, img);
+    gfx_enter(); move_texels(CTX(t), &a, r, (uint8_t *)(uintptr_t)src, false); mtl_tex_written(CTX(t)); gfx_leave();
 }
-NVN(nvnTextureFlushTexels, void, const NVNtexture *t, const NVNtextureView *v, const NVNcopyRegion *r) {   // the CPU wrote the region's storage (mtl_flush_texels)
-    const view_t *w = (const view_t *)v;
-    unsigned level = w && w->set_levels ? (unsigned)w->base_level : 0, layer0 = w && w->set_layers ? (unsigned)w->min_layer : 0;
-    gfx_enter(); mtl_flush_texels(CTX(t), level, layer0, r); gfx_leave();
-}
+NVN(nvnTextureWriteTexels, void, const NVNtexture *t, const NVNtextureView *v, const NVNcopyRegion *r, const void *src) { h_nvnTextureWriteTexelsStrided(t, v, r, src, 0, 0); }
+NVN(nvnTextureFlushTexels, void, const NVNtexture *t, const NVNtextureView *v, const NVNcopyRegion *r) { (void)v; (void)r; mtl_tex_written(CTX(t)); }
 

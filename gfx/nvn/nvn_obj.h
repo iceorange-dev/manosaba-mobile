@@ -48,27 +48,6 @@ typedef struct {
     uint64_t serial;                     // Initialization serial: the replay layer uses it to find the MTLTexture in the host table (the game may copy the object by value, so object pointers cannot be stored)
 } tex_t;                                                                                     FITS(tex_t, NVNtexture);
 _Static_assert(sizeof(tex_t) <= 0x80, "tex_t exceeds this SDK's actual NVNtexture size 0x80");
-// Two texture objects on the same storage (plan item 119; bayonetta3-mobile compares storage ranges): the same serial, or overlapping memory (a
-// texture initialized over a live one's storage gets its own serial but the same texture, nvn_mtl.m g_stor_shared)
-// A primitive that has a front and a back face (plan item 120): polygons only, as the SDK says of culling; points and lines are drawn whatever the
-// cull face, FRONT_AND_BACK included (both draw paths used to drop every primitive under it). Patches are taken as triangles (their domain is
-// not known here). Checked by gfx/tests/t_cull_prim.c
-static inline int nvn_prim_has_face(int prim) {
-    return (prim >= NVN_DRAW_PRIMITIVE_TRIANGLES && prim <= NVN_DRAW_PRIMITIVE_POLYGON) || prim == NVN_DRAW_PRIMITIVE_TRIANGLES_ADJACENCY ||
-           prim == NVN_DRAW_PRIMITIVE_TRIANGLE_STRIP_ADJACENCY || prim == NVN_DRAW_PRIMITIVE_PATCHES;
-}
-// The size of a render pass without attachments (plan item 121; bayonetta3-mobile test_attachmentless.m: a 4x3 viewport gives 12 fragments): the
-// scissor's extent when one is set (it bounds every fragment; Tears of the Kingdom's case, a 1x1 scissor), else the viewport's (it was 1x1 then),
-// at least 1x1, at most 16384. Checked by gfx/tests/t_attless.c
-static inline void nvn_attless_size(int has_sc, int sx, int sy, int sw, int sh, const float vp[4], unsigned *w, unsigned *h) {
-    long x = 1, y = 1;
-    if (has_sc) { x = (long)sx + sw; y = (long)sy + sh; }
-    else if (vp && vp[2] > 0 && vp[3] > 0) { x = (long)__builtin_ceilf(vp[0] + vp[2]); y = (long)__builtin_ceilf(vp[1] + vp[3]); }
-    *w = (unsigned)(x < 1 ? 1 : x > 16384 ? 16384 : x); *h = (unsigned)(y < 1 ? 1 : y > 16384 ? 16384 : y);
-}
-static inline int tex_same_storage(const tex_t *a, const tex_t *b) {
-    return a->serial == b->serial || (a->mem && b->mem && a->mem < b->mem + b->size && b->mem < a->mem + a->size);
-}
 // NVNtextureView is at most 0x10 bytes in this SDK: Unity keeps two views 0x10 apart on its stack (main+0x9c35ec / +0x9c361c), and a view right before a
 // staging NVNbuffer (main+0x9c7f40: view at sp+0x20, buffer at sp+0x30). The earlier 0x1c-byte view_t overran the next local on every SetDefaults
 // (that NVNbuffer lost its memory pool pointer's low half; Unity then crashed releasing the upload memory of the first video frame).
@@ -94,7 +73,6 @@ typedef struct { uint32_t magic; samp_par p; } samp_t;                          
 // (Nothing more fits here: a game may allocate NVNprogram smaller than the header's 0xC0, lordran-native 94a6307 saw it in Mario, and a larger prog_t
 // writes into the next object. The functional keys of plan item 169 live in a side table by serial: nvn_mtl.m mtl_prog_fkeys)
 typedef struct { uint32_t magic, nstage; uint64_t serial; uint8_t key[6][8]; uint8_t kstage[6]; } prog_t;     FITS(prog_t, NVNprogram);   // serial: table key for the replay layer's resolved result
-void mtl_prog_fkeys(uint64_t serial, const uint8_t fk[6][8]);   // nvn_mtl.m: a program's functional keys (all zero: none), until mtl_prog_release
 
 typedef struct { uint32_t magic, fenced; uint64_t fence; } sync_t;                            FITS(sync_t, NVNsync);
 // A sync's fence is published value first, then the flag (release); a waiter on another thread reads the flag (acquire), then the value. Flag first,
@@ -112,7 +90,7 @@ typedef struct { uint32_t magic; volatile uint32_t *val; } ev_t;                
 typedef struct { NVNdevice *dev; void *native; int32_t ntex, interval; NVNtexture *tex[4]; int32_t nactive; } win_builder_t;   // nactive: how many leading textures are cycled through (0 = all)
 FITS(win_builder_t, NVNwindowBuilder);
 // avail[i]: time at which swapchain image i can be acquired again (ns, monotonic clock) = its display time + one present period; pace: target time of this window's present pacer
-typedef struct { uint32_t magic; void *native; int32_t ntex, interval, next, crop[4]; NVNtexture *tex[4]; uint64_t presents, avail[4], pace, ticket[4]; int32_t nactive; uint64_t rfence[4]; } win_t;   // ticket[i]: ticket of the most recent present of image i; rfence[i]: the newest submission's fence then (the frame drawn into it)
+typedef struct { uint32_t magic; void *native; int32_t ntex, interval, next, crop[4]; NVNtexture *tex[4]; uint64_t avail[4], pace, ticket[4]; int32_t nactive; } win_t;
 FITS(win_t, NVNwindow);
 
 // Command buffer: commands are written into the command memory given by the game (AddCommandMemory), handle = segment start address; when it runs out, the game is called back for more memory
@@ -164,16 +142,16 @@ typedef struct { float depth; int32_t depth_mask, stencil, stencil_mask; } p_cle
 typedef struct { int32_t first, n; float v[16][6]; } p_viewports;          // x, y, w, h, near, far (near and far are overridden by DEPTH_RANGE)
 typedef struct { int32_t x, y, w, h; } p_scissor;
 typedef struct { float n, f; } p_depth_range;
-typedef struct { const prog_t *prog; int32_t stages; } p_bind_program;
-typedef struct { int32_t kind; uint8_t bytes[0x18]; } p_bind_state;      // kind: 0 blend 1 color 2 chmask 3 ms 4 poly 5 ds 6 alpha reference
+typedef struct { int32_t stages; uint64_t shader[6]; } p_bind_program;   // stage bits; each stage's shader key, 0: none
+typedef enum { STATE_BLEND, STATE_COLOR, STATE_CHANNEL_MASK, STATE_MULTISAMPLE, STATE_POLYGON, STATE_DEPTH_STENCIL, STATE_ALPHA_REF } state_kind;
+typedef struct { state_kind kind; uint8_t bytes[0x18]; } p_bind_state;
 typedef struct { int32_t first, n; uint32_t st[16]; } p_bind_vattr;
 typedef struct { int32_t first, n; vs_st st[16]; } p_bind_vstream;
 typedef struct { int32_t first, n; NVNbufferRange r[16]; } p_bind_vbuf;
 typedef struct { int32_t stage, index; uint64_t addr, size; } p_bind_buf;  // UBO / SSBO
-// defer / src: a deferred binding (BindTexturesDeferred) records where the handles are; replay reads them from there once a submission (nvn_mtl.m
-// bh_fresh: defer becomes the submission's generation)
-typedef struct { int32_t stage, first, n, defer; uint64_t src; uint64_t h[32]; } p_bind_handles; // Separate texture / sampler handles
-typedef struct { int32_t face, value_mask, mask, ref, which; } p_stencil;  // which: 0 value mask 1 write mask 2 reference value
+typedef struct { int32_t stage, first, n; uint64_t src; uint64_t h[32]; } p_bind_handles;   // src: where the handles are when the list runs (a deferred binding); 0: in h
+typedef enum { STENCIL_VALUE_MASK, STENCIL_WRITE_MASK, STENCIL_REF } stencil_field;
+typedef struct { stencil_field field; int32_t face; uint32_t value; } p_stencil;   // face: NVNface bits
 typedef struct { float factor, units, clamp; } p_poly_offset;
 typedef struct { int32_t prim, first, count, instances, base_instance; } p_draw;   // instances 0 is read as 1
 typedef struct { int32_t prim, itype, count, base_vertex, base_instance, instances; uint64_t ibuf; } p_draw_idx;
@@ -188,60 +166,6 @@ typedef struct { int32_t enable; } p_depth_clamp;
 typedef struct { int32_t enable; float lo, hi; } p_depth_bounds;   // SetDepthBounds: stored depths outside [lo, hi] are discarded (plan item 64c)
 typedef struct { int32_t enable; uint32_t index; } p_prim_restart;   // SetPrimitiveRestart   // 1 = depth clamp (fragments beyond the near / far planes are kept at the boundary depth, Metal DepthClipModeClamp)
 
-// Entry point of the Metal replay layer (nvn_mtl.m): replays a set of command handles into the current submission
-void nvn_exec(const uint8_t *handle);   // Replay a command list (gfx/nvn/core/exec.c)
-void nvn_exec_rest(const uint64_t *handles, int n);   // Tells which handles in this submission still follow the current handle (used by the pass lookahead across handles)
-// Present: draw the swapchain texture to the front-end CAMetalLayer (only counts when there is no window)
-uint64_t mtl_present(const tex_t *t, double period_s, const int crop[4]);   // Enqueue a present and return the ticket immediately; period_s: minimum time this image is displayed (= present period, 0 = unlimited)
-void mtl_present_wait(uint64_t ticket);                    // Wait until the present with this ticket has been processed (blit committed to the GPU queue)
-void mtl_present_flush(void);                              // Wait until all enqueued presents have been processed
-void mtl_present_test_stall(uint64_t ns);                  // Unit test: extra pause in ns before each present on the present thread
-int mtl_display_hz(void);                                   // Maximum refresh rate of the screen (Hz) when there is a window, 0 without a window
-void mtl_set_tex_pool_n(int n);                            // Texture descriptor pool capacity: texture IDs outside the pool are treated as 'empty slots' (read 0)
-// Timing instrumentation (shared by Mac / iOS): submissions are tagged with the frame number; GPU time = sum of GPUEnd−GPUStart over all of that frame's command buffers, readable only after all complete (otherwise −1)
-void mtl_set_frame(uint64_t f);
-void mtl_ub_present(double iv_ms);   // Same-process alternating measurement (DM_NVN_UB): the present thread reports the actual present interval every frame
-double mtl_gpu_ms(uint64_t f);       // the union of the frame's command-buffer spans
-double mtl_gpu_sum_ms(uint64_t f);   // their plain sum (the GPU time reported before 2026-10-19)
-void mtl_sub_index(const uint64_t *h, int n);   // Start of submission: build the store lookahead index in replay order (nvn_mtl.m)
-void mtl_sub_snapshot(const uint64_t *h, int n);   // Start of submission: copy the uniform ranges it binds as they are now (nvn_mtl.m, DM_NVN_UBO_SNAPSHOT)
-void mtl_bh_deferred_seen(void);   // A deferred binding was recorded: submissions read deferred handles at their start even without uniform snapshots (nvn_mtl.m)
-void xv_test_counts(int *dc, int *viol);
-int mtl_gpu_span(uint64_t f, uint64_t *t0, uint64_t *t1);   // The frame's earliest GPUStart / latest GPUEnd (mach absolute time, ns); returns 0 if not all complete or there is no GPU time
-void mtl_stats(uint64_t *passes, uint64_t *draws);
-void mtl_args_stats(uint64_t *enc, uint64_t *reuse);
-void mtl_use_stats(uint64_t *call, uint64_t *skip);
-uint64_t mtl_ds_omit(void);   // Cumulative number of passes with no depth attachment because the lookahead proved depth-stencil unused
-uint64_t mtl_drawable_ns_take(void);   // Take and zero: cumulative ns spent waiting for nextDrawable in present   // Cumulative useResource calls actually issued / skipped by same-encoder dedup   // Cumulative argument buffer new-encode / reuse counts
-void mtl_bw(uint64_t *load, uint64_t *store, uint64_t *full_rw_passes);   // Cumulative attachment load / store bytes, cumulative number of full load-store passes
-void mtl_clear_only_stats(uint64_t *n, uint64_t *bytes);   // Cumulative passes opened only to land clears and the bytes they stored (plan item 187)
-uint64_t mtl_udc_saved_bytes(void);                                      // Write-back bytes actually saved by DM_NVN_UNWRITTEN_DC
-int mtl_has_window(void);
-int mtl_warm_wait(int timeout_ms);
-int mtl_fps_target(void);              // the frame rate the player and the device's heat allow: 30 | 60
-int mtl_link_active(void);
-void mtl_link_set_interval(int n);     // refreshes a frame stays on screen
-int mtl_link_wait_tick(uint64_t timeout_ns);
-double mtl_presented_time(uint64_t n);
-   // Actual presentation time (seconds) of the n-th present (counted from 1); 0 = not ready, −1 = dropped
-// Texture release (at Finalize)
-void mtl_tex_release(tex_t *t);
-void mtl_tex_live(const tex_t *t);   // nvnTextureInitialize: the texture now living at its storage (nvn_mtl.m)
-const tex_t *mtl_tex_snap(const tex_t *t);   // Host copy of a texture object (by serial) for commands to record instead of the game's object
-uint64_t mtl_tex_snap_count(void);
-void mtl_pkg_stats(uint64_t *uploads, uint64_t *reuploads);
-uint64_t mtl_pkg_miss(void);
-uint64_t mtl_upload_ns_take(void);   // Take and zero: time spent uploading packaged textures on the submit thread since last time   // DM_NVN_DIRTYCHECK diagnostic: number of missed detections   // Packaged textures: number of first uploads, number of re-uploads due to pool content changes
-uint64_t mtl_upload_gpu_ns_take(void);   // Take and zero: GPU execution time of upload command buffers (sum of GPUEndTime − GPUStartTime)
-void mtl_create_stats(uint64_t *lib, uint64_t *pso);   // Cumulative: number of shader libraries loaded synchronously on the submit thread, number of render + compute pipelines created synchronously (those taken from warm-up do not count)
-// CPU texture read: starting at level / layer0, written into dst with row / img byte strides
-void mtl_read_texels(const tex_t *t, unsigned level, unsigned layer0, const NVNcopyRegion *r, uint8_t *dst, size_t row, size_t img);
-// CPU texture write: write from src (row / img byte strides) into the region starting at level / layer0
-void mtl_write_texels(const tex_t *t, unsigned level, unsigned layer0, const NVNcopyRegion *r, const uint8_t *src, size_t row, size_t img);
-void mtl_flush_texels(const tex_t *t, unsigned level, unsigned layer0, const NVNcopyRegion *r);   // FlushTexels: a CPU write of the region's storage
-// Descriptor pool registration (texture ID / sampler ID → object snapshot), program release
-void mtl_reg_tex(int id, const tex_t *t, const view_t *v);
-void mtl_reg_samp(int id, const samp_par *p);
-void mtl_prog_release(prog_t *p);
+void nvn_exec(const uint8_t *list);   // replays a command list into the submission (core/exec.c)
 // New serial (> 0, globally increasing)
 uint64_t nvn_new_serial(void);
